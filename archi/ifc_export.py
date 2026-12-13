@@ -28,8 +28,6 @@ def build_ifc(model, *, project_id=None):
         raise InputError("IFC export requires the optional IfcOpenShell package.")
     validate(model)
     courtyard=is_courtyard(model)
-    if courtyard and model.get("window_assemblies"):
-        raise InputError("Courtyard IFC export does not yet represent window framing.")
     f = ifcopenshell.file(schema="IFC4")
     f.header.file_description.description = (COURTYARD_FILE_DESCRIPTION if courtyard else "Archi IFC4 semantic envelope",)
     f.header.file_name.originating_system = "Archi"
@@ -90,7 +88,7 @@ def build_ifc(model, *, project_id=None):
         return e("IfcProductDefinitionShape", Representations=[shape])
 
     if courtyard:
-        _courtyard_products(model,e,root,place,representation,storey)
+        _courtyard_products(model,e,root,place,representation,storey,body)
         return f
 
     length, depth, thickness, height, slab_thickness = (float(model[k]) for k in ("length","depth","thickness","height","slab"))
@@ -209,7 +207,28 @@ def _courtyard_specs(model):
     return parts,voids
 
 
-def _courtyard_products(model,e,root,place,representation,storey):
+_FRAME_LABEL="Timber-grid frame only; six open panes, no glazing"
+
+
+def _courtyard_frame_specs(model):
+    if not model.get("window_assemblies"):
+        return {}
+    from courtyard_frame import validated_frames
+    result={}
+    for record,_,geometry,info in validated_frames(model):
+        u,n,z,w,d,h,panes=geometry
+        horizontal=info["plane_axis"]=="y"
+        origin=(u,n+d,z) if horizontal else (n,u,z)
+        along,normal=((1,0,0),(0,-1,0)) if horizontal else ((0,1,0),(1,0,0))
+        p,q=info["pane_width_mm"],info["pane_height_mm"]
+        outer=((0,0),(w,0),(w,h),(0,h))
+        inner=tuple(((a-u,b-z),(a-u,b-z+q),(a-u+p,b-z+q),(a-u+p,b-z)) for a,b in panes)
+        opening=record["opening"]
+        result["assembly_"+opening.lower()]=(opening,origin,along,normal,outer,inner,d)
+    return result
+
+
+def _courtyard_products(model,e,root,place,representation,storey,body):
     parts,voids=_courtyard_specs(model)
     products={}
     for tag,(kind,predefined,anchor,size) in parts.items():
@@ -224,14 +243,46 @@ def _courtyard_products(model,e,root,place,representation,storey):
             pset=root("IfcPropertySet",name="Pset_WallCommon",identity=f"{tag}:Pset_WallCommon",HasProperties=[prop])
             root("IfcRelDefinesByProperties",name=f"{tag} wall properties",RelatedObjects=[product],
                  RelatingPropertyDefinition=pset)
-    root("IfcRelContainedInSpatialStructure",name="Ground-floor elements",
-         RelatedElements=list(products.values()),RelatingStructure=storey)
+    frames=_courtyard_frame_specs(model)
+    # Preserve the original entity order (and STEP bytes) for unframed revisions.
+    if not frames:
+        root("IfcRelContainedInSpatialStructure",name="Ground-floor elements",
+             RelatedElements=list(products.values()),RelatingStructure=storey)
+    openings={}
     for tag,(host,anchor,size) in voids.items():
         relative=tuple(a-b for a,b in zip(anchor,parts[host][2]))
-        kind="Window void (no glazing or frame)" if tag.startswith("W") else "Door void"
+        framed=any(spec[0]==tag for spec in frames.values())
+        kind=("Window void (frame only, no glazing)" if framed else "Window void (no glazing or frame)") if tag.startswith("W") else "Door void"
         element=root("IfcOpeningElement",name=tag,Tag=tag,ObjectType=kind,PredefinedType="OPENING",
                      ObjectPlacement=place(products[host].ObjectPlacement,relative),Representation=representation(*size))
         root("IfcRelVoidsElement",name=tag+" void",RelatingBuildingElement=products[host],RelatedOpeningElement=element)
+        openings[tag]=element
+    for mark,(opening,origin,along,normal,outer,inner,depth) in frames.items():
+        def point(coords):
+            return e("IfcCartesianPoint",Coordinates=tuple(map(float,coords)))
+        def direction(values):
+            return e("IfcDirection",DirectionRatios=tuple(map(float,values)))
+        def wire(points):
+            return e("IfcPolyline",Points=[point(p) for p in (*points,points[0])])
+        local=tuple(a-b for a,b in zip(origin,voids[opening][1]))
+        axes=e("IfcAxis2Placement3D",Location=point(local),Axis=direction(normal),RefDirection=direction(along))
+        placement=e("IfcLocalPlacement",PlacementRelTo=openings[opening].ObjectPlacement,RelativePlacement=axes)
+        profile=e("IfcArbitraryProfileDefWithVoids",ProfileType="AREA",
+                  OuterCurve=wire(outer),InnerCurves=[wire(loop) for loop in inner])
+        solid=e("IfcExtrudedAreaSolid",SweptArea=profile,
+                Position=e("IfcAxis2Placement3D",Location=point((0,0,0))),
+                ExtrudedDirection=direction((0,0,1)),Depth=float(depth))
+        shape=e("IfcShapeRepresentation",ContextOfItems=body,RepresentationIdentifier="Body",
+                RepresentationType="SweptSolid",Items=[solid])
+        frame=root("IfcBuildingElementProxy",name=mark,Tag=mark,PredefinedType="USERDEFINED",
+                   ObjectType=_FRAME_LABEL,Description=_FRAME_LABEL,ObjectPlacement=placement,
+                   Representation=e("IfcProductDefinitionShape",Representations=[shape]))
+        products[mark]=frame
+        root("IfcRelFillsElement",name=f"{mark} partly fills {opening}",
+             RelatingOpeningElement=openings[opening],RelatedBuildingElement=frame)
+    if frames:
+        root("IfcRelContainedInSpatialStructure",name="Ground-floor elements",
+             RelatedElements=list(products.values()),RelatingStructure=storey)
 
 
 def _check_courtyard_readback(model,f):
@@ -249,14 +300,20 @@ def _check_courtyard_readback(model,f):
     if any(not guid for guid in roots) or len(set(roots))!=len(roots):
         raise InputError("IFC courtyard readback contains missing or duplicate GlobalIds.")
     parts,voids=_courtyard_specs(model)
-    actual=[*f.by_type("IfcWall"),*f.by_type("IfcSlab"),*f.by_type("IfcOpeningElement")]
+    frames=_courtyard_frame_specs(model)
+    actual=[*f.by_type("IfcWall"),*f.by_type("IfcSlab"),*f.by_type("IfcOpeningElement"),
+            *f.by_type("IfcBuildingElementProxy")]
     tags={item.Tag:item for item in actual}
-    if len(actual)!=len(parts)+len(voids) or len(tags)!=len(actual) or set(tags)!=set(parts)|set(voids):
+    if len(actual)!=len(parts)+len(voids)+len(frames) or len(tags)!=len(actual) or set(tags)!=set(parts)|set(voids)|set(frames):
         raise InputError("IFC courtyard readback has the wrong native product count or layer scope.")
     allowed_ids={item.id() for item in actual}|{item.id() for item in
                                                [*f.by_type("IfcSite"),*f.by_type("IfcBuilding"),*f.by_type("IfcBuildingStorey")]}
-    if {item.id() for item in f.by_type("IfcProduct")}!=allowed_ids or f.by_type("IfcRelFillsElement"):
-        raise InputError("IFC courtyard readback contains unsupported products or fillings.")
+    if {item.id() for item in f.by_type("IfcProduct")}!=allowed_ids:
+        raise InputError("IFC courtyard readback contains unsupported products.")
+    fills=f.by_type("IfcRelFillsElement")
+    if len(fills)!=len(frames) or {(r.RelatingOpeningElement.Tag,r.RelatedBuildingElement.Tag) for r in fills}!={
+            (spec[0],mark) for mark,spec in frames.items()}:
+        raise InputError("IFC courtyard readback changed the frame-only opening relationship.")
     relationships=f.by_type("IfcRelVoidsElement")
     if len(relationships)!=len(voids) or any(
         rel.RelatedOpeningElement.Tag not in voids
@@ -268,7 +325,7 @@ def _check_courtyard_readback(model,f):
     if len(containment)!=1 or not containment[0].RelatingStructure.is_a("IfcBuildingStorey"):
         raise InputError("IFC courtyard readback lost its single storey containment.")
     elems=containment[0].RelatedElements
-    if len(elems)!=len(parts) or {item.id() for item in elems}!={tags[tag].id() for tag in parts}:
+    if len(elems)!=len(parts)+len(frames) or {item.id() for item in elems}!={tags[tag].id() for tag in set(parts)|set(frames)}:
         raise InputError("IFC courtyard readback changed the contained building elements.")
     specs={**parts,**{key:("IfcOpeningElement","OPENING",anchor,size)
                     for key,(_,anchor,size) in voids.items()}}
@@ -293,6 +350,34 @@ def _check_courtyard_readback(model,f):
                 or not same(extrusion.Position.Location.Coordinates,(0,0,0))
                 or not same(extrusion.ExtrudedDirection.DirectionRatios,(0,0,1))):
             raise InputError(f"IFC courtyard readback changed the world placement or extrusion for {tag}.")
+
+    def equal(values,expected):
+        return len(values)==len(expected) and all(math.isclose(a,b,rel_tol=0,abs_tol=1e-6)
+                                                   for a,b in zip(values,expected))
+    def same_wire(curve,points):
+        expected=(*points,points[0])
+        return curve.is_a()=="IfcPolyline" and len(curve.Points)==len(expected) and all(
+            equal(p.Coordinates,q) for p,q in zip(curve.Points,expected))
+    for mark,(opening,origin,along,normal,outer,inner,depth) in frames.items():
+        frame=tags[mark]
+        body,=frame.Representation.Representations
+        solid,=body.Items
+        profile=solid.SweptArea
+        transform=get_local_placement(frame.ObjectPlacement)
+        if (frame.is_a()!="IfcBuildingElementProxy" or frame.PredefinedType!="USERDEFINED"
+                or frame.ObjectType!=_FRAME_LABEL or frame.Description!=_FRAME_LABEL
+                or frame.ObjectPlacement.PlacementRelTo.id()!=tags[opening].ObjectPlacement.id()
+                or body.RepresentationType!="SweptSolid" or solid.is_a()!="IfcExtrudedAreaSolid"
+                or profile.is_a()!="IfcArbitraryProfileDefWithVoids"
+                or len(profile.InnerCurves)!=6 or len(inner)!=6
+                or not equal(transform[:3,3],origin) or not equal(transform[:3,0],along)
+                or not equal(transform[:3,1],(0,0,1)) or not equal(transform[:3,2],normal)
+                or not equal(solid.Position.Location.Coordinates,(0,0,0))
+                or not equal(solid.ExtrudedDirection.DirectionRatios,(0,0,1))
+                or not math.isclose(solid.Depth,depth,rel_tol=0,abs_tol=1e-6)
+                or not same_wire(profile.OuterCurve,outer)
+                or not all(same_wire(curve,loop) for curve,loop in zip(profile.InnerCurves,inner))):
+            raise InputError(f"IFC courtyard readback lost the six open frame panes for {mark}.")
 
 
 def write_ifc(model, path, *, project_id=None):

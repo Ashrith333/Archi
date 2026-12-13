@@ -16,6 +16,7 @@ from short_courtyard_brief import METHOD as SHORT_COURTYARD_METHOD, validate_sav
 from window_assembly import PROFILE, MARK as WINDOW_MARK
 from design_context import context_for
 from courtyard_window import FIELDS as COURTYARD_WINDOW_FIELDS
+from window_assembly import PROFILE as COURTYARD_FRAME_PROFILE, layer_id as courtyard_frame_layer
 from partition import valid_partition_mark, valid_partition_door_mark
 
 _UUID4 = re.compile(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
@@ -196,6 +197,15 @@ def _operation(op,n):
         r=op.get("restored_from")
         if type(r) is int and 0<r<n:
             return {"type":"restore","restored_from":r}
+    if kind=="courtyard_window_frame_apply" and n>1:
+        opening,host=op.get("opening"),op.get("host")
+        if (not isinstance(opening,str) or not re.fullmatch(r"W[0-9]{1,4}",opening)
+                or host not in tuple("outside_"+side for side in COURTYARD_SIDES)
+                or op.get("profile")!=COURTYARD_FRAME_PROFILE or op.get("layer")!=courtyard_frame_layer(opening)
+                or op.get("origin")!="chat"):
+            raise _BadRecord("Invalid courtyard frame operation.")
+        return {"type":kind,"opening":opening,"host":host,"profile":COURTYARD_FRAME_PROFILE,
+                "layer":courtyard_frame_layer(opening),"origin":"chat"}
     if kind=="courtyard_window_add" and n>1:
         row=op.get("window")
         if (not isinstance(row,dict) or row.keys()!=COURTYARD_WINDOW_FIELDS
@@ -287,8 +297,15 @@ def _manifest(project, pid, n, *, include_provenance=False):
             validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
-        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","courtyard_entry_relocate","courtyard_window_add"):
+        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_frame_apply"):
             raise _BadRecord("This courtyard schema does not support the archived operation.")
+        if operation["type"]=="courtyard_window_frame_apply":
+            windows=model.get("windows",[])
+            frames=model.get("window_assemblies",[])
+            if (not is_courtyard(model) or len(windows)!=1 or len(frames)!=1
+                    or frames[0]["opening"]!=operation["opening"]
+                    or windows[0]["host"]!=operation["host"]):
+                raise _BadRecord("Courtyard frame operation disagrees with the saved graph.")
         if operation["type"]=="courtyard_window_add" and (not is_courtyard(model)
                 or model.get("windows")!=[operation["window"]]):
             raise _BadRecord("Courtyard window operation disagrees with the saved graph.")
@@ -303,7 +320,7 @@ def _manifest(project, pid, n, *, include_provenance=False):
             if not set(operation["openings"])<=wall_marks & frames:
                 raise _BadRecord("Window assembly operation disagrees with the saved geometry.")
         rule=policy_for(doc)
-        if operation["type"] in ("courtyard_entry_relocate","courtyard_window_add") and rule["exterior_locked"]:
+        if operation["type"] in ("courtyard_entry_relocate","courtyard_window_add","courtyard_window_frame_apply") and rule["exterior_locked"]:
             raise _BadRecord("A courtyard exterior change cannot occur while exterior is locked.")
         design=context_for(doc)
         if operation["type"]=="design_context_update" and "design_context" not in doc:
@@ -312,7 +329,7 @@ def _manifest(project, pid, n, *, include_provenance=False):
             raise _BadRecord("Saved rule operation and project policy disagree.")
         checks=doc["checks"]
         solid_count,volume=checks["solids"],checks["volume_mm3"]
-        expected_count=(COURTYARD_SOLIDS if is_courtyard(model)
+        expected_count=(COURTYARD_SOLIDS+len(model.get("window_assemblies",[])) if is_courtyard(model)
                         else 5+len(model.get("partitions",[]))+len(model.get("window_assemblies",[])))
         if type(solid_count) is not int or solid_count!=expected_count or not _is_number(volume,1e18) or volume<=0:
             raise _BadRecord("Invalid saved geometry checks.")
@@ -398,7 +415,7 @@ def _project_history(root,pid,*,chat=False):
                         row["exterior_locked"]=operation["exterior_locked"]
                     if operation["type"]=="courtyard_entry_relocate":
                         row.update(from_side=operation["from_side"],to_side=operation["to_side"])
-                    if operation["type"]=="courtyard_window_add":
+                    if operation["type"] in ("courtyard_window_add","courtyard_window_frame_apply"):
                         row.update(opening=operation["opening"],host=operation["host"])
                     rows.append(row)
         except _BadRecord as exc:

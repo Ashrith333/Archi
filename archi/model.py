@@ -29,7 +29,9 @@ def is_courtyard(model):
 def layer_catalog(model=None):
     if is_courtyard(model):
         return [{"id": row["id"],"label": row["id"].replace("_"," ").title()}
-                for row in [*model["walls"],*model["panels"]]]
+                for row in [*model["walls"],*model["panels"]]]+[
+                    {"id":frame_layer_id(a["opening"]),"label":f'Timber grid {a["opening"]}'}
+                    for a in model.get("window_assemblies",[])]
     layers=[{"id": key, "label": label} for key, label in LAYER_LABELS.items()]
     layers.extend({"id":partition_layer_id(p["id"]),"label":f'Partition {p["id"]}'}
                   for p in (model or {}).get("partitions",[]))

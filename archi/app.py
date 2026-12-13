@@ -9,6 +9,7 @@ from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, is_courtyard, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
 from courtyard_ring import METHOD as COURTYARD_METHOD, parse_brief as parse_courtyard_brief, relocate_entry
 from courtyard_window import apply_window as add_courtyard_window, parse_instruction as parse_courtyard_window
+from courtyard_frame import apply_frame as fit_courtyard_frame, parse_style as parse_courtyard_style, validated_frames
 from short_courtyard_brief import (METHOD as SHORT_COURTYARD_METHOD, apply_review_overrides,
                                    initial_review_record, is_short_request, normalized_overrides)
 from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
@@ -61,7 +62,7 @@ def capabilities(revision):
     formats=export_formats(model)
     if is_courtyard(model):
         formats.append("drawing-set")
-        if ifc_supported() and not model.get("window_assemblies"):
+        if ifc_supported():
             formats.append("ifc")
     else:
         if not model.get("window_assemblies"):
@@ -75,7 +76,7 @@ def capabilities(revision):
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
         response.update(project_features={"drawings":True,"structural_edit":False,"restore":False,
-                                           "courtyard_entry_edit":True,"courtyard_window_add":True,"exterior_rules":True},
+                                           "courtyard_entry_edit":True,"courtyard_window_add":True,"courtyard_frame_apply":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))
@@ -87,17 +88,18 @@ def capabilities(revision):
         response["warnings"]=[w for w in revision.get("warnings",[]) if w!=BRIEF_WARNINGS[1]]
         response["warnings"].append("Interior partitions are isolated, nonstructural geometry. Archi’s current IFC importer accepts shell-only models.")
     if model.get("window_assemblies"):
-        response["warnings"]=[*response.get("warnings",[]),"Timber grid is frame only, with no glazing. This revision supports STEP, GLB and the dimensioned drawing set; legacy PDF and BIM outputs are unavailable."]
+        if is_courtyard(model):
+            response["warnings"].append("Timber grid models one inset frame with six open panes and no glazing.")
+        else:
+            response["warnings"]=[*response.get("warnings",[]),"Timber grid is frame only, with no glazing. This revision supports STEP, GLB and the dimensioned drawing set; legacy PDF and BIM outputs are unavailable."]
     return response
 
 def require_frame_output(model, kind):
-    if is_courtyard(model) and kind=="ifc" and model.get("window_assemblies"):
-        raise InputError("Courtyard IFC export does not yet represent window framing.")
-    if is_courtyard(model) and kind not in ("step","glb","mesh","drawing-set","3dm","ifc"):
-        raise InputError("This export is unsupported for courtyard concepts. Use a listed export format.")
-    if model.get("window_assemblies") and kind not in ("step","glb","mesh","drawing-set"):
+    if is_courtyard(model):
+        if kind not in ("step","glb","mesh","drawing-set","3dm","ifc"):
+            raise InputError("This export is unsupported for courtyard concepts. Use a listed export format.")
+    elif model.get("window_assemblies") and kind not in ("step","glb","mesh","drawing-set"):
         raise InputError("This output does not yet represent timber-grid frames. Use STEP, GLB or the dimensioned drawing set for this revision.")
-
 
 def require_structural_edits(model):
     if is_courtyard(model):
@@ -392,6 +394,24 @@ def courtyard_window_preview(base,candidate,operation,revision):
             "window":row,"change":{"method":diff["method"],**{k:v for k,v in change.items() if k!="layer"}}}
 
 
+def courtyard_frame_preview(base,candidate,operation,revision):
+    from revision_diff import compare_revisions
+    layer=operation["layer"]
+    record,_,_,details=validated_frames(candidate)[0]
+    before,after=solids(base),solids(candidate)
+    if layer in before or set(after)-set(before)!={layer}:
+        raise InputError("The courtyard frame must be one new layer.")
+    diff=compare_revisions({},{layer:after[layer]},from_revision=revision,to_revision=revision)
+    change,=diff["layers"]
+    if (change["status"]!="added" or change["removed_mm3"]!=0
+            or not math.isclose(change["added_mm3"],details["volume_mm3"],rel_tol=0,abs_tol=change["tolerance_mm3"])):
+        raise InputError("Could not verify the exact material of the courtyard frame.")
+    mesh,=mesh_data({layer:after[layer]})
+    return {"base_revision":revision,"units":"mm","layer_id":layer,"mesh":mesh,"model":candidate,
+            "assemblies":[{**record,**details}],
+            "change":{"method":diff["method"],**{k:v for k,v in change.items() if k!="layer"}}}
+
+
 def courtyard_entry_preview(base,candidate,operation,revision):
     from revision_diff import compare_revisions
 
@@ -628,11 +648,14 @@ class Handler(BaseHTTPRequestHandler):
                     require_exterior_editable(active)
                     model,operation=relocate_entry(head["model"],side)
                     notes=entry_approach_warning(model,context_for(head))
+                elif mark:=parse_courtyard_style(instruction):
+                    require_exterior_editable(active)
+                    model,operation=fit_courtyard_frame(head["model"],mark)
                 elif re.match(r"\s*(?:please\s+)?add\s+window\b",instruction,re.I):
                     require_exterior_editable(active)
                     model,operation=add_courtyard_window(head["model"],parse_courtyard_window(instruction))
                 else:
-                    raise InputError("Specify a courtyard entrance move or one exact exterior window aperture.")
+                    raise InputError("Specify a courtyard entrance move, an exact exterior aperture, or the named timber grid for an existing window.")
                 review_models=[head["model"],model]
             elif style:=parse_window_style(instruction,head["model"]):
                 require_exterior_editable(active)
@@ -655,7 +678,10 @@ class Handler(BaseHTTPRequestHandler):
                 from courtyard_window_sheets import drawing_preflight
                 drawing_preflight(model,n)
             if not apply:
-                if operation["type"]=="courtyard_window_add":
+                if operation["type"]=="courtyard_window_frame_apply":
+                    preview=courtyard_frame_preview(head["model"],model,operation,n)
+                    summary=operation_summary(operation)
+                elif operation["type"]=="courtyard_window_add":
                     preview=courtyard_window_preview(head["model"],model,operation,n)
                     summary=operation_summary(operation)
                 elif review_models is not None:

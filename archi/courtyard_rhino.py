@@ -3,8 +3,8 @@ from intake import InputError
 
 
 def build_brep(r, graph, name):
-    if graph.get("window_assemblies"):
-        raise InputError("Courtyard Rhino export does not yet represent window framing.")
+    if name.startswith("assembly_"):
+        return _frame_brep(r,graph,name)
     inner=[]
     panel=next((p for p in graph["panels"] if p["id"]==name),None)
     if panel is not None:
@@ -50,6 +50,38 @@ def build_brep(r, graph, name):
     brep=ext.ToBrep(True) if ext is not None else None
     if brep is None or not brep.Transform(r.Transform.PlaneToPlane(r.Plane.WorldXY,plane)):
         raise InputError(f"Could not construct the native Rhino B-rep for {name}.")
+    return brep
+
+
+def _frame_brep(r,graph,name):
+    from courtyard_frame import validated_frames
+    from window_assembly import layer_id
+
+    match=next((row for row in validated_frames(graph) if layer_id(row[0]["opening"])==name),None)
+    if match is None:
+        raise InputError("A requested Rhino frame is absent from this courtyard revision.")
+    _,host,geometry,info=match
+    u,n,z,w,d,h,panes=geometry
+    pw,ph=info["pane_width_mm"],info["pane_height_mm"]
+    if host["wall"] in ("north","south"):
+        position,axis=(u,n+d,z),(1,0,0)
+    else:
+        position,axis=(n,u,z),(0,1,0)
+    plane=r.Plane(r.Point3d(*position),r.Vector3d(*axis),r.Vector3d(0,0,1))
+
+    def curve(loop):
+        return r.PolylineCurve([r.Point3d(a,b,0) for a,b in (*loop,loop[0])])
+
+    ext=r.Extrusion.Create(curve(((0,0),(w,0),(w,h),(0,h))),r.Plane.WorldXY,d,True)
+    if ext is None or len(panes)!=6:
+        raise InputError("Could not construct the closed courtyard frame profile.")
+    for a,b in panes:
+        a,b=a-u,b-z
+        if not ext.AddInnerProfile(curve(((a,b),(a,b+ph),(a+pw,b+ph),(a+pw,b)))):
+            raise InputError("Could not retain a native Rhino pane void.")
+    brep=ext.ToBrep(True)
+    if brep is None or not brep.Transform(r.Transform.PlaneToPlane(r.Plane.WorldXY,plane)):
+        raise InputError("Could not position the native Rhino timber-grid frame.")
     return brep
 
 

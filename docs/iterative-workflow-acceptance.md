@@ -107,6 +107,13 @@ window appears on the right elevation (C403 if neither existing side
 shows it) and in native STEP, GLB, Rhino and IFC exports when available.
 No frame or glazing is modeled by this operation.
 
+After saving that aperture, ask `Apply timber grid to W58`. The preview
+adds a separate inset frame with six open panes and does not resize the
+opening or alter its wall. Saving uses one revision and respects the
+exterior lock. The frame is exact in STEP, scoped Rhino and the updated
+drawings. IFC exports the actual frame-only solid as a separately labelled
+partial fill of the existing window void, not a complete window or glazing.
+
 This is a single-storey concept, not a construction or accessibility
 design. It does not infer room programs, roof slopes, structure, surveyed
 site data, or building rules. Other courtyard structural edits, restore,
@@ -120,7 +127,7 @@ elevation and C402 shows the actual entry when it is on a different wall.
 They select a common physical 1:50, 1:100 or 1:200 scale that fits every
 view. Print at 100% or rely on the dimensions, not screen zoom.
 
-The same-project courtyard brief, entrance move or single real aperture,
-and dimensioned sheet handoff form verified paths. General restyling from ambiguous
-language, broad DWG workflows and head-to-head cross-tool validation
+The same-project courtyard brief, entrance move, single real aperture,
+named timber grid and dimensioned sheet handoff form a bounded path.
+General restyling from ambiguous language, broad DWG workflows and head-to-head cross-tool validation
 are still missing. Do not describe the complete benchmark as released.

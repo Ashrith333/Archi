@@ -4,7 +4,7 @@ from reportlab.pdfgen import canvas
 
 from courtyard_ring import validate_graph, solids
 from courtyard_sheets import (PT, WIDTH, HEIGHT, VIEW_LEFT, VIEW_BOTTOM, WALL, SLAB, CANOPY,
-                              INK, DIRECTIONS, denominator, _rect, _section_material, _h_dim, _v_dim, _name)
+                              INK, FRAME_FILL, FRAME_STROKE, DIRECTIONS, denominator, _rect, _section_material, _h_dim, _v_dim, _name)
 from intake import InputError
 from section_view import cut_section
 
@@ -25,14 +25,18 @@ def catalogue(model,design):
     return result
 
 
-def drawing_preflight(model, revision=1):
+def drawing_preflight(model, revision=1, *, shapes=None):
     g=validate_graph(model)
     d=g["input"]["dimensions_mm"]
-    shapes=solids(g)
+    shapes=solids(g) if shapes is None else shapes
     # Fixed planes only: the native guard refuses a face-coincident cut, not
     # an invented offset. Review and apply preflight before making a revision.
-    return {axis:cut_section(shapes,axis=axis,coordinate_mm=at,revision=revision)
-            for axis,at in (("z",CUT_Z),("x",d["length"]/2),("y",d["depth"]/2))}
+    results={axis:cut_section(shapes,axis=axis,coordinate_mm=at,revision=revision)
+             for axis,at in (("z",CUT_Z),("x",d["length"]/2),("y",d["depth"]/2))}
+    if g.get("window_assemblies"):
+        from courtyard_frame import silhouette
+        results["frame_elevation"]=silhouette(g,shapes,revision)
+    return results
 
 
 def window_plan_interpretation(row):
@@ -55,6 +59,8 @@ def render(model,design,out,revision):
     k=PT/N
     ffl=y+S*k
     sections=drawing_preflight(g,revision)
+    frame_view=sections.get("frame_elevation")
+    frame_layer=frame_view["paths"][0]["layer"] if frame_view is not None else None
     aperture=g["windows"][0]
     host=aperture["host"].removeprefix("outside_")
     interpretation=window_plan_interpretation(aperture)
@@ -138,6 +144,9 @@ def render(model,design,out,revision):
     c.drawString(235*PT,249*PT,f"Entry: {g['input']['entry_side']} exterior wall")
     c.drawString(16*PT,41*PT,
                  f"{aperture['id']} on {host} wall: {interpretation}; {aperture['width_mm']:g} mm wide at station {aperture['center_mm']:g} mm.")
+    if frame_layer:
+        frame_plan="Timber-grid material shown where cut" if frame_layer in sections["z"]["layer_area_mm2"] else "Timber grid does not intersect this cut"
+        c.drawString(250*PT,41*PT,frame_plan)
     c.showPage()
 
     for sid,name,axis,cut,extent,court_span,along in (
@@ -150,6 +159,9 @@ def render(model,design,out,revision):
         c.setFillColorRGB(*INK); c.setFont("Helvetica",9)
         c.drawString(16*PT,36*PT,
                      f"Slab underside -{S:g} | FFL 0 | Canopy underside +{d['canopy_underside']:g} | Canopy top +{d['canopy_underside']+d['canopy_depth']:g} | Wall top +{H:g}")
+        if frame_layer:
+            frame_section="Timber-grid material shown where cut" if frame_layer in sections[axis]["layer_area_mm2"] else "Timber grid does not intersect this cut"
+            c.drawString(270*PT,41*PT,frame_section)
         c.showPage()
 
     approach=design["approach_side"] or "south"
@@ -188,6 +200,16 @@ def render(model,design,out,revision):
             outline.rect(x+lo*k,ffl+sill*k,(hi-lo)*k,wy*k)
         c.setStrokeColorRGB(*INK); c.setFillColorRGB(*WALL); c.setLineWidth(.45)
         c.drawPath(outline,stroke=1,fill=1,fillMode=0)
+        if side==host and frame_view is not None:
+            frame_path=c.beginPath()
+            for ring in frame_view["paths"]:
+                pts=[(x+(width-u if reflect else u)*k,ffl+z*k) for u,z in ring["points_mm"]]
+                frame_path.moveTo(*pts[0])
+                for p in pts[1:]:
+                    frame_path.lineTo(*p)
+                frame_path.close()
+            c.setStrokeColorRGB(*FRAME_STROKE); c.setFillColorRGB(*FRAME_FILL)
+            c.drawPath(frame_path,stroke=1,fill=1,fillMode=0)
         c.setFillColorRGB(*INK); c.setFont("Helvetica",8)
         if side==entry:
             p=g["portals"][-1]
@@ -196,6 +218,8 @@ def render(model,design,out,revision):
                 e,E=width-E,width-e
             c.drawString(16*PT,41*PT,f"Entry {E-e:g} wide x {p['height_mm']:g} high | Center {(e+E)/2:g} from view left")
         if side==host:
+            if frame_view is not None:
+                c.drawString(235*PT,36*PT,"Timber-grid frame: six open panes")
             c.drawString(16*PT,36*PT,
                          f"{aperture['id']} aperture {hi-lo:g} wide x {wy:g} high | Sill {sill:g} | Center {(lo+hi)/2:g} from view left | No glazing")
         _h_dim(c,x,x+width*k,y-6*PT,f"{width:g} overall")

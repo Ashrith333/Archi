@@ -17,6 +17,8 @@ WALL=(.22,.34,.38)
 SLAB=(.84,.88,.9)
 CANOPY=(.34,.52,.66)
 INK=(.12,.22,.25)
+FRAME_FILL=(.78,.59,.40)
+FRAME_STROKE=(.38,.23,.14)
 DIRECTIONS={
     "south":("West to east","length",False),
     "north":("East to west","length",True),
@@ -63,7 +65,8 @@ def _section_material(c, section, x,y,k):
     for path in section["paths"]:
         grouped[(path["layer"],path["region"])].append(path["points_mm"])
     for (part,_),loops in grouped.items():
-        fill=SLAB if part.startswith("floor_") else CANOPY if part.startswith("canopy_") else WALL
+        frame=part.startswith("assembly_")
+        fill=FRAME_FILL if frame else SLAB if part.startswith("floor_") else CANOPY if part.startswith("canopy_") else WALL
         target=c.beginPath()
         for ring in loops:
             a,b=ring[0]
@@ -71,7 +74,7 @@ def _section_material(c, section, x,y,k):
             for a,b in ring[1:]:
                 target.lineTo(x+a*k,y+b*k)
             target.close()
-        c.setStrokeColorRGB(*INK)
+        c.setStrokeColorRGB(*(FRAME_STROKE if frame else INK))
         c.setFillColorRGB(*fill)
         c.setLineWidth(.45)
         c.drawPath(target,stroke=1,fill=1,fillMode=0)
