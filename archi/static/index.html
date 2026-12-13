@@ -85,6 +85,16 @@
         <label for="restore-revision">Restore revision as new</label>
         <div class="restore-fields"><input id="restore-revision" type="number" min="1" step="1" required disabled><button id="restore" type="submit" disabled>Restore revision</button></div>
       </form>
+      <details id="compare-tools" class="compare-tools">
+        <summary>Compare geometry</summary>
+        <form id="compare-form" class="compare-fields">
+          <div><label for="compare-from">Earlier view</label><select id="compare-from" required></select></div>
+          <div><label for="compare-to">Compare with</label><select id="compare-to" required></select></div>
+          <button type="submit" id="compare-run" disabled>Compare</button>
+        </form>
+        <p id="compare-status" role="status" aria-live="polite" class="subtle">Choose two saved revisions.</p>
+        <ul id="compare-layers" class="compare-results" hidden></ul>
+      </details>
     </section>
   </aside>
   <section class="canvas-panel" aria-label="Model workspace">

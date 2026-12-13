@@ -69,3 +69,9 @@ body[data-stage=start] .canvas-panel:has(#status[data-idle=true]){display:none}
 .project-menu small{display:block;color:var(--muted);font-weight:400}
 .history-menu button[aria-current=true]{background:var(--tint);border-color:#a6c4b5}
 @media(max-width:700px){.project-library{margin:9px}.revision-tools button{white-space:nowrap}}
+.compare-tools{margin-top:11px;padding-top:9px;border-top:1px solid var(--line)}
+.compare-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px}
+.compare-fields button{justify-self:start;grid-column:1/-1}
+.compare-results{list-style:none;padding:0;margin:6px 0;font-size:12px}
+.compare-results li{padding:4px 6px;border-radius:5px;background:var(--tint)}
+#compare-status[data-error=true]{color:#7e2419}

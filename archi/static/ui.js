@@ -323,10 +323,12 @@ async function refreshHistory(){
   if(!project||historyPanel.hidden)return;
   const token=++historyToken, id=project.id;
   historyList.replaceChildren();historyStatus.textContent="Loading history…";
+  syncCompareRevisions([]);
   try{
     const data=await request(route("/history"));
     if(token!==historyToken||project?.id!==id)return;
     historyStatus.textContent=data.complete?"Choose a revision to inspect.":"Some history is unavailable.";
+    syncCompareRevisions(data.revisions);
     historyList.replaceChildren(...data.revisions.map(row=>{
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
@@ -342,10 +344,59 @@ async function refreshHistory(){
 $("open-projects").addEventListener("click",showGallery);
 $("close-projects").addEventListener("click",()=>{setGalleryOpen(false);$("open-projects").focus();});
 $("return-latest").addEventListener("click",()=>{if(project)openSavedProject(project.id);});
+const compareFrom=$("compare-from"), compareTo=$("compare-to"), compareRun=$("compare-run");
+const compareStatus=$("compare-status"), compareLayers=$("compare-layers");
+let compareToken=0;
+function compareNote(message,error=false){
+  compareStatus.textContent=message;compareStatus.dataset.error=String(error);
+}
+function clearCompare(){
+  compareToken++;
+  compareLayers.replaceChildren();compareLayers.hidden=true;
+  delete compareStatus.dataset.addedMm3;delete compareStatus.dataset.removedMm3;
+  compareRun.disabled=!compareFrom.value||!compareTo.value||compareFrom.value===compareTo.value;
+  compareNote(compareRun.disabled?"Save and choose two different revisions.":"Ready to compare the full model in both revisions.");
+}
+function syncCompareRevisions(rows){
+  const ids=rows.map(row=>Number(row.revision)).sort((a,b)=>a-b);
+  const latest=ids.at(-1),previous=ids.at(-2);
+  for(const [field,value] of [[compareFrom,previous],[compareTo,latest]]){
+    field.replaceChildren(new Option("Select revision",""),...ids.map(n=>new Option("Revision "+n,String(n))));
+    field.value=value===undefined?"":String(value);
+  }
+  clearCompare();
+}
+for(const sel of [compareFrom,compareTo])sel.addEventListener("change",clearCompare);
+$("compare-form").addEventListener("submit",async event=>{
+  event.preventDefault();if(!project||busy||compareRun.disabled)return;
+  clearCompare();
+  const token=++compareToken;compareRun.disabled=true;
+  compareNote("Comparing the exact solid geometry…");
+  try{
+    const query=new URLSearchParams({from_revision:compareFrom.value,to_revision:compareTo.value});
+    const data=await request(route("/compare")+"?"+query);
+    if(token!==compareToken)return;
+    const rows=data.layers||data.layer_results, totals=data.totals;
+    if(!Array.isArray(rows)||!totals||!Number.isFinite(totals.added_mm3)||!Number.isFinite(totals.removed_mm3))
+      throw Error("The comparison returned no verified volume results.");
+    const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:6});
+    const volume=n=>number.format(n/1e9)+" m³";
+    const changed=rows.filter(row=>row.added_mm3>0||row.removed_mm3>0);
+    const label=`Revision ${compareFrom.value} → ${compareTo.value}`;
+    compareNote(changed.length?`${label} · Added ${volume(totals.added_mm3)} · Removed ${volume(totals.removed_mm3)}`:`${label} · No geometry changed.`);
+    compareStatus.dataset.addedMm3=totals.added_mm3;compareStatus.dataset.removedMm3=totals.removed_mm3;
+    compareLayers.replaceChildren(...changed.map(row=>{
+      const li=document.createElement("li");li.textContent=`${layerLabel(row.layer)}: +${volume(row.added_mm3)}, −${volume(row.removed_mm3)}`;return li;
+    }));
+    compareLayers.hidden=!changed.length;
+  }catch(error){if(token===compareToken)compareNote(error.message,true);}
+  finally{if(token===compareToken)compareRun.disabled=!compareFrom.value||!compareTo.value||compareFrom.value===compareTo.value;}
+});
 async function load(data){
   const reset=project?.id!==data.id;
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
   project=data;
+  syncCompareRevisions([]);
   loadWorkspaceChrome(reset);
   $("return-latest").hidden=!isHistorical(data);
   $("instruction-preview").hidden=true;

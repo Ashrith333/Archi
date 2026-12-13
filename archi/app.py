@@ -84,6 +84,20 @@ def open_revision_query(raw):
         raise InputError("Invalid revision.")
     return int(rev)
 
+def revision_compare_query(raw):
+    expected={"from_revision","to_revision"}
+    try:
+        query=parse_qs(raw,keep_blank_values=True,strict_parsing=True,
+                       errors="strict",max_num_fields=2)
+    except ValueError:
+        raise InputError("Use one from_revision and one to_revision.") from None
+    if set(query)!=expected or any(len(value)!=1 for value in query.values()):
+        raise InputError("Use one from_revision and one to_revision.")
+    before,after=(query[k][0] for k in ("from_revision","to_revision"))
+    if not all(re.fullmatch(r"[1-9][0-9]{0,10}",value) for value in (before,after)):
+        raise InputError("Both comparison revisions must be positive integers.")
+    return int(before),int(after)
+
 def section_query(raw, current_revision):
     try:
         query = parse_qs(raw, keep_blank_values=True, strict_parsing=True,
@@ -297,7 +311,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -306,6 +320,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.no_get_body()
                 if u.query: raise InputError("Revision history does not accept query options.")
                 self.json(project_history(self.server.data,pid)); return
+            if action=="compare":
+                self.no_get_body()
+                before,after=revision_compare_query(u.query)
+                from revision_diff import compare_revisions
+
+                with LOCK:
+                    first=read_project_revision(self.server.data,pid,before)["model"]
+                    second=first if after==before else read_project_revision(self.server.data,pid,after)["model"]
+                    before_shapes=solids(first)
+                    after_shapes=before_shapes if after==before else solids(second)
+                    result=compare_revisions(before_shapes,after_shapes,from_revision=before,to_revision=after)
+                self.json(result); return
             if not action:
                 self.no_get_body()
                 requested=open_revision_query(u.query)
