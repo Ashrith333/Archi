@@ -119,9 +119,16 @@ def is_exterior_lock_instruction(instruction):
             and _CHAT_KEEP_EXTERIOR.fullmatch(instruction.strip()) is not None)
 
 
+def is_assumptions_question(instruction):
+    return (isinstance(instruction,str) and len(instruction)<=200
+            and re.fullmatch(r"what\s+assumptions\s+are\s+we\s+using\s*\??",instruction.strip(),re.I) is not None)
+
+
 def operation_summary(operation):
     """Reconstruct a display message from safe typed data, never a raw input."""
     kind=operation["type"]
+    if kind=="design_context_update":
+        return "Updated project design context."
     if kind=="rules_update":
         return "Enabled Keep exterior unchanged." if operation["exterior_locked"] else "Disabled Keep exterior unchanged."
     if kind=="import":

@@ -46,7 +46,7 @@ Use a new synthetic benchmark, not a private design from another product.
   preview, latest revision, and read-only history.
 
 Today the project, exact opening moves, visual proposal, immutable history,
-enforced opt-in exterior protection, exact geometry checks and bounded export
-formats form a tested foundation. The full concept, window-style changes, general intent
+enforced opt-in exterior protection, structured project assumptions, exact
+geometry checks and bounded export formats form a tested foundation. The full concept, window-style changes, general intent
 resolution, complete drawing set, broad DWG validation and this full
 sequence have not passed and must not be described as released.

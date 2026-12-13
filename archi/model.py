@@ -295,7 +295,7 @@ def validate_sheet_window(m):
     if L>13500 or D>8500 or H+S>7500:
         raise InputError("Footprint or height exceeds the printable 1:50 sheet window.")
 
-def sheets(m,path,revision):
+def sheets(m,path,revision,*,design_context=None):
     # Two A3 landscape vector sheets. Never scale to fit: choose 1:50 or warn.
     validate_sheet_window(m)
     pt=72/25.4
@@ -314,6 +314,13 @@ def sheets(m,path,revision):
         c.line(28,105,cw-28,105)
         c.setFont("Helvetica-Bold",11); c.drawString(52,81,f"ARCHI  /  REV {revision}  /  A3")
         c.setFont("Helvetica",10); c.drawString(52,61,"1:50 at 100% print size | Dimensions in mm | Concept model, not construction documents")
+        if design_context is not None:
+            from design_context import disclosure, open_checks
+            c.setFont("Helvetica",9)
+            c.drawString(52,46,disclosure(design_context))
+            labels={"approach":"site approach","setbacks":"setbacks","site_levels":"site levels","drainage":"drainage"}
+            c.drawString(52,34,"Verification outstanding: "+", ".join(labels[item["id"]] for item in open_checks(design_context))+".")
+            c.setFont("Helvetica",10)
         c.line(cw-210,75,cw-210+50*pt,75)
         for x in (cw-210,cw-210+50*pt): c.line(x,71,x,79)
         c.drawString(cw-210,56,"2.5 m at 1:50")
@@ -498,7 +505,7 @@ def sheets(m,path,revision):
     c.drawString(x+D*k+24,y-S*k-12,f"Underside -{S:g}")
     c.showPage(); c.save()
 
-def export_all(m, directory, revision):
+def export_all(m, directory, revision, *, design_context=None):
     validate(m)
     s=solids(m)
     export_step(s,directory/"model.step")
@@ -506,5 +513,5 @@ def export_all(m, directory, revision):
     (directory/"mesh.json").write_text(json.dumps(mesh,separators=(",",":")))
     (directory/"model.glb").write_bytes(glb(mesh))
     if not m.get("partitions"):
-        sheets(m,directory/"sheets.pdf",revision)
+        sheets(m,directory/"sheets.pdf",revision,design_context=design_context)
     return {"solids":len(s),"volume_mm3":sum(v.Volume() for v in s.values())}

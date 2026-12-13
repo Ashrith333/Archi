@@ -18,6 +18,7 @@
       <span class="environment"><i></i> Local workspace</span>
       <button id="open-projects" class="workspace-command" type="button" aria-controls="project-library" aria-expanded="false">Projects</button>
       <button id="new-model" class="workspace-command" type="button" aria-controls="source-section" aria-expanded="false" hidden>New model</button>
+      <button id="open-context" class="workspace-command" type="button" aria-controls="context-panel" aria-expanded="false" hidden>Brief</button>
       <button id="open-layers" class="workspace-command" type="button" aria-controls="layer-panel" aria-expanded="false" hidden>Layers</button>
       <button id="open-history" class="workspace-command" type="button" aria-controls="history-panel" aria-expanded="false" hidden>History</button>
       <button id="open-export" class="workspace-command primary" type="button" aria-controls="export-panel" aria-expanded="false" hidden>Export</button>
@@ -189,6 +190,26 @@
       <div class="layer-toolbar"><span id="layer-count">No layers yet</span><button id="layers-show-all" type="button" disabled>Show all</button></div>
       <div id="layer-list"><p class="subtle">Layers appear after a model is built.</p></div>
       <p id="layer-focus" class="subtle" aria-live="polite">Select a layer to highlight it.</p>
+    </section>
+    <section id="context-panel" class="sidebar-section" aria-label="Project brief" hidden>
+      <p class="subtle context-intro">Keep assumptions separate from confirmed inputs. Changes here don’t change geometry.</p>
+      <form id="context-form">
+        <fieldset id="context-controls" class="context-controls" disabled>
+          <label for="context-approach">Approach side</label>
+          <select id="context-approach"><option value="">Not known</option><option value="north">North</option><option value="east">East</option><option value="south">South</option><option value="west">West</option></select>
+          <label for="context-basis">Approach status</label>
+          <select id="context-basis"><option value="unknown">Not known</option><option value="assumed">Design assumption</option><option value="user_confirmed">Confirmed by you</option></select>
+          <label for="context-occupants">People to design for</label>
+          <input id="context-occupants" type="number" min="1" max="50" step="1" placeholder="Not specified">
+          <label for="context-measurements">Measurement source</label>
+          <select id="context-measurements"><option value="concept">Concept dimensions</option><option value="user_reference">Your reference dimensions</option></select>
+          <button id="context-save" class="primary" type="submit">Save brief</button>
+        </fieldset>
+      </form>
+      <p id="context-feedback" class="subtle" role="status" aria-live="polite" hidden></p>
+      <h3 class="context-checks-title">Still to verify</h3>
+      <ul id="context-checks" class="context-checks"></ul>
+      <button id="ask-assumptions" class="context-assumptions" type="button">Ask in chat</button>
     </section>
     <section id="history-panel" class="sidebar-section history-section" aria-label="Version history" hidden>
       <p id="history-status" class="subtle" role="status" aria-live="polite"></p>

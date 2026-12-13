@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from model import InputError, validate
 from intent import move_context, operation_summary
 from rules import policy_for
+from design_context import context_for
 from partition import valid_partition_mark, valid_partition_door_mark
 
 _UUID4 = re.compile(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
@@ -179,6 +180,8 @@ def _operation(op,n):
     kind=op.get("type")
     if kind=="import" and n==1:
         return {"type":"import"}
+    if kind=="design_context_update" and n>1:
+        return {"type":kind}
     if kind=="rules_update" and n>1 and type(op.get("exterior_locked")) is bool:
         result={"type":kind,"exterior_locked":op["exterior_locked"]}
         if op.get("origin")=="chat":
@@ -233,6 +236,9 @@ def _manifest(project, pid, n, *, include_provenance=False):
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
         rule=policy_for(doc)
+        design=context_for(doc)
+        if operation["type"]=="design_context_update" and "design_context" not in doc:
+            raise _BadRecord("Context operation lacks saved design context.")
         if operation["type"]=="rules_update" and operation["exterior_locked"]!=rule["exterior_locked"]:
             raise _BadRecord("Saved rule operation and project policy disagree.")
         checks=doc["checks"]
@@ -242,7 +248,7 @@ def _manifest(project, pid, n, *, include_provenance=False):
         summary={
             "id":pid,"title":_title(pid),"revision":n,"model":model,
             "checks":{"solids":solid_count,"volume_mm3":volume},"operation":operation,
-            "source":source,"warnings":[],"planner":"Saved Archi revision","policy":rule,
+            "source":source,"warnings":[],"planner":"Saved Archi revision","policy":rule,"design_context":design,
         }
         return summary,mtime
     except (AttributeError, KeyError, TypeError, ValueError, RecursionError, OverflowError) as exc:

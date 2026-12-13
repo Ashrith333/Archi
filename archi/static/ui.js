@@ -127,7 +127,7 @@ function updateExports(){
     "No visible layers. Show a layer or choose Entire model. PDF, IFC, and DXF still use the entire model.";
 }
 exportScope.addEventListener("change",updateExports);
-const projectCommands=["new-model","open-layers","open-history","open-export"];
+const projectCommands=["new-model","open-context","open-layers","open-history","open-export"];
 const sourceSection=$("source-section"), historyPanel=$("history-panel");
 const workspace=$("geometry").closest("main"), inspector=$("inspector-title").closest("aside");
 function showStartMode(mode){
@@ -145,10 +145,12 @@ function showInspector(which){
   $("open-layers").setAttribute("aria-expanded",String(which==="layers"));
   $("open-export").setAttribute("aria-expanded",String(which==="export"));
   $("open-history").setAttribute("aria-expanded",String(which==="history"));
+  $("open-context").setAttribute("aria-expanded",String(which==="context"));
+  $("context-panel").hidden=which!=="context";
   $("layer-panel").hidden=which!=="layers";
   $("export-panel").hidden=which!=="export";
   historyPanel.hidden=which!=="history";
-  $("inspector-title").textContent={history:"Version history",export:"Export files"}[which]||"Layers";
+  $("inspector-title").textContent={history:"Version history",export:"Export files",context:"Project brief"}[which]||"Layers";
   if(which==="history")refreshHistory();
 }
 function inspectFromHeader(which){
@@ -161,6 +163,7 @@ function inspectFromHeader(which){
 $("open-layers").addEventListener("click",()=>inspectFromHeader("layers"));
 $("open-export").addEventListener("click",()=>inspectFromHeader("export"));
 $("open-history").addEventListener("click",()=>inspectFromHeader("history"));
+$("open-context").addEventListener("click",()=>inspectFromHeader("context"));
 $("new-model").addEventListener("click",()=>{
   sourceSection.hidden=!sourceSection.hidden;
   $("new-model").setAttribute("aria-expanded",String(!sourceSection.hidden));
@@ -190,6 +193,8 @@ function setBusy(v){
   $("partition-controls").disabled=v||!project||historical;
   $("chat-save").disabled=v||!reviewedChat||historical;
   $("rule-lock-action").disabled=v||!project||historical;
+  $("context-controls").disabled=v||!project||historical;
+  $("ask-assumptions").disabled=v||!project||historical;
   for(const id of ["instruction","plan-edit"])$(id).disabled=v||!project||historical;
   for(const id of ["opening","delta","apply-edit"])$(id).disabled=v||!project||historical||Boolean(project?.policy?.exterior_locked);
   for(const id of ["restore-revision","restore","return-latest"]) $(id).disabled=v||!project;
@@ -348,7 +353,7 @@ async function refreshHistory(){
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
       const change={import:"Created",opening_center_shift:"Opening moved",partition_add:"Partition added",
-        partition_doorway_move:"Interior doorway moved",partition_remove:"Partition removed",rules_update:"Project rule changed",restore:"Restored"}[row.operation];
+        partition_doorway_move:"Interior doorway moved",partition_remove:"Partition removed",rules_update:"Project rule changed",design_context_update:"Project brief updated",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
       sub.textContent=savedChangeSummaries.get(row.revision)||change||"Saved revision";
@@ -435,6 +440,8 @@ async function load(data){
   partitionSay("");
   updateRules();
   rulesSay("");
+  updateContext();
+  contextSay("");
   clearChatProposal();
   chatSay("");
   const savedUrl=new URL(window.location.href);
@@ -472,6 +479,7 @@ async function load(data){
   status(isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${op.from_mm} → ${op.to_mm} mm. Revision validated.`:
     op.type==="restore"?`Restored revision ${op.restored_from} as revision ${data.revision}.`:
     op.type==="rules_update"?(op.exterior_locked?"Exterior locked. Geometry unchanged.":"Exterior unlocked. Geometry unchanged.") :
+    op.type==="design_context_update"?"Project brief saved. Geometry unchanged.":
     ["partition_add","partition_doorway_move","partition_remove"].includes(op.type)?
       "Interior change validated. Exterior unchanged.":
     `Model built and validated. ${data.planner}.`);
@@ -620,6 +628,11 @@ $("plan-form").addEventListener("submit",async e=>{
   setBusy(true);chatSay("Checking the requested move…");
   try{
     const result=await send(route("/chat/propose"),{instruction,revision:project.revision});
+    if(result.kind==="context_answer"){
+      chatSay(result.summary);
+      status("Read the current project brief. No model change.");
+      return;
+    }
     const op=result.operation;
     reviewedChat={...result,instruction};
     if(op.type==="opening_center_shift"){
@@ -649,6 +662,51 @@ $("chat-save").addEventListener("click",async()=>{
   try{await load(await commitReviewedChat());chatSay("Saved to this project.");}
   catch(error){clearChatProposal();chatSay(error.message,true);}
   finally{setBusy(false);}
+});
+function contextSay(message,error=false){
+  const node=$("context-feedback");
+  node.hidden=!message;node.textContent=message;node.dataset.error=String(error);
+}
+function updateContext(){
+  const data=project?.design_context||{};
+  $("context-approach").value=data.approach_side||"";
+  $("context-basis").value=data.approach_basis||"unknown";
+  $("context-occupants").value=data.occupants??"";
+  $("context-measurements").value=data.measurement_basis||"concept";
+  const labels={approach:"Approach and road frontage",frontage:"Approach and road frontage",setbacks:"Required setbacks",site_levels:"Surveyed site levels",drainage:"Drainage strategy"};
+  const fallback=[...(data.approach_basis==="user_confirmed"?[]:["approach"]),"setbacks","site_levels","drainage"];
+  $("context-checks").replaceChildren(...(project?.open_checks||fallback).map(check=>{
+    const li=document.createElement("li");
+    const id=typeof check==="string"?check:check.id;
+    li.textContent=labels[id]||(check.summary||id);
+    return li;
+  }));
+}
+$("context-approach").addEventListener("change",()=>{
+  const basis=$("context-basis");
+  if(!$("context-approach").value)basis.value="unknown";
+  else if(basis.value==="unknown"||basis.value==="user_confirmed")basis.value="assumed";
+});
+$("context-basis").addEventListener("change",()=>{
+  if($("context-basis").value==="unknown")$("context-approach").value="";
+});
+$("context-form").addEventListener("submit",async e=>{
+  e.preventDefault();if(busy||!project||isHistorical(project))return;
+  const people=$("context-occupants").value;
+  const context={approach_side:$("context-approach").value||null,approach_basis:$("context-basis").value,
+    occupants:people===""?null:Number(people),measurement_basis:$("context-measurements").value};
+  clearChatProposal();
+  setBusy(true);contextSay("Saving the project brief…");
+  try{
+    await load(await send(route("/context"),{revision:project.revision,context}));
+    contextSay("Saved to this project. Geometry unchanged.");
+  }catch(error){contextSay(error.message,true);}finally{setBusy(false);}
+});
+$("ask-assumptions").addEventListener("click",()=>{
+  if(!project||busy||isHistorical(project))return;
+  $("instruction").value="What assumptions are we using?";
+  $("instruction").focus();
+  $("plan-form").requestSubmit();
 });
 function rulesSay(message,error=false){
   const node=$("rules-status");

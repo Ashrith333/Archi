@@ -7,8 +7,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
-from intent import is_exterior_lock_instruction, operation_summary, parse_chat_move, parse_move
+from intent import is_assumptions_question, is_exterior_lock_instruction, operation_summary, parse_chat_move, parse_move
 from partition import partition_layer_id, valid_partition_mark, valid_partition_door_mark
+from design_context import assumption_summary, context_for, open_checks, validate_context
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
 from dxf_import import parse_dxf
 from dxf_export import write_dxf_plan, write_dxf_exchange
@@ -50,6 +51,8 @@ def capabilities(revision):
     latest=revision.get("current_revision",revision["revision"])
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
+    design=context_for(revision)
+    response.update(design_context=design,open_checks=open_checks(design))
     if model.get("partitions"):
         response["warnings"]=[w for w in revision.get("warnings",[]) if w!=BRIEF_WARNINGS[1]]
         response["warnings"].append("Interior partitions are isolated, nonstructural geometry. Archi’s current IFC importer accepts shell-only models.")
@@ -172,7 +175,7 @@ def commit(project,draft):
     n=draft["revision"]
     with tempfile.TemporaryDirectory(prefix=".txn-",dir=project) as tmp:
         d=Path(tmp)/"build"; d.mkdir()
-        draft["checks"]=export_all(draft["model"],d,n)
+        draft["checks"]=export_all(draft["model"],d,n,design_context=draft.get("design_context"))
         (d/"revision.json").write_text(json.dumps(draft,indent=2))
         d.rename(revdir(project,n))
         active=project/".current-next"; active.write_text(str(n)); active.replace(project/"current")
@@ -387,6 +390,12 @@ class Handler(BaseHTTPRequestHandler):
             if target!=n:
                 self.json({"error":"Current revision has changed. Review a new proposal.","revision":n},409)
                 return
+            if is_assumptions_question(instruction):
+                if apply:
+                    raise InputError("An assumptions answer is read-only and cannot be applied.")
+                self.json({"kind":"context_answer","id":pid,"revision":n,
+                           "summary":assumption_summary(context_for(head)),"committed":False})
+                return
             if apply:
                 supplied=body["proposal_token"]
                 if not isinstance(supplied,str) or not re.fullmatch(r"[0-9a-f]{64}",supplied):
@@ -432,6 +441,27 @@ class Handler(BaseHTTPRequestHandler):
             old=read_rev(project,n)
             result=commit(project,{**old,"model":head["model"],"revision":n+1,
                                    "operation":operation,"policy":active})
+            self.json(capabilities(result),201)
+    def context_edit(self, pid, project):
+        body=self.get_json(unique_keys=True)
+        if body.keys()!={"revision","context"}:
+            raise InputError("Supply the current revision and structured design context.")
+        target=integer(body["revision"],"revision")
+        try:
+            design=validate_context(body["context"])
+        except ValueError as exc:
+            raise InputError(str(exc)) from exc
+        with LOCK:
+            head=read_project_revision(self.server.data,pid)
+            n=head["revision"]
+            if target!=n:
+                self.json({"error":"Current revision has changed. Reload before editing context.","revision":n},409)
+                return
+            if design==context_for(head):
+                raise InputError("Design context is already set to these values.")
+            old=read_rev(project,n)
+            result=commit(project,{**old,"model":head["model"],"revision":n+1,"design_context":design,
+                                   "operation":{"type":"design_context_update"}})
             self.json(capabilities(result),201)
     def no_get_body(self):
         if self.headers.get("Content-Length") not in (None,"0") or self.headers.get("Transfer-Encoding"):
@@ -494,11 +524,17 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|context|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
         if method=="GET":
+            if action=="context":
+                self.no_get_body()
+                revision=read_project_revision(self.server.data,pid,open_revision_query(u.query))
+                design=context_for(revision)
+                self.json({"id":pid,"revision":revision["revision"],"design_context":design,
+                           "open_checks":open_checks(design)}); return
             if action=="chat":
                 self.no_get_body()
                 if u.query: raise InputError("Project chat history does not accept query options.")
@@ -555,7 +591,8 @@ class Handler(BaseHTTPRequestHandler):
             if action.startswith("export/"):
                 kind=action.split("/")[1]
                 revision,layers=export_query(u.query,n,kind)
-                model=saved_model(revision)
+                item=head if revision==n else read_project_revision(self.server.data,pid,revision)
+                model=item["model"]
                 allowed=tuple(item["id"] for item in layer_catalog(model))
                 if layers is not None:
                     if not set(layers)<=set(allowed):
@@ -569,7 +606,7 @@ class Handler(BaseHTTPRequestHandler):
                     # before partition sheets existed. Never edit the snapshot
                     # or follow a missing/untrusted legacy asset path.
                     with LOCK, io.BytesIO() as buffer:
-                        sheets(model,buffer,revision)
+                        sheets(model,buffer,revision,design_context=context_for(item))
                         body=buffer.getvalue()
                 elif kind in ("3dm","dxf","dxf-model","ifc") or kind=="step" and layers is not None:
                     with LOCK, tempfile.TemporaryDirectory(prefix="archi-export-") as tmp:
@@ -602,6 +639,9 @@ class Handler(BaseHTTPRequestHandler):
                     name="archi-envelope-v2.dxf"
                 extra={"Content-Disposition":f'attachment; filename="{name}"'} if kind!="mesh" else None
                 self.send_bytes(body,mime,headers=extra); return
+        if method=="POST" and action=="context":
+            if u.query: raise InputError("Use JSON fields for project context, not query options.")
+            self.context_edit(pid,project); return
         if method=="POST" and action=="rules":
             if u.query: raise InputError("Use JSON fields for project rules, not query options.")
             self.rules_edit(pid,project); return
@@ -648,6 +688,9 @@ class Handler(BaseHTTPRequestHandler):
                     # A restore restores geometry, not permission to reuse IDs
                     # already present or removed in another revision.
                     old.pop("partition_registry",None)
+                    old.pop("design_context",None)
+                    if "design_context" in latest:
+                        old["design_context"]=context_for(head)
                     if "partition_registry" in latest:
                         old["partition_registry"]=latest["partition_registry"]
                     model=historic["model"]

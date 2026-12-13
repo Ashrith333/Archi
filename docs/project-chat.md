@@ -48,3 +48,23 @@ An older revision can be restored while locked only if its exterior is
 identical to the current one. Restore keeps the current rule. To intentionally
 change the exterior again, choose **Unlock exterior**. Unlock is itself
 recorded; it does not move geometry.
+
+## Project brief
+
+Open **Brief** to record the approach side and whether you assumed it or
+confirmed it, the intended number of people, and whether dimensions are
+concept values or from your reference. Saving the brief adds a project
+revision without changing geometry or the exterior lock. Geometry edits
+and restores preserve the active brief; opening an earlier version shows
+its historical brief read-only.
+
+Ask **What assumptions are we using?** in chat to see the active facts
+and outstanding checks without saving anything. Recording occupancy is a
+design target, not a code-capacity check. Confirming the approach records
+your input, not an independent site assessment. Required setbacks,
+surveyed levels and drainage always need external review. Reference
+dimensions remain design measurements until independently verified.
+
+PDF sheets for a revision with a recorded brief carry that revision's
+measurement basis and open verification items, at the same drawing scale.
+A geometry-only DXF/STEP/IFC export is not a transfer of the project brief.
