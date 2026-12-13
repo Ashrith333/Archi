@@ -20,8 +20,16 @@ Supply written evidence for:
 The local parser reconciles supported indications across pages. Explicit
 unsupported scope, conflicting values, unrecognized required evidence, and
 ambiguous references block creation rather than committing a generic shell.
-The currently supported raster door-width clarification is limited to the
-documented A101/A201 D01 case; other conflicting evidence requires corrected
+For ordinary PDF creation, use a single exact value on each recognized shell
+or datum callout, with supported explicit units or a clear drawing-unit note.
+For example, `Wall thickness = 185 mm` and `Wall thickness = 18.5 cm` agree.
+An unfamiliar unit, malformed thousands grouping or a competing alternative
+in a recognized callout is not silently replaced by another note. Correct the
+specified sheet and upload the drawing again; no project is saved on refusal.
+
+The supported raster door-width clarification is limited to the documented
+A101/A201 D01 case. A separate [born-digital width review](vector-pdf-width-review.md)
+can resolve one qualified discrepancy. Other conflicting evidence needs corrected
 source input. Original linework is not an authority for guessed dimensions.
 
 Install local Tesseract for image-only PDF pages. OCR can misread otherwise

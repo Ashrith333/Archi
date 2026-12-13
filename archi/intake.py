@@ -5,6 +5,7 @@ every sheet first; reject contradictory or incomplete evidence before CAD runs.
 """
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
 import re
 import unicodedata
 
@@ -129,13 +130,14 @@ def prepare(pages, ocr, *, strict_units=False):
             match=re.match(rf"(?:sheet\s*[:#]?\s*)?{SHEET_ID}(?:\s*[:|\-]\s*|\s+)(?=.*\b(?:plan|sched(?:ule)?|elev(?:ation)?|section|architectural)\b)",line,re.I)
             if match and j<8: label=match[1].upper()
             if strict_units:
-                declared=re.match(
-                    r"^(?:drawing\s+units?|units|(?:all\s+)?(?:dimensions|measurements))"
-                    r"\s*(?:[:=]|are\s+(?:in|given in|shown in)\b|in\b)\s*(.+)$",line,re.I)
-                if declared and not re.fullmatch(
-                    rf"(?:{UNIT}|imperial)(?:\s+unless\s+(?:otherwise\s+)?(?:noted|specified))?\s*[.]?",
-                    declared[1],re.I):
-                    raise InputError(f"Unrecognized or ambiguous drawing-unit declaration on {label}.")
+                for declared in re.finditer(
+                        r"(?:^|[;|])\s*(?:(?:drawing\s+units?|units|(?:all\s+)?(?:dims?\.?|dimensions?|measurements?))"
+                        r"\s*(?:[:=]|(?:are\s+)?(?:in|given in|shown in)\b)"
+                        r"|all (?:items|dimensions|measurements)(?: on this sheet)?\s+are\b)\s*([^;|]*)",line,re.I):
+                    if not re.fullmatch(
+                        rf"(?:{UNIT}|imperial)(?:\s*,?\s+unless\s+(?:(?:otherwise\s+)?(?:noted|specified)|(?:noted|specified)\s+otherwise))?\s*[.]?",
+                        declared[1].strip(),re.I):
+                        raise InputError(f"Unrecognized or ambiguous drawing-unit declaration on {label}.")
             for m in re.finditer(rf"\b(?:all\s+)?(?:dims?\.?|dimensions?|measurements?|drawing units?|units)\s*(?:are\s+)?(?:in\s+|given\s+in\s+|shown\s+in\s+|:\s*|=\s*)({UNIT})",line,re.I):
                 units.add(unit_key(m[1]))
             for m in re.finditer(rf"\b(?:all items|all dimensions|all measurements)\s+(?:on this sheet\s+)?(?:are|in|:)\s*({UNIT})",line,re.I):
@@ -196,6 +198,15 @@ FOOTPRINT = [
 ]
 FFL = [rf"\b(?:finished\s+floor(?:\s+(?:level|datum))?|f\.?f\.?l\.?|(?:floor\s+)?datum)\s*(?:is\s+|set\s+to\s+|at\s+|=\s*|:\s*)(?P<v>{Q})",
     *p(r"(?:ground\s+floor\s+datum|f\.?f\.?l\.?)")]
+_SHELL_QUANTITIES=(("length",LENGTH),("depth",DEPTH),("thickness",THICK),("height",HEIGHT),
+                   ("slab",SLAB),("slab_top",TOP_SLAB),("slab_bottom",BOTTOM_SLAB),("ffl",FFL))
+_COMBINED_DATUM = rf"\b(?:(?:finished\s+)?floor(?:\s+level)?|ffl)\s+and\s+(?:floor\s+)?slab top\s*(?:are\s+)?(?:at\s+|=\s*|:\s*)(?P<v>{Q})"
+_PLUS_MINUS_DATUM = rf"\b(?:finished floor(?: level| datum)?|f\.?f\.?l\.?)\s*[:=]?\s*±\s*(?P<v>{Q})"
+_SLAB_THICK_NOTE = r"\b(?:slab|sl-?\d+)\s*[|:=]\s*(?:is\s+)?(.+?)\s*\bthick\b"
+_COMMA_RUN = r"[+-]?[0-9]+(?:,\s*[0-9]+)+(?:\.[0-9]+)?"
+_LEGAL_COMMA = re.compile(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?")
+_UNCERTAIN_DIMENSION = r"(?:[~≈≤≥<>]=?|\b(?:approx(?:imately)?|about|roughly|around)\b\.?)\s*"
+
 BASE_ZERO = r"\b(?:no[- ]threshold|threshold[- ]free|flush(?:\s+(?:to|with))?\s+(?:ffl|floor|finished floor)|(?:sill|threshold|base|bottom)\s+(?:at|equal to)\s+(?:ffl|finished floor))\b"
 W_PATTERN = [*p(r"(?:clear\s+|opening\s+)?(?:width|w)(?!\s*(?:wall|elevation)\b)",before=True)]
 H_PATTERN = [*p(r"(?:clear\s+|opening\s+)?(?:height|h)",before=True)]
@@ -284,8 +295,16 @@ def evidence_guard(e,line):
 
 def require_quantity_suffix(tail, *, envelope=False):
     """Reject unrecognized units and a second unlabelled numerical value."""
-    if re.match(r"\s*(?:(?:[,;:+(/]|\bor\b)\s*)?[+-]?(?:[0-9]|\.[0-9])",tail,re.I):
+    # Consume only the established non-geometric qualifier, then inspect
+    # what follows it in the very same labeled clause.
+    if typ:=re.match(r"\s*\(\s*typ(?:\.|ical)?\s*\)",tail,re.I):
+        tail=tail[typ.end():]
+    if re.match(r"\s*(?:(?:[,;:+(/]|\b(?:or|and)\b)\s*)?[+-]?(?:[0-9]|\.[0-9])",tail,re.I):
         raise InputError("Ambiguous written dimension: use one exact value per labeled field.")
+    if re.match(r"\s*\.(?:[.0-9]|[^\W\d_])",tail):
+        raise InputError("A written dimension contains a malformed numeric ending.")
+    if re.match(r"\s*\(",tail):
+        raise InputError("A written dimension contains an unrecognized parenthetical qualifier.")
     # A legitimate pair separator must actually start another number.
     if re.match(r"\s*x\s*[+-]?(?:[0-9]|\.[0-9])",tail,re.I):
         return
@@ -308,6 +327,57 @@ def require_quantity_suffix(tail, *, envelope=False):
         raise InputError("A written dimension contains an unrecognized unit or qualifier.")
 
 
+_DIMENSION_LABELS={
+    "length":"exterior east–west dimension","depth":"exterior north–south dimension",
+    "thickness":"wall thickness","height":"wall height","slab":"slab thickness",
+    "slab_top":"slab top datum","slab_bottom":"slab underside datum","ffl":"finished-floor datum",
+}
+
+
+def dimension_error(error,key,sheet):
+    label=(" ".join(key) if isinstance(key,tuple) else _DIMENSION_LABELS.get(key,key))
+    return InputError(f"{error} {sheet.label}: {label}. Use one exact value in mm, cm, m, inches or feet.")
+
+
+def check_quantity_suffix(tail,key,sheet):
+    try:
+        require_quantity_suffix(tail,envelope=not isinstance(key,tuple))
+    except InputError as exc:
+        raise dimension_error(exc,key,sheet) from None
+
+
+@lru_cache(maxsize=64)
+def _expanded_shell_pattern(pattern):
+    # Recognize *malformed* lexical evidence in the same labeled slot as a
+    # supported quantity. Never pass the relaxed token to the numeric parser.
+    token=rf"(?:{_UNCERTAIN_DIMENSION})?(?:(?<![\d.,/])(?>{_COMMA_RUN})(?:\s*{UNIT})?|{Q})(?:\s*[^\W\d_]+)?(?:\s*\([^)]{{1,80}}\))?"
+    return re.compile(pattern.replace(Q,token),re.I)
+
+
+_SHELL_GUARD_PATTERNS=tuple((key,p) for key,terms in _SHELL_QUANTITIES for p in terms)+(
+    tuple(("footprint extent",p) for p in FOOTPRINT)+(("ffl",_COMBINED_DATUM),("ffl",_PLUS_MINUS_DATUM)))
+
+
+def guard_shell_quantities(line,sheet):
+    for key,pattern in _SHELL_GUARD_PATTERNS:
+        for match in _expanded_shell_pattern(pattern).finditer(line):
+            for name,token in match.groupdict().items():
+                if not token:
+                    continue
+                field={"x":"length","y":"depth"}.get(name,key)
+                if re.match(_UNCERTAIN_DIMENSION,token,re.I):
+                    raise dimension_error("Approximate or bounded dimension.",field,sheet)
+                comma=re.match(_COMMA_RUN,token)
+                if comma and not _LEGAL_COMMA.fullmatch(comma[0]):
+                    raise dimension_error("Malformed thousands grouping.",field,sheet)
+                exact=re.match(Q,token,re.I)
+                if exact:
+                    check_quantity_suffix(token[exact.end():],field,sheet)
+    if (note:=re.search(_SLAB_THICK_NOTE,line,re.I)) and re.match(r"[+-]?(?:[0-9]|\.[0-9])",note[1]):
+        if not re.fullmatch(Q,note[1],re.I):
+            raise dimension_error("Unsupported slab thickness notation.","slab",sheet)
+
+
 def quantities(e,key,patterns,line,sheet,default):
     for m in matches(patterns,line):
         raw=m["v"]
@@ -316,7 +386,7 @@ def quantities(e,key,patterns,line,sheet,default):
         if re.match(r"\s*(?:±|\+/-|\bto\b\s*[-+]?\d|-\s*\d)",tail,re.I) or re.search(r"(?:~|≈|\bapprox\.?\s*|\babout\s*)$",prefix,re.I):
             raise InputError(f"Ambiguous or approximate dimension on {sheet.label}; provide a single exact value.")
         if isinstance(key,tuple) or e.strict_units:
-            require_quantity_suffix(tail,envelope=not isinstance(key,tuple))
+            check_quantity_suffix(tail,key,sheet)
         clear=(isinstance(key,tuple) and key[1]=="width"
                and re.search(r"(?<!\w)clear\s+width(?!\w)",m[0],re.I) is not None)
         e.put(key,amount(raw,default),sheet,line,explicit_clear_width=clear)
@@ -458,30 +528,32 @@ def collect(pages,ocr,*,strict_units=False):
                         elif not tail:e.put((ident,"width"),amount(q["v"],default),sheet,line)
                     row_facts(e,ident,tail,sheet,line,default,header)
                 continue
-            for key, patterns in [("length",LENGTH),("depth",DEPTH),("thickness",THICK),("height",HEIGHT),("slab",SLAB),("slab_top",TOP_SLAB),("slab_bottom",BOTTOM_SLAB),("ffl",FFL)]:
+            if e.strict_units:
+                guard_shell_quantities(line,sheet)
+            for key, patterns in _SHELL_QUANTITIES:
                 quantities(e,key,patterns,line,sheet,default)
             for pattern in FOOTPRINT:
                 for m in re.finditer(pattern,line,re.I):
                     if e.strict_units:
-                        require_quantity_suffix(line[m.end("y"):],envelope=True)
+                        check_quantity_suffix(line[m.end("y"):],"depth",sheet)
                     a,b=pair(m["x"],m["y"],sheet,default)
                     e.put("length",a,sheet,line);e.put("depth",b,sheet,line)
-            m=re.search(rf"\b(?:(?:finished\s+)?floor(?:\s+level)?|ffl)\s+and\s+(?:floor\s+)?slab top\s*(?:are\s+)?(?:at\s+|=\s*|:\s*)(?P<v>{Q})",line,re.I)
+            m=re.search(_COMBINED_DATUM,line,re.I)
             if m:
                 if e.strict_units:
-                    require_quantity_suffix(line[m.end("v"):],envelope=True)
+                    check_quantity_suffix(line[m.end("v"):],"ffl",sheet)
                 val=amount(m["v"],default)
                 e.put("slab_top",val,sheet,line);e.put("ffl",val,sheet,line)
-            m=re.search(rf"\b(?:finished floor(?: level| datum)?|f\.?f\.?l\.?)\s*[:=]?\s*±\s*(?P<v>{Q})",line,re.I)
+            m=re.search(_PLUS_MINUS_DATUM,line,re.I)
             if m:
                 if e.strict_units:
-                    require_quantity_suffix(line[m.end("v"):],envelope=True)
+                    check_quantity_suffix(line[m.end("v"):],"ffl",sheet)
                 val=amount(m["v"],default)
                 if val!=0:raise InputError("Ambiguous nonzero finished-floor datum.")
                 e.put("ffl",val,sheet,line)
             if re.search(r"\b(?:slab|SL-?\d+)\b",line,re.I):
                 quantities(e,"slab_top",p(r"top(?:\s+elevation)?\s*(?:at\s+|=\s*|:\s*)"),line,sheet,default)
-                m=re.search(r"\b(?:slab|sl-?\d+)\s*[|:=]\s*(?:is\s+)?(.+?)\s*\bthick\b",line,re.I)
+                m=re.search(_SLAB_THICK_NOTE,line,re.I)
                 # Permit the ordinary "SLAB: 6 in thick" variant without a head label.
                 if m and re.fullmatch(Q,m[1],re.I):e.put("slab",amount(m[1],default),sheet,line)
     return e
@@ -499,7 +571,7 @@ def choose_center(f,wall,length,depth):
 
 
 def parse_drawing(pages,ocr=False,width_source=None):
-    return build_graph(collect(pages,ocr),width_source)
+    return build_graph(collect(pages,ocr,strict_units=True),width_source)
 
 
 def build_graph(e,width_source=None,*,reviewed_width=None):
