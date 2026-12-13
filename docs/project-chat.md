@@ -35,3 +35,16 @@ The chat panel displays structured summaries of saved edits, not a transcript
 of everything typed. The local service does not send this workflow to an
 external AI service. This is a local-only app; the resume link is not public
 sharing or a multi-user collaboration link.
+
+## Project rules
+
+Ask **Keep the exterior unchanged** in chat and review the proposed rule,
+or choose **Lock exterior** under **Project rules**. Both protect the
+current footprint, perimeter walls, exterior openings, and floor slab. It records a
+new revision without changing geometry. The lock applies to chat and typed
+edits, survives reopening, and leaves supported interior edits available.
+
+An older revision can be restored while locked only if its exterior is
+identical to the current one. Restore keeps the current rule. To intentionally
+change the exterior again, choose **Unlock exterior**. Unlock is itself
+recorded; it does not move geometry.

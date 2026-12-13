@@ -111,9 +111,19 @@ def parse_chat_move(instruction, model, previous_operation):
     return name,float(amount if direction==along[0] else -amount),part
 
 
+_CHAT_KEEP_EXTERIOR=re.compile(r"(?:please\s+)?keep\s+the\s+exterior\s+unchanged\s*\.?\s*",re.I)
+
+def is_exterior_lock_instruction(instruction):
+    """Only the explicit positive rule is supported; never infer an unlock."""
+    return (isinstance(instruction,str) and len(instruction)<=200
+            and _CHAT_KEEP_EXTERIOR.fullmatch(instruction.strip()) is not None)
+
+
 def operation_summary(operation):
     """Reconstruct a display message from safe typed data, never a raw input."""
     kind=operation["type"]
+    if kind=="rules_update":
+        return "Enabled Keep exterior unchanged." if operation["exterior_locked"] else "Disabled Keep exterior unchanged."
     if kind=="import":
         return "Created the project."
     if kind=="restore":

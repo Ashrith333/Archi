@@ -189,7 +189,9 @@ function setBusy(v){
   const historical=isHistorical(project);
   $("partition-controls").disabled=v||!project||historical;
   $("chat-save").disabled=v||!reviewedChat||historical;
-  for(const id of ["opening","delta","apply-edit","instruction","plan-edit"]) $(id).disabled=v||!project||historical;
+  $("rule-lock-action").disabled=v||!project||historical;
+  for(const id of ["instruction","plan-edit"])$(id).disabled=v||!project||historical;
+  for(const id of ["opening","delta","apply-edit"])$(id).disabled=v||!project||historical||Boolean(project?.policy?.exterior_locked);
   for(const id of ["restore-revision","restore","return-latest"]) $(id).disabled=v||!project;
 }
 async function request(url,options={}){
@@ -346,7 +348,7 @@ async function refreshHistory(){
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
       const change={import:"Created",opening_center_shift:"Opening moved",partition_add:"Partition added",
-        partition_doorway_move:"Interior doorway moved",partition_remove:"Partition removed",restore:"Restored"}[row.operation];
+        partition_doorway_move:"Interior doorway moved",partition_remove:"Partition removed",rules_update:"Project rule changed",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
       sub.textContent=savedChangeSummaries.get(row.revision)||change||"Saved revision";
@@ -419,6 +421,7 @@ async function load(data){
   $("return-latest").hidden=!isHistorical(data);
   $("partition-readonly").hidden=!isHistorical(data);
   if(reset){
+    $("project-rules").open=false;
     savedChangeSummaries=new Map();
     $("restore-tools").open=false;
     $("compare-tools").open=false;
@@ -430,6 +433,8 @@ async function load(data){
   }
   refreshPartitionMode();
   partitionSay("");
+  updateRules();
+  rulesSay("");
   clearChatProposal();
   chatSay("");
   const savedUrl=new URL(window.location.href);
@@ -466,6 +471,7 @@ async function load(data){
   if(!historyPanel.hidden)refreshHistory();
   status(isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${op.from_mm} → ${op.to_mm} mm. Revision validated.`:
     op.type==="restore"?`Restored revision ${op.restored_from} as revision ${data.revision}.`:
+    op.type==="rules_update"?(op.exterior_locked?"Exterior locked. Geometry unchanged.":"Exterior unlocked. Geometry unchanged.") :
     ["partition_add","partition_doorway_move","partition_remove"].includes(op.type)?
       "Interior change validated. Exterior unchanged.":
     `Model built and validated. ${data.planner}.`);
@@ -624,15 +630,17 @@ $("plan-form").addEventListener("submit",async e=>{
     $("instruction-preview-text").textContent=result.summary||`${op.opening} centerline: ${op.from_mm} → ${op.to_mm} mm.`;
     $("instruction-preview").hidden=false;
     if(result.preview?.mesh){
+      $("partition-tools").open=false;
       setSectionOpen(false);
       closeMeasure();
       const label=layerLabel(result.preview.layer_id);
-      $("preview-change").textContent="Amber shows the proposed "+label.toLowerCase()+". Only this layer changes.";
+      $("preview-change").textContent="Amber shows the proposal for "+label+". Only this layer changes.";
       $("preview-change").hidden=false;
       showGeometryProposal(true);
     }
     chatSay("");
-    status(`Proposed: ${op.opening} ${op.from_mm} → ${op.to_mm} mm. No change yet. Save to apply.`);
+    status(op.type==="rules_update"?"Proposed: lock exterior. No change yet. Save to apply.":
+      `Proposed: ${op.opening} ${op.from_mm} → ${op.to_mm} mm. No change yet. Save to apply.`);
   }catch(e){chatSay(e.message,true);status(e.message,true);}finally{setBusy(false);}
 });
 $("chat-save").addEventListener("click",async()=>{
@@ -640,6 +648,36 @@ $("chat-save").addEventListener("click",async()=>{
   setBusy(true);chatSay("Saving this revision…");
   try{await load(await commitReviewedChat());chatSay("Saved to this project.");}
   catch(error){clearChatProposal();chatSay(error.message,true);}
+  finally{setBusy(false);}
+});
+function rulesSay(message,error=false){
+  const node=$("rules-status");
+  node.hidden=!message;node.textContent=message;node.dataset.error=String(error);
+}
+function updateRules(){
+  const locked=Boolean(project?.policy?.exterior_locked);
+  const historical=isHistorical(project);
+  $("rule-lock-chip").hidden=!locked;
+  $("rule-lock-action").textContent=locked?"Unlock exterior":"Lock exterior";
+  const interior=project?.model?.partitions?.find(part=>part.doorway);
+  $("composer-example").textContent=locked?
+    (interior?`Example: Move ${interior.doorway.id} 100 mm ${interior.axis==="x"?"east":"north"}`:
+      "Add an interior partition to move its doorway."):
+    "Example: Keep the exterior unchanged";
+  $("rules-description").textContent=historical?"Project rules for this saved version. Return to latest to change them.":
+    locked?"Exterior walls, openings, and slab are protected. You can still change the interior.":
+    "Lock the walls, openings, and slab so interior edits can’t change the exterior.";
+}
+$("rule-lock-action").addEventListener("click",async()=>{
+  if(busy||!project||isHistorical(project))return;
+  const locked=!Boolean(project.policy?.exterior_locked);
+  clearChatProposal();
+  setBusy(true);rulesSay("Saving project rule…");
+  try{
+    const next=await send(route("/rules"),{revision:project.revision,exterior_locked:locked});
+    await load(next);
+    rulesSay(locked?"Exterior locked. No geometry changed.":"Exterior unlocked. No geometry changed.");
+  }catch(e){rulesSay(e.message,true);}
   finally{setBusy(false);}
 });
 $("preview-toggle").addEventListener("click",()=>{if(!busy&&reviewedChat)showGeometryProposal(!showProposedGeometry);});

@@ -7,8 +7,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
-from intent import operation_summary, parse_chat_move, parse_move
+from intent import is_exterior_lock_instruction, operation_summary, parse_chat_move, parse_move
 from partition import partition_layer_id, valid_partition_mark, valid_partition_door_mark
+from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
 from dxf_import import parse_dxf
 from dxf_export import write_dxf_plan, write_dxf_exchange
 from ifc_import import ifc_intake_available, read_ifc
@@ -47,7 +48,7 @@ def capabilities(revision):
     if ifc_supported():
         formats.append("ifc")
     latest=revision.get("current_revision",revision["revision"])
-    response={**revision,"latest_revision":latest,"layers":layer_catalog(model),
+    response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
     if model.get("partitions"):
         response["warnings"]=[w for w in revision.get("warnings",[]) if w!=BRIEF_WARNINGS[1]]
@@ -390,15 +391,22 @@ class Handler(BaseHTTPRequestHandler):
                 supplied=body["proposal_token"]
                 if not isinstance(supplied,str) or not re.fullmatch(r"[0-9a-f]{64}",supplied):
                     raise InputError("Apply only an unchanged, reviewed proposal.")
-            name,delta,part=parse_chat_move(instruction,head["model"],head["operation"])
-            if part is None:
-                model,operation=opening_edit(head,name,delta)
+            active=policy_for(head)
+            rule_only=is_exterior_lock_instruction(instruction)
+            if rule_only:
+                model=head["model"]
+                active,operation=changed_exterior_rules(active,True)
             else:
-                model,operation,_=partition_edit(head,f"partitions/{part}/doorway",{"revision":n,"delta_mm":delta})
+                name,delta,part=parse_chat_move(instruction,head["model"],head["operation"])
+                if part is None:
+                    require_exterior_editable(active)
+                    model,operation=opening_edit(head,name,delta)
+                else:
+                    model,operation,_=partition_edit(head,f"partitions/{part}/doorway",{"revision":n,"delta_mm":delta})
             operation["origin"]="chat"
             token=chat_token(pid,n,instruction,operation)
             if not apply:
-                preview=chat_geometry_preview(head["model"],model,operation,n)
+                preview=None if rule_only else chat_geometry_preview(head["model"],model,operation,n)
                 self.json({"id":pid,"revision":n,"operation":operation,"summary":operation_summary(operation),
                            "proposal_token":token,"committed":False,"preview":preview})
                 return
@@ -407,7 +415,23 @@ class Handler(BaseHTTPRequestHandler):
             # Keep original typed source and lifetime reservations without
             # persisting any command text or the transient review token.
             old=read_rev(project,n)
-            result=commit(project,{**old,"model":model,"revision":n+1,"operation":operation})
+            result=commit(project,{**old,"model":model,"revision":n+1,"operation":operation,"policy":active})
+            self.json(capabilities(result),201)
+    def rules_edit(self, pid, project):
+        body=self.get_json(unique_keys=True)
+        if body.keys()!={"revision","exterior_locked"} or type(body["exterior_locked"]) is not bool:
+            raise InputError("Supply the current revision and exterior_locked as a boolean.")
+        target=integer(body["revision"],"revision")
+        with LOCK:
+            head=read_project_revision(self.server.data,pid)
+            n=head["revision"]
+            if target!=n:
+                self.json({"error":"Current revision has changed. Reload before editing rules.","revision":n},409)
+                return
+            active,operation=changed_exterior_rules(policy_for(head),body["exterior_locked"])
+            old=read_rev(project,n)
+            result=commit(project,{**old,"model":head["model"],"revision":n+1,
+                                   "operation":operation,"policy":active})
             self.json(capabilities(result),201)
     def no_get_body(self):
         if self.headers.get("Content-Length") not in (None,"0") or self.headers.get("Transfer-Encoding"):
@@ -470,7 +494,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -578,6 +602,9 @@ class Handler(BaseHTTPRequestHandler):
                     name="archi-envelope-v2.dxf"
                 extra={"Content-Disposition":f'attachment; filename="{name}"'} if kind!="mesh" else None
                 self.send_bytes(body,mime,headers=extra); return
+        if method=="POST" and action=="rules":
+            if u.query: raise InputError("Use JSON fields for project rules, not query options.")
+            self.rules_edit(pid,project); return
         if method=="POST" and action in ("chat/propose","chat/apply"):
             if u.query: raise InputError("Use JSON fields for project chat, not query options.")
             self.chat_edit(pid,project,action); return
@@ -597,21 +624,25 @@ class Handler(BaseHTTPRequestHandler):
             body=self.get_json()
             target=integer(body.get("revision"),"revision")
             with LOCK:
-                n=current(project)
+                head=read_project_revision(self.server.data,pid)
+                n=head["revision"]
+                active=policy_for(head)
                 if action in ("edit","plan"):
                     if target!=n:
                         self.json({"error":"Current revision has changed. Reload before editing.","revision":n},409); return
+                    require_exterior_editable(active)
                     old=read_rev(project,n)
                     if action=="plan":
-                        name,delta=parse_move(body.get("instruction"),old["model"])
+                        name,delta=parse_move(body.get("instruction"),head["model"])
                     else:
                         name,delta=body.get("opening"),body.get("delta_mm")
-                    model,op=opening_edit(old,name,delta)
+                    model,op=opening_edit(head,name,delta)
                     if action=="plan":
                         self.json({"revision":n,"operation":op,"committed":False})
                         return
                 else:
-                    read_project_revision(self.server.data,pid,target)
+                    historic=read_project_revision(self.server.data,pid,target)
+                    require_restore_allowed(active,head["model"],historic["model"])
                     latest=read_rev(project,n)
                     old=read_rev(project,target)
                     # A restore restores geometry, not permission to reuse IDs
@@ -619,9 +650,9 @@ class Handler(BaseHTTPRequestHandler):
                     old.pop("partition_registry",None)
                     if "partition_registry" in latest:
                         old["partition_registry"]=latest["partition_registry"]
-                    model=old["model"]
+                    model=historic["model"]
                     op={"type":"restore","restored_from":target}
-                result=commit(project,{**old,"model":model,"revision":n+1,"operation":op})
+                result=commit(project,{**old,"model":model,"revision":n+1,"operation":op,"policy":active})
                 self.json(capabilities(result),201); return
         raise FileNotFoundError("Route not found.")
     def handle_request(self,method):

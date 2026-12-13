@@ -61,12 +61,18 @@
     <section class="sidebar-section assistant-section" aria-label="Instruction and exact edit">
       <div class="section-title"><h2>Chat with this model</h2></div>
       <p>Move a door or window, including interior doorways. Review before saving.</p>
+      <details id="project-rules" class="project-rules">
+        <summary>Project rules <span id="rule-lock-chip" class="rule-chip" hidden>Exterior locked</span></summary>
+        <p id="rules-description" class="subtle"></p>
+        <button type="button" id="rule-lock-action" disabled>Lock exterior</button>
+        <p id="rules-status" class="subtle" role="status" aria-live="polite" hidden></p>
+      </details>
       <ol id="chat-turns" class="chat-turns" aria-label="Saved model changes" hidden></ol>
       <p id="chat-context" class="subtle chat-context" aria-live="polite"></p>
       <form id="plan-form">
-        <label for="instruction">Describe one opening move</label>
+        <label for="instruction">Ask for a change</label>
         <textarea id="instruction" rows="3" maxlength="200" placeholder="Ask to make a change…" required disabled></textarea>
-        <div class="composer-tools"><small>Example: Move D01 300 mm east</small><button class="primary" id="plan-edit" type="submit" aria-label="Preview instruction" disabled>Preview</button></div>
+        <div class="composer-tools"><small id="composer-example">Example: Move D01 300 mm east</small><button class="primary" id="plan-edit" type="submit" aria-label="Preview instruction" disabled>Preview</button></div>
       </form>
       <p id="chat-status" class="subtle chat-context" role="status" aria-live="polite" hidden></p>
       <button id="chat-latest" type="button" hidden>Load latest saved version</button>
