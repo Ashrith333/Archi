@@ -10,6 +10,7 @@ let reviewedBrief=null, reviewedChat=null, chatSerial=0, savedChangeSummaries=ne
 let courtyardReview=null;
 let viewerMode="model", sheetCatalog=[], activeSheet="A101", sheetSeq=0, sheetZoom=100, returnInspector="layers";
 const exportScope=$("export-scope");
+const defaultExportDetails=$("export-details-text").textContent;
 function layerId(mesh){return mesh.layer||mesh.name;}
 function isPartitionLayer(id){return id.startsWith("partition_");}
 function isFrameLayer(id){return id.startsWith("assembly_");}
@@ -142,11 +143,16 @@ function updateExports(){
     link.href=href;
   }
   if(courtyardGraph()){
-    const scope=scoped?(visible.length?"3D geometry: visible layers only.":"No visible 3D layers. Show a layer or choose Entire model."):"3D geometry: all saved layers.";
-    $("export-scope-note").textContent=scope+" STEP preserves exact solids; GLB is a viewer mesh."+
+    const nativeRhino=available.includes("3dm"), geometry=nativeRhino?"STEP, Rhino 3DM and GLB":"STEP and GLB";
+    const scope=scoped?(visible.length?`${geometry}: visible layers only.`:"No visible 3D layers. Show a layer or choose Entire model."):`${geometry}: all saved layers.`;
+    $("export-details-text").textContent="STEP contains exact CAD solids. "+
+      (nativeRhino?"Rhino 3DM contains selectable solids on named layers, not Archi’s parametric edit history. ":"")+
+      "GLB is a triangulated viewer mesh."+(courtyardHasSheets()?" The PDF drawing set always uses the entire saved revision.":"");
+    $("export-scope-note").textContent=scope+
       (courtyardHasSheets()?" The drawing set covers the entire saved revision.":" Printable sheets are not available for this concept.");
     return;
   }
+  $("export-details-text").textContent=defaultExportDetails;
   if(framed){
     const scope=!scoped?"3D geometry: all saved layers.":visible.length?`3D geometry: ${visible.length} visible saved layer${visible.length===1?"":"s"}.`:
       "No visible layers. Show a layer or choose Entire model.";

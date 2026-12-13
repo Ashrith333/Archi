@@ -38,7 +38,9 @@ def layer_catalog(model=None):
     return layers
 
 def export_formats(model=None):
-    if is_courtyard(model) or (model or {}).get("window_assemblies"):
+    if is_courtyard(model):
+        return ["step","glb"]+(["3dm"] if rhino3dm is not None else [])
+    if (model or {}).get("window_assemblies"):
         return ["step","glb"]
     formats=["step","glb","pdf"]
     if rhino3dm is not None: formats.append("3dm")
@@ -217,6 +219,9 @@ def rhino_brep(model, name):
     # each exact planar wall profile with doorway notches and window inner loops;
     # no mesh-to-B-rep conversion or tessellation enters the Rhino export.
     r = rhino3dm
+    if is_courtyard(model):
+        from courtyard_rhino import build_brep
+        return build_brep(r,model,name)
     L,D,T,H,S = (model[key] for key in ("length","depth","thickness","height","slab"))
     def curve(points):
         return r.PolylineCurve([r.Point3d(x,y,0) for x,y in [*points,points[0]]])
@@ -275,6 +280,10 @@ def export_rhino(model, layers, path, revision):
     if r is None:
         raise InputError("Rhino 3DM is not available. Install the project's rhino3dm dependency.")
     validate(model)
+    if not layers or len(set(layers))!=len(layers):
+        raise InputError("Select one or more distinct Rhino layers.")
+    courtyard=is_courtyard(model)
+    canonical=solids(model) if courtyard else None
     doc = r.File3dm()
     doc.ApplicationName = "Archi"
     doc.Settings.ModelUnitSystem = r.UnitSystem.Millimeters
@@ -301,11 +310,18 @@ def export_rhino(model, layers, path, revision):
     if (reopened is None or reopened.Settings.ModelUnitSystem != r.UnitSystem.Millimeters
             or reopened.Strings.GetValue("archi:revision") != str(revision)):
         raise InputError("Could not read back the Rhino file and confirm millimetre units.")
+    if courtyard and len(reopened.Layers)!=len(layers):
+        raise InputError("Rhino readback does not match the exact courtyard layer catalogue.")
     recovered = {}
     for obj in reopened.Objects:
         name = reopened.Layers[obj.Attributes.LayerIndex].Name
         if name in recovered or not isinstance(obj.Geometry,r.Brep) or not obj.Geometry.IsValid or not obj.Geometry.IsSolid:
             raise InputError("Rhino readback did not contain one valid closed B-rep per layer.")
+        if courtyard:
+            from courtyard_rhino import check_readback
+            if name not in layers or obj.Attributes.GetUserString("archi:layer")!=name:
+                raise InputError("Rhino readback layer identity does not match the requested courtyard scope.")
+            check_readback(r,obj.Geometry,canonical[name],name)
         recovered[name] = obj
     if set(recovered) != set(layers):
         raise InputError("Rhino readback layer scope does not match the requested scope.")

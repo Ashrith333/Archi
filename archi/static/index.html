@@ -282,7 +282,7 @@
         <a id="export-drawing-set" aria-disabled="true"><span><b>PDF drawing set</b><small>Plan, section and exterior elevations</small></span><span aria-hidden="true">↓</span></a>
         <a id="export-pdf" aria-disabled="true"><span><b>PDF plan and section</b><small>Original two-sheet format</small></span><span aria-hidden="true">↓</span></a>
       </nav>
-      <details id="export-details"><summary>What does each export preserve?</summary><p>STEP contains exact boundary-representation solids. Rhino 3DM contains individually selectable, layered CAD solids, not Archi’s parametric edit history. GLB is a triangulated display mesh. IFC preserves walls, slab and hosted opening relationships, not native Revit families. Archi’s IFC importer currently accepts shell-only models. DXF plan contains editable 2D linework, not 3D solids. Use DXF for re-import to rebuild an eligible shell and its partitions in Archi. PDF and DXF plan always use the entire selected revision; visible layers only scope 3D exports.</p></details>
+      <details id="export-details"><summary>What does each export preserve?</summary><p id="export-details-text">STEP contains exact boundary-representation solids. Rhino 3DM contains individually selectable, layered CAD solids, not Archi’s parametric edit history. GLB is a triangulated display mesh. IFC preserves walls, slab and hosted opening relationships, not native Revit families. Archi’s IFC importer currently accepts shell-only models. DXF plan contains editable 2D linework, not 3D solids. Use DXF for re-import to rebuild an eligible shell and its partitions in Archi. PDF and DXF plan always use the entire selected revision; visible layers only scope 3D exports.</p></details>
     </section>
   </aside>
 </main>

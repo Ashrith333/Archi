@@ -86,8 +86,8 @@ def capabilities(revision):
     return response
 
 def require_frame_output(model, kind):
-    if is_courtyard(model) and kind not in ("step","glb","mesh","drawing-set"):
-        raise InputError("This export is unsupported for courtyard concepts. Use STEP, GLB or the dimensioned drawing set.")
+    if is_courtyard(model) and kind not in ("step","glb","mesh","drawing-set","3dm"):
+        raise InputError("This export is unsupported for courtyard concepts. Use a listed export format.")
     if model.get("window_assemblies") and kind not in ("step","glb","mesh","drawing-set"):
         raise InputError("This output does not yet represent timber-grid frames. Use STEP, GLB or the dimensioned drawing set for this revision.")
 

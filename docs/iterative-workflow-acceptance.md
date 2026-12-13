@@ -76,8 +76,10 @@ the entrance side and all dimensions explicitly.
 The review shows a centred open-to-sky court,
 a continuous covered walk, and one real portal into each room plus the
 entrance. Saving retains the exact model under one project. Reopen its
-labelled plan, 3D model or a section, or export STEP and GLB. The court
-is a modeled void, not a floor painted a different color.
+labelled plan, 3D model or a section, or export STEP and GLB. With the
+optional Rhino dependency, you can also export editable solid 3DM geometry
+from all saved layers or a chosen layer scope. The court is a modeled
+void, not a floor painted a different color.
 
 Try `Move the entrance to the east side` on a saved courtyard with another
 entrance side. Review the exact old opening that closes and the centered
@@ -91,7 +93,7 @@ explicit entrance edit is identified as the source of the current entrance.
 This is a single-storey concept, not a construction or accessibility
 design. It does not infer room programs, roof slopes, structure, surveyed
 site data, or building rules. Other courtyard structural edits, restore,
-the legacy two-sheet PDF, DXF, Rhino and IFC are gated. The older
+the legacy two-sheet PDF, DXF and IFC are gated. The older
 rectangular models and their workflows remain available separately.
 
 Ask `Create dimensioned drawings` for pinned A3 vector sheets: C101 is a
