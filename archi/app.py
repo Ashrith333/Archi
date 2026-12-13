@@ -8,6 +8,8 @@ from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, is_courtyard, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
 from courtyard_ring import METHOD as COURTYARD_METHOD, parse_brief as parse_courtyard_brief, relocate_entry
+from short_courtyard_brief import (METHOD as SHORT_COURTYARD_METHOD, apply_review_overrides,
+                                   initial_review_record, is_short_request, normalized_overrides)
 from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
 from partition import partition_layer_id, valid_partition_mark, valid_partition_door_mark
 from drawing_set import gallery, render_sheet_png, sheet_index
@@ -93,8 +95,11 @@ def require_structural_edits(model):
         raise InputError("Structural editing and restore are not available for courtyard concepts.")
 
 
-def courtyard_review_signature(pid, digest, model):
-    message=json.dumps([pid,digest,model],sort_keys=True,ensure_ascii=True,allow_nan=False,
+def courtyard_review_signature(pid, digest, model, evidence=None):
+    payload=[pid,digest,model]
+    if evidence is not None:
+        payload.append(evidence)
+    message=json.dumps(payload,sort_keys=True,ensure_ascii=True,allow_nan=False,
                        separators=(",",":")).encode("ascii")
     return hmac.new(COURTYARD_REVIEW_KEY,message,hashlib.sha256).hexdigest()
 
@@ -464,7 +469,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeError): raise InputError("Expected valid JSON.") from None
         if not isinstance(d,dict): raise InputError("Expected a JSON object.")
         return d
-    def create_project(self, model, warnings, planner, source, *, reviewed_id=None):
+    def create_project(self, model, warnings, planner, source, *, reviewed_id=None, reviewed_data=None):
         pid=reviewed_id or uuid.uuid4().hex
         project=self.server.data/pid
         with LOCK:
@@ -476,12 +481,15 @@ class Handler(BaseHTTPRequestHandler):
                 # Repeating a reviewed creation is idempotent. Verify the
                 # anchored manifest and original concept before returning it.
                 existing=read_project_revision(self.server.data,pid,1,include_provenance=True)
-                if existing["source"]!=source or existing["model"]!=model:
+                if existing["source"]!=source or existing["model"]!=model or existing.get("courtyard_review")!=reviewed_data:
                     raise InputError("The reviewed concept does not match the saved project.")
                 return read_project_revision(self.server.data,pid,include_provenance=True)
             try:
-                return commit(project,{"id":pid,"revision":1,"model":model,"warnings":warnings,"planner":planner,
-                                       "source":source,"operation":{"type":"import"}})
+                draft={"id":pid,"revision":1,"model":model,"warnings":warnings,"planner":planner,
+                       "source":source,"operation":{"type":"import"}}
+                if reviewed_data is not None:
+                    draft["courtyard_review"]=reviewed_data
+                return commit(project,draft)
             except Exception:
                 shutil.rmtree(project)
                 raise
@@ -490,8 +498,11 @@ class Handler(BaseHTTPRequestHandler):
         brief=request.get("brief")
         if type(brief) is not str or not brief.strip():
             raise InputError("Supply one nonempty written brief in the brief field.")
-        courtyard=re.match(r"\s*courtyard\s+concept\b",brief,re.I) is not None
+        short=is_short_request(brief)
+        courtyard=short or re.match(r"\s*courtyard\s+concept\b",brief,re.I) is not None
         expected={"brief","review_token"} if courtyard and not preview else {"brief"}
+        if short and "overrides" in request:
+            expected.add("overrides")
         if request.keys()!=expected:
             if courtyard and not preview:
                 raise InputError("Review the courtyard brief before creating the project.")
@@ -501,21 +512,33 @@ class Handler(BaseHTTPRequestHandler):
         except UnicodeError:
             raise InputError("The written brief contains invalid Unicode text.") from None
         if courtyard:
-            model=parse_courtyard_brief(brief)
+            evidence=None
+            archived=None
+            fields={}
+            warnings=list(COURTYARD_WARNINGS)
+            if short:
+                review=apply_review_overrides(brief,request.get("overrides",{}))
+                model=review["model"]
+                archived=initial_review_record(review)
+                evidence=[normalized_overrides(review),archived]
+                fields={key:value for key,value in archived.items() if key!="current_entry"}
+                warnings=[*warnings,"Use the editable review to confirm provisional values; no site measurements were inferred."]
+            else:
+                model=parse_courtyard_brief(brief)
             if preview:
                 with LOCK:
                     solids(model)
                 pid=uuid.uuid4().hex
-                return {"model":model,"warnings":list(COURTYARD_WARNINGS),"planner":COURTYARD_PLANNER,
-                        "kind":"courtyard_review","review_token":pid+"."+courtyard_review_signature(pid,digest,model)}
+                return {"model":model,"warnings":warnings,"planner":COURTYARD_PLANNER,**fields,
+                        "kind":"courtyard_review","review_token":pid+"."+courtyard_review_signature(pid,digest,model,evidence)}
             token=request["review_token"]
             if not isinstance(token,str) or not re.fullmatch(r"[0-9a-f]{32}\.[0-9a-f]{64}",token):
                 raise InputError("Review the courtyard brief before creating the project.")
             pid,signature=token.split(".")
-            if not hmac.compare_digest(signature,courtyard_review_signature(pid,digest,model)):
+            if not hmac.compare_digest(signature,courtyard_review_signature(pid,digest,model,evidence)):
                 raise InputError("The courtyard review has changed or expired. Review the brief again.")
-            source={"kind":"brief","method":COURTYARD_METHOD,"sha256":digest}
-            return self.create_project(model,list(COURTYARD_WARNINGS),COURTYARD_PLANNER,source,reviewed_id=pid)
+            source={"kind":"brief","method":SHORT_COURTYARD_METHOD if short else COURTYARD_METHOD,"sha256":digest}
+            return self.create_project(model,warnings,COURTYARD_PLANNER,source,reviewed_id=pid,reviewed_data=archived)
         from text_brief import parse_text_brief
 
         model,_=parse_text_brief(brief)
@@ -610,7 +633,11 @@ class Handler(BaseHTTPRequestHandler):
             # Keep original typed source and lifetime reservations without
             # persisting any command text or the transient review token.
             old=read_rev(project,n)
-            result=commit(project,{**old,"model":model,"revision":n+1,"operation":operation,"policy":active})
+            draft={**old,"model":model,"revision":n+1,"operation":operation,"policy":active}
+            if review_models is not None and "courtyard_review" in draft:
+                draft["courtyard_review"]={**draft["courtyard_review"],
+                                          "current_entry":{"side":operation["to_side"],"source":"explicit_edit"}}
+            result=commit(project,draft)
             self.json(capabilities(result),201)
     def rules_edit(self, pid, project):
         body=self.get_json(unique_keys=True)

@@ -12,6 +12,7 @@ from model import InputError, is_courtyard, validate
 from courtyard_ring import SIDES as COURTYARD_SIDES, METHOD as COURTYARD_METHOD, SOLID_CAP as COURTYARD_SOLIDS, validate_graph as courtyard_validate
 from intent import move_context, operation_summary
 from rules import policy_for
+from short_courtyard_brief import METHOD as SHORT_COURTYARD_METHOD, validate_saved_review
 from window_assembly import PROFILE, MARK as WINDOW_MARK
 from design_context import context_for
 from partition import valid_partition_mark, valid_partition_door_mark
@@ -146,9 +147,9 @@ def _source(raw, model, *, include_provenance=False):
     if include_provenance is not True:
         return src
     src["sha256"] = raw["sha256"]
-    brief_method=COURTYARD_METHOD if is_courtyard(model) else _BRIEF_METHOD
-    if kind == "brief" and raw.get("method") == brief_method:
-        src["method"] = brief_method
+    brief_methods=(COURTYARD_METHOD,SHORT_COURTYARD_METHOD) if is_courtyard(model) else (_BRIEF_METHOD,)
+    if kind=="brief" and raw.get("method") in brief_methods:
+        src["method"]=raw["method"]
     if kind=="dxf" and isinstance(raw.get("dxf"),dict):
         info=raw["dxf"]
         profile,unit,scale=(info.get(k) for k in ("profile","source_length_unit","mm_per_source_unit"))
@@ -255,7 +256,7 @@ def _manifest(project, pid, n, *, include_provenance=False):
         raw=doc["model"]
         if is_courtyard(raw):
             model=courtyard_validate(raw)
-            if _source_kind(doc["source"])!="brief" or doc["source"].get("method")!=COURTYARD_METHOD:
+            if _source_kind(doc["source"])!="brief" or doc["source"].get("method") not in (COURTYARD_METHOD,SHORT_COURTYARD_METHOD):
                 raise _BadRecord("Courtyard source must be a reviewed written concept brief.")
         else:
             if "schema" in raw:
@@ -306,6 +307,10 @@ def _manifest(project, pid, n, *, include_provenance=False):
             "checks":{"solids":solid_count,"volume_mm3":volume},"operation":operation,
             "source":source,"warnings":[],"planner":"Saved Archi revision","policy":rule,"design_context":design,
         }
+        if is_courtyard(model) and doc["source"].get("method")==SHORT_COURTYARD_METHOD:
+            summary["courtyard_review"]=validate_saved_review(doc["courtyard_review"],model,n,operation)
+        elif "courtyard_review" in doc:
+            raise _BadRecord("Unexpected courtyard review evidence for this project source.")
         return summary,mtime
     except (AttributeError, KeyError, TypeError, ValueError, RecursionError, OverflowError) as exc:
         raise _BadRecord("Invalid app revision manifest.") from exc

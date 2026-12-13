@@ -65,8 +65,15 @@ Use a new synthetic benchmark, not a private design from another product.
 
 ### Bounded courtyard concept
 
-The `Courtyard concept` brief explicitly names four rooms, the entrance
-side and exact dimensions. The review shows a centred open-to-sky court,
+Start with `Design a single-storey courtyard house with four rooms and a
+covered walk.` for a bounded concept. The review distinguishes supplied
+values from editable defaults and any changes made during review. A
+reported plot is a size limit, not a survey or setback. Unknown requests
+outside the supported layout are refused instead of being silently dropped.
+The exact `Courtyard concept` brief remains available to name four rooms,
+the entrance side and all dimensions explicitly.
+
+The review shows a centred open-to-sky court,
 a continuous covered walk, and one real portal into each room plus the
 entrance. Saving retains the exact model under one project. Reopen its
 labelled plan, 3D model or a section, or export STEP and GLB. The court
@@ -78,6 +85,8 @@ opening proposed on the new wall. Only those two wall solids may change.
 Room names, the court, covered walk and the separate site-approach
 assumption are carried forward. Review and save are tied to the current
 revision. The exterior lock blocks the move until explicitly unlocked.
+The saved short brief retains the original reviewed values while a later
+explicit entrance edit is identified as the source of the current entrance.
 
 This is a single-storey concept, not a construction or accessibility
 design. It does not infer room programs, roof slopes, structure, surveyed

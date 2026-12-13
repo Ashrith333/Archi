@@ -50,13 +50,25 @@
       </form>
       <div id="brief-tools" class="brief-tools" hidden>
         <form id="brief-form">
-          <label for="brief-input">Describe a rectangular shell or courtyard concept with exact dimensions</label>
-          <button id="courtyard-example" type="button">Use courtyard example</button>
+          <label for="brief-input">Describe a rectangular shell or courtyard concept</label>
+          <div class="brief-example-buttons">
+            <button id="courtyard-example" type="button">Use short courtyard example</button>
+            <button id="courtyard-exact-example" type="button">Use exact example</button>
+          </div>
           <textarea id="brief-input" rows="5" maxlength="2000" required placeholder="Rectangular shell 6.4 m by 4.4 m; walls 180 mm thick and 2.9 m high; slab 160 mm thick"></textarea>
           <button id="brief-preview" type="submit">Preview brief</button>
         </form>
-        <p id="brief-status" role="status" aria-live="polite" class="subtle">Use exact dimensions. No model is created until you confirm the preview.</p>
+        <p id="brief-status" role="status" aria-live="polite" class="subtle">No model is created until you confirm the preview.</p>
         <ul id="brief-dimensions" hidden></ul>
+        <section id="short-brief-review" aria-label="Courtyard brief review" hidden>
+          <div id="short-brief-summary"></div>
+          <details id="short-brief-controls">
+            <summary>Adjust concept dimensions and rooms</summary>
+            <p>Dimensions below are in millimetres. Preview again to check changes.</p>
+            <div id="short-brief-fields"></div>
+            <button id="short-brief-reset" type="button">Reset to original brief and defaults</button>
+          </details>
+        </section>
         <button id="brief-build" class="primary" type="button" disabled>Build from reviewed brief</button>
       </div>
     </section>
@@ -215,6 +227,7 @@
       <a id="sheet-download" class="chat-download" hidden>Download vector PDF</a>
     </section>
     <section id="context-panel" class="sidebar-section" aria-label="Project brief" hidden>
+      <div id="saved-courtyard-review" hidden></div>
       <p class="subtle context-intro">Keep assumptions separate from confirmed inputs. Changes here don’t change geometry.</p>
       <form id="context-form">
         <fieldset id="context-controls" class="context-controls" disabled>

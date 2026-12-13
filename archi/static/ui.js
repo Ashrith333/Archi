@@ -565,43 +565,150 @@ action("upload-form","Reading drawings and building solids…",body=>{
   return request("/api/projects",{method:"POST",body});
 });
 const briefInput=$("brief-input"), briefStatus=$("brief-status"), briefDims=$("brief-dimensions");
+const shortReviewPanel=$("short-brief-review"), shortReviewSummary=$("short-brief-summary"), shortReviewFields=$("short-brief-fields");
+let briefRequest=0, briefOverrides={}, shortReviewDirty=false;
+const shortFields={
+  length:"Footprint east–west",depth:"Footprint north–south",court_length:"Court east–west",court_depth:"Court north–south",walk:"Clear walk width",
+  entry_side:"Entrance side",room_north:"North room",room_east:"East room",room_south:"South room",room_west:"West room",
+  wall:"Wall thickness",wall_height:"Wall height",slab:"Slab thickness",canopy_depth:"Canopy thickness",
+  canopy_underside:"Canopy underside height",door_width:"Door width",door_height:"Door height"
+};
+const shortGroups={"Footprint, court and walk":["length","depth","court_length","court_depth","walk"],
+  "Entrance and rooms":["entry_side","room_north","room_east","room_south","room_west"],
+  "Walls, floor, canopy and doors":["wall","wall_height","slab","canopy_depth","canopy_underside","door_width","door_height"]};
+const shortSource={user_supplied:"From your brief",review_override:"Your review changes",
+  concept_preset:"Assumed for this concept",preset_constrained_by_plot:"Assumed for this concept"};
+const briefFormat=new Intl.NumberFormat("en",{maximumFractionDigits:7});
+function showShortSummary(target,data){
+  target.replaceChildren();
+  if(!Array.isArray(data?.choices))return;
+  const groups={"From your brief":["Single storey · four rooms · covered walk"],"Assumed for this concept":[],"Your review changes":[]};
+  const pair=(a,b)=>`${briefFormat.format(a/1000)} × ${briefFormat.format(b/1000)} m`;
+  const choices=new Map(data.choices.map(row=>[row.field,row]));
+  const plot=data.plot_bound_mm;
+  if(Array.isArray(plot)&&plot.length===2)groups["From your brief"].push(`Plot size: ${pair(...plot)}`);
+  for(const [kind,keys] of [["Footprint",["length","depth"]],["Open court",["court_length","court_depth"]],["Entrance",["entry_side"]]]){
+    const rows=keys.map(key=>choices.get(key));
+    if(rows.some(row=>!shortSource[row?.source]))continue;
+    if(rows.length===2&&shortSource[rows[0].source]===shortSource[rows[1].source])
+      groups[shortSource[rows[0].source]].push(`${kind}: ${pair(...rows.map(row=>row.value))}`);
+    else for(const row of rows)groups[shortSource[row.source]].push(`${keys.length===1?kind:shortFields[row.field]}: ${row.unit==="mm"?briefFormat.format(row.value/1000)+" m":row.value}`);
+  }
+  for(const [key,row] of choices){
+    if(!shortFields[key]||["length","depth","court_length","court_depth","entry_side"].includes(key)||row.source!=="review_override")continue;
+    groups["Your review changes"].push(`${shortFields[key]}: ${row.unit==="mm"?briefFormat.format(row.value)+" mm":row.value}`);
+  }
+  for(const [name,items] of Object.entries(groups)){
+    if(!items.length)continue;
+    const section=document.createElement("section"), title=document.createElement("h3"), list=document.createElement("ul");
+    title.textContent=name;
+    for(const item of items){const li=document.createElement("li");li.textContent=item;list.append(li);}
+    section.append(title,list);target.append(section);
+  }
+  if(Array.isArray(plot)){
+    const note=document.createElement("p");note.className="subtle";
+    const capped=[...choices.values()].some(row=>row.source==="preset_constrained_by_plot");
+    note.textContent=capped?"The footprint is capped using a provisional 1 m margin per side. This is not a verified setback; road access and siting still need checking.":
+      "The stated plot size is not a surveyed boundary. It does not establish setbacks, road access or siting.";
+    target.append(note);
+  }
+  if(data.current_entry?.source==="explicit_edit"){
+    const note=document.createElement("p");note.textContent=`Current entrance: ${data.current_entry.side}, changed after this original review.`;
+    target.append(note);
+  }
+}
+function showShortControls(data){
+  const choices=new Map(data.choices.map(row=>[row.field,row]));
+  shortReviewFields.replaceChildren();
+  for(const [name,keys] of Object.entries(shortGroups)){
+    const box=document.createElement("fieldset"), legend=document.createElement("legend");legend.textContent=name;box.append(legend);
+    for(const key of keys){
+      const row=choices.get(key);if(!row?.editable)continue;
+      const label=document.createElement("label"), input=document.createElement(key==="entry_side"?"select":"input");
+      const title=document.createElement("span"), origin=document.createElement("small");
+      title.textContent=shortFields[key]+(row.unit==="mm"?" (mm)":"");
+      origin.textContent=shortSource[row.source]||"";
+      if(key==="entry_side")for(const side of ["north","east","south","west"])input.append(new Option(side,side));
+      else if(row.unit==="mm"){input.type="number";input.min="0.0001";input.max="30000";input.step="any";}
+      else{input.type="text";input.maxLength=32;}
+      input.name=key;input.value=row.value;input.required=true;
+      const event=key==="entry_side"?"change":"input";
+      input.addEventListener(event,()=>{
+        briefOverrides[key]=row.unit==="mm"?input.valueAsNumber:input.value.trim();
+        origin.textContent="Edited; not reviewed";
+        invalidateShortReview();
+      });
+      label.append(title,input,origin);box.append(label);
+    }
+    shortReviewFields.append(box);
+  }
+  showShortSummary(shortReviewSummary,data);
+  shortReviewSummary.hidden=false;shortReviewPanel.hidden=false;shortReviewDirty=false;
+}
 function clearBrief(){
+  briefOverrides={};shortReviewDirty=false;shortReviewPanel.hidden=true;
+  shortReviewSummary.replaceChildren();shortReviewFields.replaceChildren();
+  $("short-brief-controls").open=false;
+  invalidateBrief();
+}
+function invalidateBrief(){
+  briefRequest++;
   reviewedBrief=null;
   const wasReview=Boolean(courtyardReview);courtyardReview=null;
   if(wasReview&&viewerMode==="plan")switchViewer(courtyardGraph()?"plan":"model");
   briefDims.hidden=true;
   briefDims.replaceChildren();
-  briefStatus.textContent="Use exact dimensions. No model is created until you confirm the preview.";
+  briefStatus.textContent="No model is created until you confirm the preview.";
   briefStatus.dataset.error="false";
   $("brief-build").disabled=true;
   setBusy(busy);
 }
+function invalidateShortReview(){
+  invalidateBrief();shortReviewDirty=true;shortReviewSummary.hidden=true;
+  briefStatus.textContent="Values changed. Preview again before building.";
+}
 const courtyardExample="Courtyard concept 14 m east-west by 12 m north-south; open court 5 m by 4 m; covered walk 1.6 m clear; walls 180 mm thick and 3 m high; floor slab 180 mm thick; canopy 140 mm thick, underside 2.8 m; rooms north Studio, east Dining, south Entry, west Reading; entrance south; doors 900 mm wide and 2100 mm high.";
-$("courtyard-example").addEventListener("click",()=>{clearBrief();briefInput.value=courtyardExample;briefInput.focus();});
+const shortCourtyardExample="Design a single-storey courtyard house with four rooms and a covered walk.";
+for(const [id,value] of [["courtyard-example",shortCourtyardExample],["courtyard-exact-example",courtyardExample]])
+  $(id).addEventListener("click",()=>{clearBrief();briefInput.value=value;briefInput.focus();});
+$("short-brief-reset").addEventListener("click",()=>{
+  briefOverrides={};invalidateShortReview();shortReviewFields.replaceChildren();
+});
 briefInput.addEventListener("input",clearBrief);
 function showBriefError(error){briefStatus.textContent=error.message;briefStatus.dataset.error="true";}
 $("brief-form").addEventListener("submit",async event=>{
   event.preventDefault();if(busy)return;
+  if(shortReviewDirty){
+    const invalid=[...shortReviewFields.querySelectorAll("input,select")].find(field=>!field.checkValidity());
+    if(invalid){$("short-brief-controls").open=true;invalid.reportValidity();return;}
+  }
   const brief=briefInput.value;
-  clearBrief();setBusy(true);
+  const overrides={...briefOverrides}, body={brief,...(Object.keys(overrides).length?{overrides}:{})};
+  invalidateBrief();
+  const token=briefRequest;
+  setBusy(true);
   briefStatus.textContent="Checking dimensions and opening locations…";
   try{
-    const preview=await send("/api/brief/preview",{brief});
-    if(briefInput.value!==brief)return;
+    const preview=await send("/api/brief/preview",body);
+    if(token!==briefRequest||briefInput.value!==brief)return;
     const m=preview.model;
     const rows=m.schema==="courtyard-ring-v1"?[...(preview.warnings||[])]:[`Exterior: ${m.length} × ${m.depth} mm`,`Wall height: ${m.height} mm · Walls: ${m.thickness} mm thick · Slab: ${m.slab} mm`,
       ...m.openings.map(o=>`${o.id} · ${o.wall} · center ${o.center} mm · ${o.width} × ${o.height} mm · sill ${o.base} mm`),
       ...(Array.isArray(preview.warnings)?preview.warnings:[])];
     briefDims.replaceChildren(...rows.map(row=>{const li=document.createElement("li");li.textContent=row;return li;}));
-    briefDims.hidden=false;
+    briefDims.hidden=preview.mode==="short";
     briefStatus.textContent=m.schema==="courtyard-ring-v1"?"Review the courtyard plan below. Nothing has been saved.":"Preview only. Check these dimensions before you create the model.";
     if(m.schema==="courtyard-ring-v1"){
       if(typeof preview.review_token!=="string")throw Error("This courtyard needs a fresh review.");
-      courtyardReview={model:m,token:preview.review_token};
+      if(preview.mode==="short"){
+        if(!Array.isArray(preview.choices))throw Error("Could not verify the concept assumptions.");
+        showShortControls(preview);
+      }
+      courtyardReview={model:m,token:preview.review_token,overrides:body.overrides};
       switchViewer("plan");
     }
     reviewedBrief=brief;
-  }catch(error){if(briefInput.value===brief)showBriefError(error);}
+  }catch(error){if(token===briefRequest&&briefInput.value===brief)showBriefError(error);}
   finally{setBusy(false);}
 });
 $("brief-build").addEventListener("click",async()=>{
@@ -609,12 +716,13 @@ $("brief-build").addEventListener("click",async()=>{
   const brief=reviewedBrief;
   setBusy(true);briefStatus.textContent="Building the reviewed model…";
   try{
-    const next=await send("/api/projects/from-brief",{brief,...(courtyardReview?{review_token:courtyardReview.token}:{})});
+    const next=await send("/api/projects/from-brief",{brief,...(courtyardReview?{review_token:courtyardReview.token,
+      ...(courtyardReview.overrides?{overrides:courtyardReview.overrides}:{})}:{})});
     sourceTitle=courtyardReview?"Courtyard concept":"Written brief";
     await load(next);
     clearBrief();
     briefStatus.textContent="Model built from the reviewed dimensions.";
-  }catch(error){showBriefError(error);}
+  }catch(error){invalidateBrief();showBriefError(error);}
   finally{setBusy(false);}
 });
 function showGeometryProposal(show){
@@ -918,6 +1026,9 @@ function contextSay(message,error=false){
   node.hidden=!message;node.textContent=message;node.dataset.error=String(error);
 }
 function updateContext(){
+  const review=project?.courtyard_review, savedReview=$("saved-courtyard-review");
+  savedReview.hidden=!Array.isArray(review?.choices);
+  showShortSummary(savedReview,review);
   const data=project?.design_context||{};
   $("context-approach").value=data.approach_side||"";
   $("context-basis").value=data.approach_basis||"unknown";

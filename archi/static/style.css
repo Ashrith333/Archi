@@ -70,6 +70,14 @@ body[data-stage=start][data-plan-ready] .canvas-panel .model-info{display:none}
 #courtyard-plan-view ul{margin:0;padding-left:22px}
 #courtyard-plan-view label{width:max-content;max-width:100%;display:flex;align-items:center;gap:8px}
 #courtyard-plan-view input{width:auto}
+.brief-example-buttons{display:flex;gap:6px;flex-wrap:wrap;margin:5px 0}
+#short-brief-review{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0}
+#short-brief-review h3{font-size:13px;margin:6px 0}
+#short-brief-review ul{padding-left:20px;margin:3px 0;font-size:13px}
+#short-brief-review details{margin:8px 0}
+#short-brief-fields fieldset{display:grid;gap:6px;border:0;padding:6px 0;margin:8px 0;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+#short-brief-fields legend{font-weight:650;font-size:12px}
+#short-brief-fields label{display:grid;gap:3px}
 .project-library{max-width:600px;margin:14px auto 0;padding:18px;background:var(--panel);border:1px solid var(--line-strong);border-radius:12px}
 .project-library-header,.revision-tools{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .project-library-header h2{font-size:19px}
