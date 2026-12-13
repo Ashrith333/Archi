@@ -191,6 +191,21 @@ def _operation(op,n):
         r=op.get("restored_from")
         if type(r) is int and 0<r<n:
             return {"type":"restore","restored_from":r}
+    if kind=="window_group_shift" and n>1 and op.get("origin")=="chat":
+        wall,delta,rows=(op.get(key) for key in ("wall","delta_mm","members"))
+        if (not isinstance(wall,str) or wall not in _WALL_IDS or not _is_number(delta,1e6)
+                or not delta or not isinstance(rows,list) or not 1<=len(rows)<=60):
+            raise _BadRecord("Invalid window group operation.")
+        members=[]
+        for row in rows:
+            if not isinstance(row,dict) or row.keys()!={"opening","from_mm","to_mm"}:
+                raise _BadRecord("Invalid window group member.")
+            mark=row["opening"]
+            if (not isinstance(mark,str) or not re.fullmatch(r"W[0-9]{1,4}",mark)
+                    or not all(_is_number(row[k],1e6) for k in ("from_mm","to_mm"))):
+                raise _BadRecord("Invalid window group member.")
+            members.append(dict(row))
+        return {"type":kind,"wall":wall,"delta_mm":delta,"members":members,"origin":"chat"}
     if kind=="opening_center_shift":
         label=op.get("opening")
         numbers=("from_mm","to_mm","delta_mm")
@@ -235,6 +250,8 @@ def _manifest(project, pid, n, *, include_provenance=False):
         validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
+        if operation["type"]=="window_group_shift" and move_context(model,operation) is None:
+            raise _BadRecord("Window group members disagree with the saved geometry.")
         rule=policy_for(doc)
         design=context_for(doc)
         if operation["type"]=="design_context_update" and "design_context" not in doc:

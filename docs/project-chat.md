@@ -89,3 +89,17 @@ list on the right and zoom controls above the sheet. Previews use the
 corresponding authored PDF page at 144 DPI; **Download vector PDF** is
 the original scalable output. The viewer always follows the selected saved
 revision, never a draft, including when you open an older version in History.
+
+## A group of windows
+
+Ask, for example, **Move the windows on the north wall 150 mm east**.
+Archi selects the windows on that wall from the current saved model,
+lists their old and new centers, and previews only the affected wall.
+Doors, openings on other walls, and the rest of the model stay unchanged.
+A follow-up like **Move them another 50 mm east** applies only to the last
+confirmed group still present in the current saved version.
+
+The reviewed group saves as one revision. If one window would cross the
+support limit or conflict with a door/opening, nothing in the proposed
+group changes. The exterior lock still applies. This is an exact
+along-wall motion, not a request to restyle windows or resize openings.

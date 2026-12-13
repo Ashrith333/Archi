@@ -51,6 +51,64 @@ _CHAT_FOLLOW_UP = re.compile(
 )
 
 
+_GROUP_EXPLICIT = re.compile(
+    r"(?:please\s+)?(?:move|shift)\s+(?:all\s+)?(?:the\s+)?windows\s+on\s+(?:the\s+)?"
+    r"(north|south|east|west)\s+wall\s+" + _CHAT_VALUE, re.I)
+_GROUP_FOLLOW_UP = re.compile(
+    r"(?:please\s+)?(?:move|shift)\s+them\s+(?:another\s+)?" + _CHAT_VALUE, re.I)
+_WINDOW_MARK = re.compile(r"W[0-9]{1,4}")
+
+
+def wall_windows(model, wall):
+    return sorted((o for o in model["openings"]
+                   if o["wall"]==wall and _WINDOW_MARK.fullmatch(o["id"])),
+                  key=lambda o:o["id"])
+
+
+def group_context(model, operation):
+    """Check that all archived group members still match the hosted geometry."""
+    wall=operation["wall"]
+    windows=wall_windows(model,wall)
+    members=operation["members"]
+    if not windows or [o["id"] for o in windows]!=[row["opening"] for row in members]:
+        return None
+    delta=operation["delta_mm"]
+    for o,row in zip(windows,members):
+        before,after=row["from_mm"],row["to_mm"]
+        if before==after or abs(before+delta-after)>1e-6 or abs(o["center"]-after)>1e-6:
+            return None
+    return {"kind":"window_group","wall":wall,"axis":"x" if wall in ("north","south") else "y",
+            "openings":[o["id"] for o in windows]}
+
+
+def parse_chat_group_move(instruction, model, previous_operation):
+    """Return a wall and signed delta for complete, explicitly typed groups."""
+    if not isinstance(instruction,str) or len(instruction)>200:
+        return None
+    text=instruction.strip()
+    if m:=_GROUP_EXPLICIT.fullmatch(text):
+        wall,value,unit,direction=m.groups()
+        wall=wall.lower()
+    elif m:=_GROUP_FOLLOW_UP.fullmatch(text):
+        context=move_context(model,previous_operation)
+        if context is None or context.get("kind")!="window_group":
+            raise InputError("There is no current window group for ‘them’. Name the wall explicitly.")
+        wall=context["wall"]
+        value,unit,direction=m.groups()
+    else:
+        return None
+    along=("east","west") if wall in ("north","south") else ("north","south")
+    direction=direction.lower()
+    if direction not in along:
+        raise InputError(f"Windows on the {wall} wall must move {along[0]} or {along[1]}.")
+    amount=Decimal(value)*_UNIT[unit.lower()]
+    if not 0<amount<1_000_000:
+        raise InputError("Enter a positive move within the model editing range.")
+    if not wall_windows(model,wall):
+        raise InputError(f"No typed window marks were found on the {wall} wall.")
+    return wall,float(amount if direction==along[0] else -amount)
+
+
 def _chat_target(model, name):
     ext=next((o for o in model["openings"] if o["id"]==name),None)
     if ext is not None:
@@ -65,6 +123,8 @@ def _chat_target(model, name):
 def move_context(model, operation):
     """Only keep the last validated committed move's still-matching target."""
     kind=operation.get("type")
+    if kind=="window_group_shift":
+        return group_context(model,operation)
     if kind not in ("opening_center_shift","partition_doorway_move"):
         return None
     opening=operation["opening"]
@@ -92,7 +152,7 @@ def parse_chat_move(instruction, model, previous_operation):
         name=name.upper()
     elif m:=_CHAT_FOLLOW_UP.fullmatch(text):
         context=move_context(model,previous_operation)
-        if context is None:
+        if context is None or "opening" not in context:
             raise InputError("There is no current opening for ‘it’. Name the opening explicitly, e.g. Move D01 100 mm east.")
         name=context["opening"]
         value,unit,direction=m.groups()
@@ -132,6 +192,14 @@ def is_assumptions_question(instruction):
 def operation_summary(operation):
     """Reconstruct a display message from safe typed data, never a raw input."""
     kind=operation["type"]
+    if kind=="window_group_shift":
+        members=operation["members"]
+        marks=", ".join(row["opening"] for row in members)
+        wall,delta=operation["wall"],operation["delta_mm"]
+        direction=(("east" if delta>0 else "west") if wall in ("north","south")
+                   else ("north" if delta>0 else "south"))
+        noun="window" if len(members)==1 else "windows"
+        return f"Moved {len(members)} {noun} on the {wall} wall {abs(delta):.12g} mm {direction}: {marks}."
     if kind=="design_context_update":
         return "Updated project design context."
     if kind=="rules_update":

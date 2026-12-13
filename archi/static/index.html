@@ -61,7 +61,7 @@
     </section>
     <section class="sidebar-section assistant-section" aria-label="Instruction and exact edit">
       <div class="section-title"><h2>Chat with this model</h2></div>
-      <p>Move a door or window, including interior doorways. Review before saving.</p>
+      <p>Move an opening or a group of windows. Review before saving.</p>
       <details id="project-rules" class="project-rules">
         <summary>Project rules <span id="rule-lock-chip" class="rule-chip" hidden>Exterior locked</span></summary>
         <p id="rules-description" class="subtle"></p>
@@ -82,6 +82,7 @@
       <div id="instruction-preview" class="instruction-preview" hidden>
         <strong>Proposed change</strong><p id="instruction-preview-text"></p>
         <p id="preview-change" class="subtle" hidden></p>
+        <ul id="preview-members" class="preview-members" aria-label="Windows selected for the move" hidden></ul>
         <div class="chat-review"><button id="preview-toggle" type="button" hidden>Show saved model</button></div>
         <div class="chat-review"><button id="chat-save" class="primary" type="button" disabled>Save to this project</button>
         <button id="chat-cancel" type="button">Cancel</button></div>

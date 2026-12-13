@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
-from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, operation_summary, parse_chat_move, parse_move
+from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, operation_summary, parse_chat_group_move, parse_chat_move, parse_move, wall_windows
 from partition import partition_layer_id, valid_partition_mark, valid_partition_door_mark
 from drawing_set import SHEET_COUNT, gallery, render_sheet_png
 from design_context import assumption_summary, context_for, open_checks, validate_context
@@ -283,6 +283,18 @@ def chat_token(pid,revision,instruction,operation):
     return hmac.new(CHAT_SIGNING_KEY,signed,hashlib.sha256).hexdigest()
 
 
+def group_window_edit(head, wall, delta):
+    model=copy.deepcopy(head["model"])
+    members=[]
+    for opening in wall_windows(model,wall):
+        before=opening["center"]
+        after=before+delta
+        opening["center"]=after
+        members.append({"opening":opening["id"],"from_mm":before,"to_mm":after})
+    validate(model)
+    return model,{"type":"window_group_shift","wall":wall,"delta_mm":delta,"members":members}
+
+
 def chat_geometry_preview(base, candidate, operation, revision):
     """Build one in-memory candidate layer and compare its actual CAD occupancy."""
     from revision_diff import compare_revisions
@@ -292,6 +304,8 @@ def chat_geometry_preview(base, candidate, operation, revision):
         if opening is None:
             raise InputError("The reviewed opening is not present in its base revision.")
         layer=opening["wall"]
+    elif operation["type"]=="window_group_shift":
+        layer=operation["wall"]
     elif operation["type"]=="partition_doorway_move":
         layer=partition_layer_id(operation["partition_id"])
     else:
@@ -420,6 +434,9 @@ class Handler(BaseHTTPRequestHandler):
             if rule_only:
                 model=head["model"]
                 active,operation=changed_exterior_rules(active,True)
+            elif group:=parse_chat_group_move(instruction,head["model"],head["operation"]):
+                require_exterior_editable(active)
+                model,operation=group_window_edit(head,*group)
             else:
                 name,delta,part=parse_chat_move(instruction,head["model"],head["operation"])
                 if part is None:

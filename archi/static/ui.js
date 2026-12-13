@@ -358,7 +358,7 @@ async function refreshHistory(){
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
       const change={import:"Created",opening_center_shift:"Opening moved",partition_add:"Partition added",
-        partition_doorway_move:"Interior doorway moved",partition_remove:"Partition removed",rules_update:"Project rule changed",design_context_update:"Project brief updated",restore:"Restored"}[row.operation];
+        partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",design_context_update:"Project brief updated",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
       sub.textContent=savedChangeSummaries.get(row.revision)||change||"Saved revision";
@@ -483,6 +483,7 @@ async function load(data){
   if(!historyPanel.hidden)refreshHistory();
   if(viewerMode==="sheets")loadSheets(data);
   status(isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${op.from_mm} → ${op.to_mm} mm. Revision validated.`:
+    op.type==="window_group_shift"?`Moved ${op.members.length} windows on the ${op.wall} wall in one revision.`:
     op.type==="restore"?`Restored revision ${op.restored_from} as revision ${data.revision}.`:
     op.type==="rules_update"?(op.exterior_locked?"Exterior locked. Geometry unchanged.":"Exterior unlocked. Geometry unchanged.") :
     op.type==="design_context_update"?"Project brief saved. Geometry unchanged.":
@@ -573,6 +574,8 @@ function clearChatProposal(){
   $("instruction-preview").hidden=true;
   $("chat-save").disabled=true;
   $("preview-change").hidden=true;
+  $("preview-members").hidden=true;
+  $("preview-members").replaceChildren();
   showGeometryProposal(false);
 }
 function chatSay(message,error=false){
@@ -612,8 +615,10 @@ async function refreshChat(view){
     list.hidden=!rows.length;
     list.scrollTop=list.scrollHeight;
     const name=chat.context?.opening||chat.context?.target||chat.context?.id;
-    context.textContent=name?`Continue with ${name}, or name a different opening.`:
-      rows.length?"Name an opening to start the next move.":"Saved changes will appear here.";
+    const group=chat.context?.kind==="window_group"?chat.context:null;
+    context.textContent=group?`“Them” refers to the ${group.openings.length} windows on the ${group.wall} wall.`:
+      name?`Continue with ${name}, or name a different opening.`:
+      rows.length?"Name an opening or a group to start the next move.":"Saved changes will appear here.";
   }catch(e){
     if(token===chatSerial)context.textContent="Saved changes are temporarily unavailable.";
   }
@@ -663,6 +668,17 @@ $("plan-form").addEventListener("submit",async e=>{
     }
     $("instruction-preview-text").textContent=result.summary||`${op.opening} centerline: ${op.from_mm} → ${op.to_mm} mm.`;
     $("instruction-preview").hidden=false;
+    if(op.type==="window_group_shift"){
+      const list=$("preview-members");
+      list.replaceChildren(...op.members.map(member=>{
+        const row=document.createElement("li"),mark=document.createElement("b"),distance=document.createElement("span");
+        mark.textContent=member.opening;
+        distance.textContent=`${member.from_mm} → ${member.to_mm} mm`;
+        row.append(mark,distance);return row;
+      }));
+      list.hidden=false;
+      $("exact-edit-panel").open=false;
+    }
     if(result.preview?.mesh){
       $("partition-tools").open=false;
       setSectionOpen(false);
@@ -674,6 +690,7 @@ $("plan-form").addEventListener("submit",async e=>{
     }
     chatSay("");
     status(op.type==="rules_update"?"Proposed: lock exterior. No change yet. Save to apply.":
+      op.type==="window_group_shift"?`Proposed: ${op.members.length} windows on the ${op.wall} wall. No change yet. Save to apply.`:
       `Proposed: ${op.opening} ${op.from_mm} → ${op.to_mm} mm. No change yet. Save to apply.`);
   }catch(e){chatSay(e.message,true);status(e.message,true);}finally{setBusy(false);}
 });
