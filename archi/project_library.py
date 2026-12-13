@@ -200,6 +200,10 @@ def _operation(op,n):
     if kind=="layer_lock_update" and n>1 and type(op.get("locked")) is bool:
         k,i=layer_lock_target(op.get("target"))
         return {"type":kind,"target":{"kind":k,"id":i},"locked":op["locked"]}
+    if kind=="courtyard_restore":
+        r=op.get("restored_from")
+        if type(r) is int and 0<r<n:
+            return {"type":kind,"restored_from":r}
     if kind=="restore":
         r=op.get("restored_from")
         if type(r) is int and 0<r<n:
@@ -356,8 +360,10 @@ def _manifest(project, pid, n, *, include_provenance=False):
             validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
-        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move"):
+        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore"):
             raise _BadRecord("This courtyard schema does not support the archived operation.")
+        if operation["type"]=="courtyard_restore" and not is_courtyard(model):
+            raise _BadRecord("Courtyard restore requires a courtyard project.")
         if operation["type"] in ("courtyard_interior_screen_add","courtyard_interior_passage_move"):
             screen=model.get("interior_screen")
             if not is_courtyard(model) or screen is None:
@@ -424,6 +430,13 @@ def _manifest(project, pid, n, *, include_provenance=False):
             "checks":{"solids":solid_count,"volume_mm3":volume},"operation":operation,
             "source":source,"warnings":[],"planner":"Saved Archi revision","policy":rule,"design_context":design,
         }
+        if "courtyard_reserved_windows" in doc:
+            marks=doc["courtyard_reserved_windows"]
+            if (not is_courtyard(model) or not isinstance(marks,list) or len(marks)>256
+                    or any(not isinstance(w,str) or not re.fullmatch(r"W[0-9]{1,4}",w) for w in marks)
+                    or marks!=sorted(set(marks))):
+                raise _BadRecord("Invalid reserved window marks.")
+            summary["courtyard_reserved_windows"]=marks
         if is_courtyard(model) and doc["source"].get("method")==SHORT_COURTYARD_METHOD:
             summary["courtyard_review"]=validate_saved_review(doc["courtyard_review"],model,n,operation)
         elif "courtyard_review" in doc:

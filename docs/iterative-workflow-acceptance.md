@@ -190,9 +190,18 @@ not yet support these layer locks.
 
 This is a single-storey concept, not a construction or accessibility
 design. It does not infer room programs or roof slopes from a brief, structure, surveyed
-site data, or building rules. Other courtyard generic structural edits, restore,
+site data, or building rules. Generic courtyard structural edits,
 the legacy two-sheet PDF and courtyard DXF/IFC re-import are gated. The older
 rectangular models and their workflows remain available separately.
+
+From a saved older courtyard revision, choose **Review restore** to
+compare its actual geometry with the latest. Confirm **Restore as new
+revision** to bring only that geometry forward. The current brief, site
+evidence, and locks stay in force. The exterior lock allows restoring
+only a different in-room screen arrangement with identical exterior and
+courtyard geometry. A current layer lock blocks changes to protected
+geometry, including removal of its target. Saved history and its exports
+remain unchanged.
 
 Ask `Create dimensioned drawings` for pinned A3 vector sheets: C101 is a
 measured plan cut with canopy above it shown dashed; C301 and C302 are

@@ -119,7 +119,7 @@ def capabilities(revision):
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
-        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"structural_edit":False,"restore":False,
+        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"structural_edit":False,"restore":True,"courtyard_restore":True,
                                            "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_width":True,"courtyard_window_capacity":WINDOW_CAP,"courtyard_window_per_host_capacity":WINDOW_HOST_CAP,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     if is_courtyard(model):
@@ -166,7 +166,7 @@ def require_frame_output(model, kind):
 
 def require_structural_edits(model):
     if is_courtyard(model):
-        raise InputError("Structural editing and restore are not available for courtyard concepts.")
+        raise InputError("Use the dedicated courtyard editing and reviewed history controls.")
 
 
 def courtyard_review_signature(pid, digest, model, evidence=None):
@@ -840,7 +840,11 @@ class Handler(BaseHTTPRequestHandler):
                     model,operation=fit_courtyard_frame(head["model"],mark)
                 elif re.match(r"\s*(?:please\s+)?add\s+window\b",instruction,re.I):
                     require_exterior_editable(active)
-                    model,operation=add_courtyard_window(head["model"],parse_courtyard_window(instruction))
+                    request=parse_courtyard_window(instruction)
+                    reserved=head.get("courtyard_reserved_windows",[])
+                    if request["id"] in reserved and request["id"] not in {w["id"] for w in head["model"].get("windows",[])}:
+                        raise InputError("That W mark remains reserved by the project history. Choose a new mark.")
+                    model,operation=add_courtyard_window(head["model"],request)
                 else:
                     raise InputError("Specify a courtyard entrance move, an exterior aperture, one named window width, a timber grid, glazing for one framed mark, a two-window move, a concept room roof, or one in-room screen or passage edit.")
                 review_models=[head["model"],model]
@@ -930,6 +934,89 @@ class Handler(BaseHTTPRequestHandler):
             result=commit(project,{**old,"model":head["model"],"revision":n+1,
                                    "operation":operation,"policy":active})
             self.json(capabilities(result),201)
+    def courtyard_restore(self,pid,project,apply):
+        body=self.get_json(unique_keys=True)
+        fields={"revision","restore_from","proposal_token"} if apply else {"revision","restore_from"}
+        if body.keys()!=fields:
+            raise InputError("Supply current revision and restore_from; apply also needs the reviewed token.")
+        expected=integer(body["revision"],"revision")
+        target=integer(body["restore_from"],"restore_from")
+        if apply and (not isinstance(body["proposal_token"],str)
+                      or not re.fullmatch(r"[0-9a-f]{64}",body["proposal_token"])):
+            raise InputError("Apply only an unchanged reviewed restore.")
+        with LOCK:
+            head=read_project_revision(self.server.data,pid,include_provenance=True)
+            n=head["revision"]
+            if expected!=n:
+                self.json({"error":"Current revision has changed. Review the restore again.","revision":n},409)
+                return
+            before=head["model"]
+            if not is_courtyard(before):
+                raise InputError("Use the rectangular project restore action for this project.")
+            if target==n:
+                raise InputError("Choose an earlier revision, not the current revision.")
+            historical=read_project_revision(self.server.data,pid,target,include_provenance=True)
+            after=historical["model"]
+            if (head["source"]!=historical["source"]
+                    or any(before["input"][k]!=after["input"][k] for k in ("dimensions_mm","room_names"))):
+                raise InputError("That revision does not preserve this project's original reviewed source.")
+            original,other=head.get("courtyard_review",{}),historical.get("courtyard_review",{})
+            if {k:v for k,v in original.items() if k!="current_entry"}!={k:v for k,v in other.items() if k!="current_entry"}:
+                raise InputError("That revision does not preserve this project's original reviewed plot evidence.")
+            policy=policy_for(head)
+            design=context_for(head)
+            if policy["exterior_locked"]:
+                try:
+                    interior.check_scope(before,after)
+                except InputError as exc:
+                    raise InputError("The exterior is locked. Only an in-room screen change can be restored while the exterior is locked.") from exc
+            locks=policy.get("layer_locks",[])
+            allowed=layer_locks.catalog(after)
+            missing=sorted(r["id"] for r in locks if layer_locks.target(r) not in allowed)
+            if missing:
+                raise InputError("Restore would remove locked layer targets: "+", ".join(missing)+". Unlock explicitly first.")
+            layer_locks.require_editable(before,after,locks)
+            keys=layer_locks.changed_layer_ids(before,after)
+            if not keys:
+                raise InputError("That revision has the same geometry. Context and rules are not restored.")
+            if after.get("room_roof"):
+                roof_plot_guard(head,after)
+            op={"type":"courtyard_restore","restored_from":target}
+            proof=chat_token(pid,n,"courtyard_restore_v1",op,
+                             review_models=[before,after,policy,design,original])
+            if apply and not hmac.compare_digest(proof,body["proposal_token"]):
+                raise InputError("This restore approval does not match that project and revision. Review it again.")
+            old_shapes,new_shapes=solids(before),solids(after)
+            from courtyard_window_sheets import drawing_preflight
+            drawing_preflight(after,n,shapes=new_shapes)
+            if after.get("room_roof") and roof_export_ready("drawing-set"):
+                from courtyard_sheets import denominator
+                denominator(after)
+            from revision_diff import compare_revisions
+            diff=compare_revisions({k:old_shapes[k] for k in keys if k in old_shapes},
+                                   {k:new_shapes[k] for k in keys if k in new_shapes},
+                                   from_revision=n,to_revision=target)
+            if any(row["status"]=="unchanged" for row in diff["layers"]):
+                raise InputError("Could not verify the exact changed native layers for this restore.")
+            warnings=entry_approach_warning(after,design)
+            if not apply:
+                self.json({"kind":"courtyard_restore","id":pid,"revision":n,"restore_from":target,
+                           "model":after,"operation":op,"changed_layers":diff["layers"],
+                           "method":diff["method"],"units":diff["units"],"summary":operation_summary(op),
+                           "warnings":warnings,"committed":False,"proposal_token":proof})
+                return
+            draft={k:v for k,v in head.items() if k!="current_revision"}
+            draft.update(model=after,revision=n+1,operation=op,policy=policy,design_context=design)
+            if original and before["input"]["entry_side"]!=after["input"]["entry_side"]:
+                draft["courtyard_review"]={**original,"current_entry":{"side":after["input"]["entry_side"],
+                                                        "source":"restored_revision","restored_from":target}}
+            reserved=set(head.get("courtyard_reserved_windows",[]))|{w["id"] for w in before.get("windows",[])}
+            if len(reserved)>256:
+                raise InputError("Project window-mark history has reached its supported limit.")
+            if reserved:
+                draft["courtyard_reserved_windows"]=sorted(reserved)
+            self.json(capabilities(commit(project,draft)),201)
+
     def layer_lock_edit(self,pid,project):
         body=self.get_json(unique_keys=True)
         if body.keys()!={"revision","target","locked"} or type(body["locked"]) is not bool:
@@ -1040,7 +1127,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|layer-locks|context|drawings(?:/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare|rules|layer-locks|context|drawings(?:/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -1210,6 +1297,9 @@ class Handler(BaseHTTPRequestHandler):
                 model,op,registry=partition_edit(old,action,body)
                 result=commit(project,{**old,"model":model,"revision":n+1,"operation":op,"partition_registry":registry})
                 self.json(capabilities(result),201); return
+        if method=="POST" and action in ("restore/propose","restore/apply"):
+            if u.query: raise InputError("Supply restore revisions in the reviewed JSON request, not query options.")
+            self.courtyard_restore(pid,project,action=="restore/apply"); return
         if method=="POST" and action in ("edit","plan","restore"):
             body=self.get_json()
             target=integer(body.get("revision"),"revision")

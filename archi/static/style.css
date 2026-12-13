@@ -85,6 +85,12 @@ body[data-stage=start][data-plan-ready] .canvas-panel .model-info{display:none}
 .width-tweak form{display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,.8fr);gap:4px 6px;margin-top:0}
 .width-tweak form button{grid-column:1/-1;justify-self:start}
 .width-tweak label{margin-top:3px}
+.courtyard-restore{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.courtyard-restore h3,.courtyard-restore-card strong{font-size:12px}
+.courtyard-restore-card{border:1px solid var(--line);border-radius:7px;background:var(--tint);padding:8px;margin-top:7px}
+.courtyard-restore-card ul{font-size:11px;margin:6px 0;padding-left:16px;overflow-wrap:anywhere}
+#courtyard-restore-status:empty{display:none}
+#courtyard-restore-status[data-error=true]{color:#7e2419}
 .brief-example-buttons{display:flex;gap:6px;flex-wrap:wrap;margin:5px 0}
 #short-brief-review{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0}
 #short-brief-review h3{font-size:13px;margin:6px 0}

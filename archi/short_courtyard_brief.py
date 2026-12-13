@@ -206,12 +206,18 @@ def validate_saved_review(record, model, revision, operation):
     expected=initial_review_record(_output(opts["dimensions_mm"],opts["room_names"],initial,sources,plot,mode="short"))
     current=record["current_entry"]
     actual=opts["entry_side"]
-    if not isinstance(current,dict) or current.keys()!={"side","source"} or current["side"]!=actual:
+    if not isinstance(current,dict) or current.get("side")!=actual:
         raise CourtyardError("Saved entry evidence disagrees with the courtyard.")
     if current["source"]=="explicit_edit":
         if revision<=1:
             raise CourtyardError("Initial courtyard cannot have a later edited entrance.")
         expected["current_entry"]={"side":actual,"source":"explicit_edit"}
+    elif current["source"]=="restored_revision":
+        restored_from=current.get("restored_from")
+        if (type(restored_from) is not int or not 1<=restored_from<revision
+                or operation["type"]=="courtyard_entry_relocate"):
+            raise CourtyardError("Invalid historical entrance provenance.")
+        expected["current_entry"]={"side":actual,"source":"restored_revision","restored_from":restored_from}
     elif current["source"]!="reviewed_initial" or operation["type"]=="courtyard_entry_relocate" or actual!=initial:
         raise CourtyardError("Saved initial entrance evidence is invalid.")
     if record!=expected:

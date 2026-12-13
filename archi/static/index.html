@@ -279,6 +279,22 @@
     <section id="history-panel" class="sidebar-section history-section" aria-label="Version history" hidden>
       <p id="history-status" class="subtle" role="status" aria-live="polite"></p>
       <ol id="history-list" class="history-menu"></ol>
+      <section id="courtyard-restore" class="courtyard-restore" aria-labelledby="courtyard-restore-title" hidden>
+        <h3 id="courtyard-restore-title">Restore this version</h3>
+        <p id="courtyard-restore-note" class="subtle"></p>
+        <button id="courtyard-restore-review" type="button">Review restore</button>
+        <div id="courtyard-restore-card" class="courtyard-restore-card" hidden>
+          <strong id="courtyard-restore-summary"></strong>
+          <ul id="courtyard-restore-changes" aria-label="Geometry changes"></ul>
+          <p class="subtle">Current locks and the current project brief stay in place. Existing revisions are not overwritten.</p>
+          <ul id="courtyard-restore-warnings" aria-label="Restore notes" hidden></ul>
+          <div class="chat-review">
+            <button id="courtyard-restore-apply" class="primary" type="button" disabled>Restore as new revision</button>
+            <button id="courtyard-restore-cancel" type="button">Cancel</button>
+          </div>
+        </div>
+        <p id="courtyard-restore-status" class="subtle" role="status" aria-live="polite"></p>
+      </section>
       <details id="restore-tools" class="compare-tools">
         <summary>Restore a version</summary>
       <form id="restore-form">

@@ -8,6 +8,7 @@ let sourceTitle="", layerData=[], visibility=new Map(), layerElements=new Map();
 let selectedLayer=null, isolatedLayer=null, preIsolate=null;
 let reviewedBrief=null, reviewedChat=null, chatSerial=0, savedChangeSummaries=new Map(), showProposedGeometry=false;
 let courtyardReview=null;
+let restoreReview=null,restoreEpoch=0;
 let chatProposalSerial=0,entryClarification=null;
 let viewerMode="model", sheetCatalog=[], activeSheet="A101", sheetSeq=0, sheetZoom=100, returnInspector="layers";
 const exportScope=$("export-scope");
@@ -331,6 +332,7 @@ $("open-history").addEventListener("click",()=>inspectFromHeader("history"));
 $("open-context").addEventListener("click",()=>inspectFromHeader("context"));
 $("new-model").addEventListener("click",()=>{
   clearEntryClarification();
+  clearCourtyardRestore();
   sourceSection.hidden=!sourceSection.hidden;
   $("new-model").setAttribute("aria-expanded",String(!sourceSection.hidden));
   if(!sourceSection.hidden){
@@ -375,6 +377,7 @@ function setBusy(v){
   for(const id of ["instruction","plan-edit"])$(id).disabled=v||!project||historical||(courtyard&&!courtyardCanEdit());
   for(const id of ["opening","delta","apply-edit"])$(id).disabled=v||!project||historical||Boolean(project?.policy?.exterior_locked);
   for(const id of ["restore-revision","restore","return-latest"]) $(id).disabled=v||!project;
+  syncCourtyardRestore();
 }
 async function request(url,options={}){
   const res=await fetch(url,options);
@@ -562,6 +565,83 @@ const gallery=$("project-library"),projectList=$("project-list"), galleryStatus=
 const historyList=$("history-list"),historyStatus=$("history-status");
 let galleryToken=0,historyToken=0;
 function latestRevision(p){return p?.latest_revision??p?.current_revision??p?.revision;}
+function canReviewCourtyardRestore(){
+  return Boolean(courtyardGraph()&&project.project_features?.restore&&project.project_features?.courtyard_restore&&isHistorical(project));
+}
+function restoreSay(message,error=false){
+  const out=$("courtyard-restore-status");
+  out.textContent=message;out.dataset.error=String(error);
+}
+function syncCourtyardRestore(){
+  const relevant=canReviewCourtyardRestore(), current=latestRevision(project);
+  const ready=relevant&&restoreReview?.id===project.id&&restoreReview.revision===current&&restoreReview.restore_from===project.revision;
+  $("courtyard-restore").hidden=!relevant;
+  $("courtyard-restore-note").textContent=relevant?`Viewing revision ${project.revision}. Review what would change from latest revision ${current}.`:"";
+  $("courtyard-restore-review").disabled=busy||!relevant||ready;
+  $("courtyard-restore-card").hidden=!ready;
+  $("courtyard-restore-apply").disabled=busy||!ready;
+  $("courtyard-restore-cancel").disabled=busy||!ready;
+}
+function clearCourtyardRestore(){
+  restoreReview=null;restoreEpoch++;
+  $("courtyard-restore-changes").replaceChildren();
+  $("courtyard-restore-warnings").replaceChildren();
+  restoreSay("");syncCourtyardRestore();
+}
+$("courtyard-restore-cancel").addEventListener("click",()=>{
+  clearCourtyardRestore();$("courtyard-restore-review").focus();
+});
+$("courtyard-restore-review").addEventListener("click",async()=>{
+  if(busy||!canReviewCourtyardRestore())return;
+  clearCourtyardRestore();
+  const epoch=restoreEpoch, id=project.id, revision=latestRevision(project), restore_from=project.revision;
+  setBusy(true);restoreSay("Checking changes against the latest revision…");
+  try{
+    const review=await send(route("/restore/propose"),{revision,restore_from});
+    if(epoch!==restoreEpoch||project?.id!==id||project.revision!==restore_from||latestRevision(project)!==revision)return;
+    if(review?.kind!=="courtyard_restore"||review.id!==id||review.revision!==revision||review.restore_from!==restore_from||
+      review.committed!==false||typeof review.proposal_token!=="string"||!(/^[0-9a-f]{64}$/.test(review.proposal_token))||
+      !Array.isArray(review.changed_layers)||!review.changed_layers.length||review.operation?.restored_from!==restore_from)
+      throw Error("This restore review doesn’t match the selected revision.");
+    const effects={added:"restore layer",removed:"remove layer",modified:"restore earlier geometry"};
+    if(!review.changed_layers.every(row=>typeof row.layer==="string"&&Object.hasOwn(effects,row.status)))
+      throw Error("Could not verify the layer changes for this restore.");
+    const summary=$("courtyard-restore-summary");
+    summary.textContent=`Restore geometry from revision ${restore_from} into a new revision`;
+    summary.tabIndex=-1;
+    const list=$("courtyard-restore-changes");
+    for(const row of review.changed_layers){
+      const li=document.createElement("li");
+      li.textContent=`${layerLabel(row.layer)}: ${effects[row.status]}.`;
+      list.append(li);
+    }
+    const warnings=$("courtyard-restore-warnings");
+    for(const warning of (Array.isArray(review.warnings)?review.warnings:[])){
+      if(typeof warning!=="string"||!warning)continue;
+      const li=document.createElement("li");li.textContent=warning;warnings.append(li);
+    }
+    warnings.hidden=!warnings.children.length;
+    restoreReview={id,revision,restore_from,proposal_token:review.proposal_token};
+    restoreSay("Review ready. Nothing has changed.");
+  }catch(err){if(epoch===restoreEpoch)restoreSay(err.message,true);}
+  finally{
+    setBusy(false);
+    if(restoreReview&&epoch===restoreEpoch)$("courtyard-restore-summary").focus({preventScroll:true});
+  }
+});
+$("courtyard-restore-apply").addEventListener("click",async()=>{
+  if(busy||!canReviewCourtyardRestore()||$("courtyard-restore-apply").disabled)return;
+  const {id,revision,restore_from,proposal_token}=restoreReview;
+  setBusy(true);restoreSay("Saving the restored geometry as a new revision…");
+  try{
+    const next=await send(route("/restore/apply"),{revision,restore_from,proposal_token});
+    if(next.id!==id||next.revision!==revision+1)throw Error("Could not verify the saved restore. Reopen the project.");
+    await load(next);
+    setGalleryOpen(false);
+    status(`Restored geometry from revision ${restore_from} as revision ${next.revision}. Current locks and project brief kept.`);
+  }catch(err){clearCourtyardRestore();restoreSay(err.message,true);}
+  finally{setBusy(false);}
+});
 function isHistorical(p){return !!p&&p.revision<latestRevision(p);}
 function setGalleryOpen(open){
   gallery.hidden=!open;
@@ -570,6 +650,7 @@ function setGalleryOpen(open){
 }
 async function openSavedProject(id,revision,title){
   if(busy)return;
+  clearCourtyardRestore();
   clearEntryClarification();
   setBusy(true);
   const fromGallery=!gallery.hidden;
@@ -586,6 +667,7 @@ async function openSavedProject(id,revision,title){
 }
 async function showGallery(){
   if(!gallery.hidden){setGalleryOpen(false);return;}
+  clearCourtyardRestore();
   clearEntryClarification();
   setGalleryOpen(true);
   const token=++galleryToken;
@@ -623,7 +705,7 @@ async function refreshHistory(){
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
       const change={import:"Created",opening_center_shift:"Opening moved",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
-        partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",layer_lock_update:"Geometry protection changed",courtyard_window_width:"Courtyard aperture width changed",courtyard_interior_screen_add:"Interior screen added",courtyard_interior_passage_move:"Screen passage moved",design_context_update:"Project brief updated",restore:"Restored"}[row.operation];
+        partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",layer_lock_update:"Geometry protection changed",courtyard_window_width:"Courtyard aperture width changed",courtyard_interior_screen_add:"Interior screen added",courtyard_interior_passage_move:"Screen passage moved",design_context_update:"Project brief updated",courtyard_restore:"Courtyard geometry restored",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
       sub.textContent=savedChangeSummaries.get(row.revision)||change||"Saved revision";
@@ -691,6 +773,7 @@ async function load(data){
   const reset=project?.id!==data.id;
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
   project=data;
+  clearCourtyardRestore();
   layerLockSay("");
   courtyardReview=null;
   const courtyard=Boolean(courtyardGraph(data));
@@ -789,6 +872,7 @@ async function load(data){
     op.type==="courtyard_window_width"?`Saved ${op.opening} aperture width: ${briefFormat.format(op.from_width_mm)} → ${briefFormat.format(op.to_width_mm)} mm. Centre, height and sill unchanged.`:
     op.type==="courtyard_interior_screen_add"?`Interior screen saved in ${courtScreenRoom(data.model,data.model.interior_screen)}. Exterior unchanged.`:
     op.type==="courtyard_interior_passage_move"?"Interior passage move saved. Exterior unchanged.":
+    op.type==="courtyard_restore"?`Restored geometry from revision ${op.restored_from} as revision ${data.revision}. Current locks and project brief kept.`:
     op.type==="window_group_shift"?`Moved ${op.members.length} windows on the ${op.wall} wall in one revision.`:
     op.type==="window_assembly_apply"?`Timber grid saved for ${op.openings.join(", ")}. Opening dimensions unchanged.`:
     op.type==="restore"?`Restored revision ${op.restored_from} as revision ${data.revision}.`:
@@ -866,8 +950,10 @@ function showShortSummary(target,data){
       "The stated plot size is not a surveyed boundary. It does not establish setbacks, road access or siting.";
     target.append(note);
   }
-  if(data.current_entry?.source==="explicit_edit"){
-    const note=document.createElement("p");note.textContent=`Current entrance: ${data.current_entry.side}, changed after this original review.`;
+  if(["explicit_edit","restored_revision"].includes(data.current_entry?.source)){
+    const note=document.createElement("p");note.textContent=data.current_entry.source==="restored_revision"?
+      `Current entrance: ${data.current_entry.side}, restored from revision ${data.current_entry.restored_from}.`:
+      `Current entrance: ${data.current_entry.side}, changed after this original review.`;
     target.append(note);
   }
 }

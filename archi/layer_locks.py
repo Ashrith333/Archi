@@ -102,11 +102,15 @@ def _recipes(model):
     return layers
 
 
+def changed_layer_ids(before,after):
+    a,b=_recipes(before),_recipes(after)
+    return {k for k in a.keys()|b.keys() if k not in a or k not in b or a[k]!=b[k]}
+
+
 def require_editable(before,after,active):
     if not active or before==after:
         return
-    a,b=_recipes(before),_recipes(after)
-    changed={k for k in a.keys()|b.keys() if k not in a or k not in b or a[k]!=b[k]}
+    changed=changed_layer_ids(before,after)
     conflicts=[]
     names=catalog(before)
     for r in active:
