@@ -134,3 +134,18 @@ first; after that, put W62 on the east wall, centered 4.34 m along the wall,
 the plan coordinates described above, not from an inferred wall end.
 Archi does not assume a direction from a request such as “away from the
 Library” or discard a second instruction or a conflicting constraint.
+
+## Ask what changed between saved revisions
+
+In the latest project chat, ask **What changed since revision 1?** or
+**Compare revision 1 to revision 3**. Archi compares those two saved versions
+of the current project. “Since” uses the latest saved revision at the moment
+you ask; it does not change the answer if you save a new revision afterward.
+
+The answer separates exact geometry changes from changes to recorded project
+rules or the brief. It describes the difference between the two endpoints,
+not a list of everything done in between. For example, if you lock and
+then unlock the exterior, the two endpoints can have the same lock setting.
+
+Choose **Open comparison** to see the same two revisions in History.
+Comparing does not save a revision, alter an export, or restore geometry.

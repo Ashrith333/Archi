@@ -5,6 +5,7 @@ const INITIAL_AZIMUTH=-0.64, INITIAL_ELEVATION=0.61;
 const WALLS=["north","east","south","west"], FORMAT_FALLBACK=["step","glb","pdf"];
 let project=null, meshes=[], azimuth=INITIAL_AZIMUTH, elevation=INITIAL_ELEVATION, fitFrameElevation=false, frameFocus=null, busy=false;
 let sourceTitle="", layerData=[], visibility=new Map(), layerElements=new Map();
+let chatCompareAnswer=null, chatCompareOpening=false;
 let pdfWidthReview=null, pdfWidthEpoch=0;
 let selectedLayer=null, isolatedLayer=null, preIsolate=null;
 let reviewedBrief=null, reviewedChat=null, chatSerial=0, savedChangeSummaries=new Map(), showProposedGeometry=false;
@@ -335,7 +336,11 @@ $("mode-authoring").addEventListener("click",()=>showStartMode("authoring"));
 request("/api/health").then(health=>{
   $("mode-authoring").hidden=!health.import_formats?.includes("courtyard-dxf");
 }).catch(()=>{});
-function showInspector(which){
+function showInspector(which,pinnedComparison=null){
+  if(which!=="history"){
+    historyToken++;
+    compareToken++;
+  }
   workspace.dataset.inspector=which;
   inspector.hidden=which==="closed";
   $("open-layers").setAttribute("aria-expanded",String(which==="layers"));
@@ -348,7 +353,7 @@ function showInspector(which){
   $("export-panel").hidden=which!=="export";
   historyPanel.hidden=which!=="history";
   $("inspector-title").textContent={history:"Version history",export:"Export files",context:"Project brief",sheets:"Drawing sheets"}[which]||"Layers";
-  if(which==="history")refreshHistory();
+  if(which==="history")return refreshHistory(pinnedComparison);
 }
 function inspectFromHeader(which){
   if((courtOptions||roomLinkChoice)&&(which==="context"||which==="history"))clearEntryClarification();
@@ -404,6 +409,7 @@ function setBusy(v){
   const separatePreview=Boolean(snapshotReview);
   $("partition-controls").disabled=v||!project||historical||separatePreview;
   $("chat-save").disabled=v||!reviewedChat||historical||separatePreview;
+  $("chat-open-comparison").disabled=v||!chatCompareAnswer||chatCompareOpening||historical;
   for(const button of $("layer-panel").querySelectorAll(".layer-lock-button"))button.disabled=v||historical||separatePreview;
   updateWidthTweak();
   updateScreenPassage();
@@ -741,16 +747,18 @@ async function showGallery(){
     }));
   }catch(error){if(token===galleryToken)galleryStatus.textContent=error.message;}
 }
-async function refreshHistory(){
-  if(!project||historyPanel.hidden)return;
+async function refreshHistory(pinnedComparison=null){
+  if(!project||historyPanel.hidden)return false;
   const token=++historyToken, id=project.id;
   historyList.replaceChildren();historyStatus.textContent="Loading history…";
   syncCompareRevisions([]);
   try{
     const data=await request(route("/history"));
-    if(token!==historyToken||project?.id!==id)return;
+    if(token!==historyToken||project?.id!==id||historyPanel.hidden)return false;
+    const pin=pinnedComparison&&chatCompareCurrent(pinnedComparison)?pinnedComparison:null;
+    if(pinnedComparison&&!pin)return false;
     historyStatus.textContent=data.complete?"Open an earlier version without changing the latest.":"Some history is unavailable.";
-    syncCompareRevisions(data.revisions);
+    syncCompareRevisions(data.revisions,pin);
     historyList.replaceChildren(...data.revisions.map(row=>{
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
@@ -766,7 +774,11 @@ async function refreshHistory(){
       button.addEventListener("click",()=>openSavedProject(id,row.revision));
       li.append(button);return li;
     }));
-  }catch(error){if(token===historyToken)historyStatus.textContent=error.message;}
+    return true;
+  }catch(error){
+    if(token===historyToken)historyStatus.textContent=error.message;
+    return false;
+  }
 }
 $("open-projects").addEventListener("click",showGallery);
 $("close-projects").addEventListener("click",()=>{setGalleryOpen(false);$("open-projects").focus();});
@@ -787,13 +799,14 @@ function clearCompare(){
   compareRun.disabled=!compareFrom.value||!compareTo.value||compareFrom.value===compareTo.value;
   compareNote(compareRun.disabled?"Save and choose two different revisions.":"Ready to compare the full model in both revisions.");
 }
-function syncCompareRevisions(rows){
+function syncCompareRevisions(rows,pinnedComparison=null){
   const ids=rows.map(row=>Number(row.revision)).sort((a,b)=>a-b);
   const latest=ids.at(-1),previous=ids.at(-2);
+  const earlier=pinnedComparison?.from??previous,later=pinnedComparison?.to??latest;
   compareLatest=latest??null;
-  for(const [field,value] of [[compareFrom,previous],[compareTo,latest]]){
+  for(const [field,value] of [[compareFrom,earlier],[compareTo,later]]){
     field.replaceChildren(new Option("Select revision",""),...ids.map(n=>new Option("Revision "+n,String(n))));
-    field.value=value===undefined?"":String(value);
+    field.value=ids.includes(value)?String(value):"";
   }
   clearCompare();
 }
@@ -908,6 +921,7 @@ $("compare-form").addEventListener("submit",async event=>{
   finally{if(token===compareToken)compareRun.disabled=!compareFrom.value||!compareTo.value||compareFrom.value===compareTo.value;}
 });
 async function load(data){
+  clearChatCompareAnswer();
   const reset=project?.id!==data.id;
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
   project=data;
@@ -1584,6 +1598,7 @@ function showGeometryProposal(show){
 }
 function clearEntryClarification(){
   chatProposalSerial++;
+  clearChatCompareAnswer();
   entryClarification=null;
   courtOptions=null;
   $("entry-clarification").hidden=true;
@@ -1711,6 +1726,76 @@ function showEntryClarification(result,requestId){
   }));
   $("entry-clarification").hidden=false;
 }
+function clearChatCompareAnswer(){
+  chatCompareAnswer=null;
+  chatCompareOpening=false;
+  $("chat-compare-answer").hidden=true;
+  $("chat-open-comparison").disabled=true;
+  $("chat-compare-feedback").hidden=true;
+  for(const id of ["chat-compare-title","chat-compare-geometry","chat-compare-rules","chat-compare-brief","chat-compare-feedback"])
+    $(id).textContent="";
+}
+function chatCompareCurrent(answer){
+  return !!answer&&chatCompareAnswer===answer&&answer.requestId===chatProposalSerial&&
+    answer.id===project?.id&&answer.source===project?.revision&&!isHistorical(project);
+}
+function showChatCompareAnswer(result,requestId){
+  const from=result.from_revision,to=result.to_revision, t=result.totals, rules=result.recorded_changes;
+  const unsigned=x=>Number.isFinite(x)&&x>=0;
+  const validLock=x=>x&&["group","layer"].includes(x.kind)&&typeof x.id==="string"&&/^[a-z0-9_]{1,80}$/.test(x.id);
+  const validLocks=list=>Array.isArray(list)&&list.length<=100&&list.every(validLock);
+  const ext=rules?.exterior_locked;
+  const brief=rules?.brief_fields;
+  if(result.id!==project?.id||result.revision!==project?.revision||result.committed!==false||
+    ["operation","preview","proposal_token"].some(key=>Object.hasOwn(result,key))||
+    ![from,to,result.affected_layers].every(Number.isSafeInteger)||!(0<from&&from<to&&to<=result.revision)||
+    result.affected_layers<0||!unsigned(t?.added_mm3)||!unsigned(t?.removed_mm3)||
+    !rules||!(ext===null||(typeof ext?.from==="boolean"&&typeof ext?.to==="boolean"&&ext.from!==ext.to))||
+    !validLocks(rules.added_locks)||!validLocks(rules.removed_locks)||
+    !Array.isArray(brief)||brief.length>20||!brief.every(n=>typeof n==="string"&&/^[a-z_]{1,50}$/.test(n)))
+    throw Error("This comparison no longer matches the saved revisions.");
+  const volume=n=>new Intl.NumberFormat(undefined,{maximumFractionDigits:9}).format(n/1e9)+" m³";
+  const name=lock=>lock.kind==="layer"?layerLabel(lock.id):
+    (project.layer_lock_targets?.find(g=>g.kind==="group"&&g.id===lock.id)?.label??lock.id.replaceAll("_"," "));
+  const shortList=(list,format)=>list.slice(0,2).map(format).join(", ")+(list.length>2?` and ${list.length-2} more`:"");
+  const lines=[];
+  if(ext)lines.push("Exterior "+(ext.to?"locked":"unlocked"));
+  if(rules.added_locks.length)lines.push("Locks added: "+shortList(rules.added_locks,name));
+  if(rules.removed_locks.length)lines.push("Locks removed: "+shortList(rules.removed_locks,name));
+  const briefNames={approach_side:"approach side",approach_basis:"approach basis",occupants:"occupancy",measurement_basis:"measurement basis"};
+  $("chat-compare-title").textContent=`Revision ${from} → ${to} · Read-only`;
+  $("chat-compare-geometry").textContent=result.affected_layers?
+    `Added ${volume(t.added_mm3)} and removed ${volume(t.removed_mm3)} across ${result.affected_layers} ${result.affected_layers===1?"layer":"layers"}.`:
+    "No geometry changed between these revisions.";
+  $("chat-compare-rules").textContent=lines.join(" · ");
+  $("chat-compare-rules").hidden=!lines.length;
+  $("chat-compare-brief").textContent=brief.length?
+    "Recorded brief changed: "+shortList(brief,n=>briefNames[n]??n.replaceAll("_"," "))+".":"";
+  $("chat-compare-brief").hidden=!brief.length;
+  chatCompareAnswer={id:result.id,source:result.revision,requestId,from,to};
+  $("chat-compare-answer").hidden=false;
+}
+$("chat-open-comparison").addEventListener("click",async()=>{
+  const answer=chatCompareAnswer, button=$("chat-open-comparison"), feedback=$("chat-compare-feedback");
+  if(busy||chatCompareOpening||!chatCompareCurrent(answer))return;
+  chatCompareOpening=true;
+  button.disabled=true;
+  feedback.hidden=true;
+  try{
+    const ready=await showInspector("history",answer);
+    if(!chatCompareCurrent(answer)||historyPanel.hidden)return;
+    if(!ready||Number(compareFrom.value)!==answer.from||Number(compareTo.value)!==answer.to)
+      throw Error(`Couldn't open revisions ${answer.from} and ${answer.to}. The pinned comparison hasn't changed.`);
+    $("compare-tools").open=true;
+    compareFrom.scrollIntoView({block:"nearest"});
+    compareFrom.focus({preventScroll:true});
+    if(!busy)$("compare-form").requestSubmit();
+  }catch(e){
+    if(chatCompareCurrent(answer)){feedback.hidden=false;feedback.textContent=e.message;}
+  }finally{
+    if(chatCompareCurrent(answer)){chatCompareOpening=false;button.disabled=busy;}
+  }
+});
 function clearChatProposal(){
   clearEntryClarification();
   reviewedChat=null;
@@ -1810,6 +1895,12 @@ $("plan-form").addEventListener("submit",async e=>{
     if(result.kind==="courtyard_room_link_clarification"){
       showRoomLinkChoice(result,requestId);chatSay("");
       status("Add the passage dimensions to preview it. Nothing has changed.");
+      return;
+    }
+    if(result.kind==="revision_compare_answer"){
+      showChatCompareAnswer(result,requestId);
+      chatSay("");
+      status("Compared the two saved revisions. No model change.");
       return;
     }
     if(result.kind==="context_answer"){

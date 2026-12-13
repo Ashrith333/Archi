@@ -29,6 +29,7 @@ import courtyard_resize as court_resize
 import courtyard_room_link as room_link
 import courtyard_snapshot as snapshot
 import layer_locks
+import revision_compare_chat
 import pdf_width_review as vector_width
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
 from dxf_import import parse_dxf
@@ -314,6 +315,22 @@ def revision_compare_query(raw):
     if not all(re.fullmatch(r"[1-9][0-9]{0,10}",value) for value in (before,after)):
         raise InputError("Both comparison revisions must be positive integers.")
     return int(before),int(after)
+
+
+def saved_revision_comparison(root,pid,before,after):
+    """Pinned native comparison shared by GET and chat. Caller holds LOCK."""
+    from revision_diff import compare_revisions
+
+    first=read_project_revision(root,pid,before,include_provenance=True)
+    second=first if after==before else read_project_revision(root,pid,after,include_provenance=True)
+    before_shapes=solids(first["model"])
+    after_shapes=before_shapes if after==before else solids(second["model"])
+    result=compare_revisions(before_shapes,after_shapes,from_revision=before,to_revision=after)
+    if is_courtyard(first["model"]) and is_courtyard(second["model"]):
+        from courtyard_compare_schedule import compare_schedule
+        result["schedule"]=compare_schedule(first,second)
+    return first,second,result
+
 
 def section_query(raw, current_revision):
     try:
@@ -1099,6 +1116,12 @@ class Handler(BaseHTTPRequestHandler):
             if target!=n:
                 self.json({"error":"Current revision has changed. Review a new proposal.","revision":n},409)
                 return
+            if endpoints:=revision_compare_chat.request(instruction,n):
+                if apply:
+                    raise InputError("Saved revision comparisons are read-only and cannot be applied.")
+                first,second,result=saved_revision_comparison(self.server.data,pid,*endpoints)
+                self.json(revision_compare_chat.answer(pid,n,first,second,result))
+                return
             if alternatives:=court_resize.recognize_alternatives(instruction):
                 if apply:
                     raise InputError("Alternatives are read-only. Choose one width and review it separately.")
@@ -1589,17 +1612,8 @@ class Handler(BaseHTTPRequestHandler):
             if action=="compare":
                 self.no_get_body()
                 before,after=revision_compare_query(u.query)
-                from revision_diff import compare_revisions
-
                 with LOCK:
-                    first=read_project_revision(self.server.data,pid,before,include_provenance=True)
-                    second=first if after==before else read_project_revision(self.server.data,pid,after,include_provenance=True)
-                    before_shapes=solids(first["model"])
-                    after_shapes=before_shapes if after==before else solids(second["model"])
-                    result=compare_revisions(before_shapes,after_shapes,from_revision=before,to_revision=after)
-                    if is_courtyard(first["model"]) and is_courtyard(second["model"]):
-                        from courtyard_compare_schedule import compare_schedule
-                        result["schedule"]=compare_schedule(first,second)
+                    _,_,result=saved_revision_comparison(self.server.data,pid,before,after)
                 self.json(result); return
             if not action:
                 self.no_get_body()

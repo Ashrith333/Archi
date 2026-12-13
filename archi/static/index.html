@@ -130,6 +130,14 @@
         <div class="composer-tools"><small id="composer-example">Try “Move D01 300 mm east” or “Apply timber grid to W01”</small><button class="primary" id="plan-edit" type="submit" aria-label="Preview instruction" disabled>Preview</button></div>
       </form>
       <p id="chat-status" class="subtle chat-context" role="status" aria-live="polite" hidden></p>
+      <section id="chat-compare-answer" class="entry-clarification chat-compare-answer" aria-labelledby="chat-compare-title" hidden>
+        <strong id="chat-compare-title"></strong>
+        <p id="chat-compare-geometry"></p>
+        <p id="chat-compare-rules" class="subtle" hidden></p>
+        <p id="chat-compare-brief" class="subtle" hidden></p>
+        <button id="chat-open-comparison" type="button" disabled>Open comparison</button>
+        <p id="chat-compare-feedback" class="subtle" role="status" hidden></p>
+      </section>
       <div id="entry-clarification" class="entry-clarification" role="group" aria-labelledby="entry-clarification-question" aria-describedby="entry-clarification-scope" hidden>
         <strong id="entry-clarification-question">Which wall should the exterior entrance move to?</strong>
         <p id="entry-clarification-scope" class="subtle">This only moves the exterior opening. Room names, uses, and the saved site approach stay unchanged. Choose a wall to preview the change.</p>

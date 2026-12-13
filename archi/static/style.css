@@ -188,3 +188,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .pdf-width-option span{flex:1;min-width:0;line-height:1.35}
 .pdf-width-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .pdf-width-actions button,#pdf-width-discover{text-align:left;white-space:normal}
+
+.chat-compare-answer p{margin:5px 0;font-size:11px;overflow-wrap:anywhere}
+.chat-compare-answer #chat-compare-feedback{color:#7e2419}
