@@ -54,3 +54,21 @@ cut and removing it via restore. The single link has its own stable
 identifier and cannot be redirected to another host through restore.
 The native IFC opening is attached to its own divider and remains
 unfilled.
+
+## Measured off-center variant: V2
+
+Use the exact marker `ARCHI COURTYARD AUTHORING V2` only when the court
+rectangle is genuinely offset inside the fixed outer envelope. All other
+semantic rectangles and explicit height notes are still required, and
+they must match the measured offset. The actual clear room areas and
+portal stations in the original envelope-local coordinates are shown
+during review. A centered plan remains V1; an offset plan incorrectly
+marked V1 is not normalized to the center.
+
+V2 keeps its measured court location locked to the source. Native
+drawings use section lines through that actual court center, while
+editable plan dimensions stay in millimetres. Current V2 scope omits
+court resize and separate concept roof; where supported, existing
+signed room edits are revalidated on their actual geometry. The source
+southwest offset identifies a drawing datum, not georeferencing or
+survey compliance.

@@ -26,12 +26,14 @@ def dims(model):
 
 def unchanged_baseline(before,after):
     a,b=before["input"],after["input"]
-    return (a["room_names"]==b["room_names"]
+    return (a["room_names"]==b["room_names"] and a.get("court_center_mm")==b.get("court_center_mm")
             and {k:v for k,v in a["dimensions_mm"].items() if k not in KEYS}
               =={k:v for k,v in b["dimensions_mm"].items() if k not in KEYS})
 
 
 def prepare(before,requested):
+    if "court_center_mm" in before["input"]:
+        raise InputError("Court resize is not yet supported for measured off-center projects.")
     if before.get("room_link"):
         raise InputError("Court resize is unavailable with an existing room link; it would move that reviewed divider.")
     if before.get("room_roof"):

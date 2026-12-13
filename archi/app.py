@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, is_courtyard, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
-from courtyard_ring import METHOD as COURTYARD_METHOD, SIDES as COURTYARD_SIDES, parse_brief as parse_courtyard_brief, relocate_entry
+from courtyard_ring import METHOD as COURTYARD_METHOD, SIDES as COURTYARD_SIDES, parse_brief as parse_courtyard_brief, relocate_entry, section_stations, court_position
 from courtyard_window import (apply_window as add_courtyard_window, parse_instruction as parse_courtyard_window,
                               apply_width as change_courtyard_width, parse_width, preview_width, WINDOW_CAP, WINDOW_HOST_CAP)
 from courtyard_frame import apply_frame as fit_courtyard_frame, parse_style as parse_courtyard_style, validated_frames
@@ -113,6 +113,34 @@ def room_link_export_ready(kind):
     return True
 
 
+def offset_export_ready(kind):
+    if kind=="ifc":
+        return ifc_supported() and getattr(ifc_export,"OFFSET_COURT_SUPPORTED",False)
+    if kind=="3dm":
+        import courtyard_rhino
+        return getattr(courtyard_rhino,"OFFSET_COURT_SUPPORTED",False)
+    if kind=="drawing-set":
+        import courtyard_sheets
+        return getattr(courtyard_sheets,"OFFSET_COURT_SUPPORTED",False)
+    if kind=="dxf":
+        import courtyard_dxf
+        return getattr(courtyard_dxf,"OFFSET_COURT_SUPPORTED",False)
+    return True
+
+
+def preflight_courtyard_drawings(model,revision,*,shapes=None):
+    from courtyard_window_sheets import drawing_preflight
+    if court_position(model) is None:
+        return drawing_preflight(model,revision,shapes=shapes)
+    from section_view import cut_section
+    from courtyard_frame import silhouette
+    native=solids(model) if shapes is None else shapes
+    for axis,coordinate in {**section_stations(model),"z":1000}.items():
+        cut_section(native,axis=axis,coordinate_mm=coordinate,revision=revision)
+    if model.get("window_assemblies"):
+        silhouette(model,native,revision)
+
+
 def courtyard_layer_groups(model):
     return [*glazing_layer_groups(model),*roof_layer_groups(model)]
 
@@ -137,16 +165,21 @@ def capabilities(revision):
         formats=[kind for kind in formats if interior_export_ready(kind)]
     if is_courtyard(model) and model.get("room_link"):
         formats=[kind for kind in formats if room_link_export_ready(kind)]
+    offcenter=is_courtyard(model) and court_position(model) is not None
+    if offcenter:
+        formats=[kind for kind in formats if offset_export_ready(kind)]
     if is_courtyard(model):
         formats.append("archi-snapshot")
     latest=revision.get("current_revision",revision["revision"])
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
-        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"courtyard_room_link":True,"courtyard_court_resize":revision["source"]["kind"]==authoring.SOURCE and not model.get("room_roof") and not model.get("room_link"),"courtyard_underlay":True,"courtyard_snapshot":True,"structural_edit":False,"restore":True,"courtyard_restore":True,
-                                           "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_width":True,"courtyard_window_capacity":WINDOW_CAP,"courtyard_window_per_host_capacity":WINDOW_HOST_CAP,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":True,"exterior_rules":True},
+        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"courtyard_room_link":True,"courtyard_court_resize":revision["source"]["kind"]==authoring.SOURCE and not model.get("room_roof") and not model.get("room_link") and not offcenter,"courtyard_underlay":True,"courtyard_snapshot":True,"structural_edit":False,"restore":True,"courtyard_restore":True,
+                                           "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_width":True,"courtyard_window_capacity":WINDOW_CAP,"courtyard_window_per_host_capacity":WINDOW_HOST_CAP,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":not offcenter,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     if is_courtyard(model):
+        if offcenter:
+            response["court_position"]=court_position(model)
         response["policy"].setdefault("layer_locks",[])
         response["project_features"]["layer_locks"]=True
         response["layer_lock_targets"],response["layers"]=layer_locks.describe(
@@ -163,7 +196,8 @@ def capabilities(revision):
         if model.get("room_link"):
             response["warnings"].append("An open passage connects two adjacent rooms. No door leaf, structure or code compliance is implied.")
         if "authoring_provenance" in revision:
-            response["warnings"].extend(authoring.WARNINGS if response["policy"]["exterior_locked"] else authoring.WARNINGS[1:])
+            warnings=authoring.import_warnings(model)
+            response["warnings"].extend(warnings if response["policy"]["exterior_locked"] else warnings[1:])
         if "underlay" in revision:
             response["warnings"].extend(underlay.WARNINGS)
         if "snapshot_provenance" in revision:
@@ -187,6 +221,8 @@ def capabilities(revision):
 
 def require_frame_output(model, kind):
     if is_courtyard(model):
+        if court_position(model) is not None and not offset_export_ready(kind):
+            raise InputError("This output does not yet represent measured off-center courts. Use a listed format.")
         if model.get("room_link") and not room_link_export_ready(kind):
             raise InputError("This output does not yet represent the internal room passage. Use a listed format.")
         if model.get("interior_screen") and not interior_export_ready(kind):
@@ -594,8 +630,6 @@ def roof_plot_guard(head,candidate):
 
 
 def courtyard_entry_clarification(head,pid):
-    from courtyard_window_sheets import drawing_preflight
-
     model,revision=head["model"],head["revision"]
     current=model["input"]["entry_side"]
     choices=[]
@@ -607,7 +641,7 @@ def courtyard_entry_clarification(head,pid):
             layer_locks.require_editable(model,candidate,policy_for(head).get("layer_locks",[]))
             # No candidate mesh, token or persisted proposal on a question.
             # Recheck the actual fixed native cuts without choosing a side.
-            drawing_preflight(candidate,revision)
+            preflight_courtyard_drawings(candidate,revision)
         except InputError:
             continue
         room=model["input"]["room_names"][side]
@@ -759,6 +793,7 @@ class Handler(BaseHTTPRequestHandler):
             raise InputError("Supply one measured courtyard DXF and the destination review token only when creating.")
         model,evidence,digest=authoring.read_authoring(body["dxf_base64"])
         policy={"exterior_locked":True}
+        warnings=authoring.import_warnings(model)
         if apply:
             token=body["review_token"]
             if not isinstance(token,str) or not re.fullmatch(r"[0-9a-f]{32}\.[0-9a-f]{64}",token):
@@ -770,12 +805,12 @@ class Handler(BaseHTTPRequestHandler):
         if apply and not hmac.compare_digest(proof,claimed):
             raise InputError("That file or its destination review changed. Review it again.")
         with LOCK:
-            from courtyard_window_sheets import drawing_preflight
             shapes=solids(model)
-            drawing_preflight(model,1,shapes=shapes)
+            preflight_courtyard_drawings(model,1,shapes=shapes)
             if not apply:
                 self.json({"kind":"courtyard_authoring_review","model":model,"policy":policy,
-                           "provenance":evidence,"warnings":authoring.WARNINGS,
+                           "provenance":evidence,"warnings":warnings,
+                           **({"court_position":court_position(model)} if court_position(model) is not None else {}),
                            "committed":False,"review_token":pid+"."+proof})
                 return
             project=self.server.data/pid
@@ -792,7 +827,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 draft={"id":pid,"revision":1,"model":model,"policy":policy,"authoring_provenance":evidence,
                        "source":source,"operation":{"type":"import"},
-                       "warnings":authoring.WARNINGS,"planner":"Measured CAD courtyard authoring"}
+                       "warnings":warnings,"planner":"Measured CAD courtyard authoring"}
                 saved=commit(project,draft)
             except Exception:
                 shutil.rmtree(project)
@@ -817,9 +852,8 @@ class Handler(BaseHTTPRequestHandler):
             raise InputError("The snapshot or its destination review changed. Review it again.")
         model=item["model"]
         with LOCK:
-            from courtyard_window_sheets import drawing_preflight
             shapes=solids(model)
-            drawing_preflight(model,1,shapes=shapes)
+            preflight_courtyard_drawings(model,1,shapes=shapes)
             if model.get("room_roof") and roof_export_ready("drawing-set"):
                 from courtyard_sheets import denominator
                 denominator(model)
@@ -982,6 +1016,8 @@ class Handler(BaseHTTPRequestHandler):
                     require_exterior_editable(active)
                     model,operation=prepare_courtyard_group(head["model"],instruction,previous=head["operation"])
                 elif is_courtyard_roof_request(instruction):
+                    if court_position(head["model"]) is not None:
+                        raise InputError("Concept room roofs are not yet available for a measured off-center court.")
                     require_exterior_editable(active)
                     model,operation=apply_roof(head["model"])
                     roof_plot_guard(head,model)
@@ -1022,9 +1058,8 @@ class Handler(BaseHTTPRequestHandler):
             token=chat_token(pid,n,instruction,operation,review_models=review_models)
             if apply and not hmac.compare_digest(supplied,token):
                 raise InputError("This proposal cannot be used for that instruction and revision. Review a new proposal.")
-            if review_models is not None and (model.get("windows") or model.get("room_roof") or model.get("interior_screen") or model.get("room_link") or operation["type"]==court_resize.TYPE):
-                from courtyard_window_sheets import drawing_preflight
-                drawing_preflight(model,n)
+            if review_models is not None and (model.get("windows") or model.get("room_roof") or model.get("interior_screen") or model.get("room_link") or court_position(model) is not None or operation["type"]==court_resize.TYPE):
+                preflight_courtyard_drawings(model,n)
                 if model.get("room_roof") and roof_export_ready("drawing-set"):
                     from courtyard_sheets import denominator
                     denominator(model)
@@ -1159,7 +1194,7 @@ class Handler(BaseHTTPRequestHandler):
                 consistent=(court_resize.unchanged_baseline(before,after)
                             and head["authoring_provenance"]==historical.get("authoring_provenance"))
             else:
-                consistent=all(before["input"][k]==after["input"][k] for k in ("dimensions_mm","room_names"))
+                consistent=all(before["input"].get(k)==after["input"].get(k) for k in ("dimensions_mm","room_names","court_center_mm"))
             if head["source"]!=historical["source"] or not consistent:
                 raise InputError("That revision does not preserve this project's original reviewed source.")
             original,other=head.get("courtyard_review",{}),historical.get("courtyard_review",{})
@@ -1189,8 +1224,7 @@ class Handler(BaseHTTPRequestHandler):
             if apply and not hmac.compare_digest(proof,body["proposal_token"]):
                 raise InputError("This restore approval does not match that project and revision. Review it again.")
             old_shapes,new_shapes=solids(before),solids(after)
-            from courtyard_window_sheets import drawing_preflight
-            drawing_preflight(after,n,shapes=new_shapes)
+            preflight_courtyard_drawings(after,n,shapes=new_shapes)
             if after.get("room_roof") and roof_export_ready("drawing-set"):
                 from courtyard_sheets import denominator
                 denominator(after)

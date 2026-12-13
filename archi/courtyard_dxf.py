@@ -15,6 +15,7 @@ from section_view import cut_section
 ROOM_ROOF_SUPPORTED = True
 INTERIOR_SCREEN_SUPPORTED = True
 ROOM_LINK_SUPPORTED = True
+OFFSET_COURT_SUPPORTED = True
 
 
 CUT_Z=1000

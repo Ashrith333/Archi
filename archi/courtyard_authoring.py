@@ -15,6 +15,8 @@ from dxf_import import UNITS, _open_geometry, _prescan
 from intake import InputError
 
 PROFILE="ARCHI COURTYARD AUTHORING V1"
+PROFILE_OFFSET="ARCHI COURTYARD AUTHORING V2"
+PROFILES=(PROFILE,PROFILE_OFFSET)
 SOURCE="courtyard_dxf"
 MAX_FILE=256*1024
 MAX_BODY=370*1024
@@ -73,14 +75,14 @@ def _match(rect,host,axis):
 
 
 def _hints(notes,factor):
-    fields={};rooms={};windows={};markers=0
+    fields={};rooms={};windows={};markers=[]
     def store(mapping,key,item):
         if key in mapping:
             raise InputError("Repeated measured DXF note or room/window mark.")
         mapping[key]=item
     for text in notes:
-        if text==PROFILE:
-            markers+=1
+        if text in PROFILES:
+            markers.append(text)
         elif m:=re.fullmatch(rf"([A-Z_]+)\s*=\s*({_NUMBER})",text):
             key,num=m.groups()
             if key not in _FIELDS:
@@ -94,9 +96,9 @@ def _hints(notes,factor):
             store(windows,mark,(float(_source_mm(s,factor)),float(_source_mm(h,factor))))
         else:
             raise InputError("Unknown DXF note in the measured courtyard authoring profile.")
-    if markers!=1 or set(fields)!=_FIELDS or fields["FFL"]!=0 or set(rooms)!=set(SIDES):
+    if len(markers)!=1 or set(fields)!=_FIELDS or fields["FFL"]!=0 or set(rooms)!=set(SIDES):
         raise InputError("Provide one authoring profile marker, exact FFL=0, all explicit height notes and four room names.")
-    return fields,rooms,windows
+    return markers[0],fields,rooms,windows
 
 
 def _entities(data):
@@ -147,7 +149,7 @@ def read_authoring(encoded):
     except (ValueError,binascii.Error) as exc:
         raise InputError("Expected a base64 ASCII authoring DXF file.") from exc
     unit,factor,raw,notes,count=_entities(data)
-    fields,names,window_notes=_hints(notes,factor)
+    profile,fields,names,window_notes=_hints(notes,factor)
     if not {OUTSIDE,COURT,WALK,"ARCHI_ROOM_NORTH","ARCHI_PORTAL_ENTRY"}<=raw.keys():
         raise InputError("Missing measured outline, courtyard, walk, rooms or entrance geometry.")
     origin=raw[OUTSIDE][:2]
@@ -167,10 +169,11 @@ def read_authoring(encoded):
         raise InputError("Measured entry shall cross one identifiable exterior wall.")
     entry,=candidates
     i=0 if face(entry)=="x" else 1
+    center=[(a+A)/2,(b+B)/2] if profile==PROFILE_OFFSET else None
     model=make_graph({"length":L,"depth":D,"court_length":A-a,"court_depth":B-b,"walk":walk,
                       "wall":thickness,"wall_height":fields["WALL_HEIGHT"],"slab":fields["SLAB_THICKNESS"],
                       "canopy_depth":fields["CANOPY_DEPTH"],"canopy_underside":fields["CANOPY_UNDERSIDE"],
-                      "door_width":entry_box[i+2]-entry_box[i],"door_height":fields["DOOR_HEIGHT"]},names,entry)
+                      "door_width":entry_box[i+2]-entry_box[i],"door_height":fields["DOOR_HEIGHT"]},names,entry,court_center=center)
     c,d,C,Dc=model["court"]["rect_mm"]
     expected={OUTSIDE:[0,0,L,D],COURT:[c,d,C,Dc],WALK:[c-walk,d-walk,C+walk,Dc+walk]}
     expected.update({"ARCHI_ROOM_"+room["id"].removeprefix("room_").upper():room["rect_mm"] for room in model["rooms"]})
@@ -200,15 +203,22 @@ def read_authoring(encoded):
                         "width_mm":hi-lo,"sill_mm":sill,"height_mm":height})
     if windows:
         model=validate_graph({**model,"windows":validate_windows(model,windows)})
-    provenance={"profile":PROFILE,"source_unit":unit,"mm_per_source_unit":float(factor),
+    provenance={"profile":profile,"source_unit":unit,"mm_per_source_unit":float(factor),
                 "source_origin_mm":[float(v) for v in origin],"measured_entities":len(shapes)}
     return model,provenance,hashlib.sha256(data).hexdigest()
+
+
+def import_warnings(model):
+    if "court_center_mm" not in model["input"]:
+        return list(WARNINGS)
+    return ["Measured off-center DXF plan verified against the bounded asymmetric four-room profile. Exterior is locked by default.",
+            *WARNINGS[1:]]
 
 
 def validate_provenance(raw):
     keys={"profile","source_unit","mm_per_source_unit","source_origin_mm","measured_entities"}
     scales={unit:float(scale) for unit,scale in UNITS.values()}
-    if (not isinstance(raw,dict) or raw.keys()!=keys or raw["profile"]!=PROFILE
+    if (not isinstance(raw,dict) or raw.keys()!=keys or raw["profile"] not in PROFILES
             or not isinstance(raw["source_unit"],str) or raw["source_unit"] not in scales
             or type(raw["mm_per_source_unit"]) not in (int,float) or raw["mm_per_source_unit"]!=scales[raw["source_unit"]]
             or not isinstance(raw["source_origin_mm"],list) or len(raw["source_origin_mm"])!=2

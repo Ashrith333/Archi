@@ -6,13 +6,14 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
 from intake import InputError
-from courtyard_ring import validate_graph, solids
+from courtyard_ring import validate_graph, solids, section_stations
 from section_view import cut_section
 from courtyard_roof_views import ROOF_FILL, ROOF_STROKE, draw_plan_edge, draw_elevation
 
 ROOM_ROOF_SUPPORTED = True
 INTERIOR_SCREEN_SUPPORTED = True
 ROOM_LINK_SUPPORTED = True
+OFFSET_COURT_SUPPORTED = True
 
 
 PT=72/25.4
@@ -154,6 +155,7 @@ def render(model,design,out,revision):
         from courtyard_window_sheets import render as window_render
         return window_render(model,design,out,revision)
     g=validate_graph(model)
+    cuts=section_stations(g)
     d=g["input"]["dimensions_mm"]
     L,D,S,H=(d[name] for name in ("length","depth","slab","wall_height"))
     x,y=VIEW_LEFT,VIEW_BOTTOM
@@ -206,13 +208,13 @@ def render(model,design,out,revision):
         c.rect(x+q*k,y+r*k,(Q-q)*k,(R-r)*k,stroke=1,fill=0)
     c.setStrokeColorRGB(*INK); c.setLineWidth(.5); c.setDash(7,3)
     # Marks show each section's station; linework is neither cut material nor walls.
-    c.line(x+L*k/2,y-2*PT,x+L*k/2,y+D*k+2*PT)
-    c.line(x-2*PT,y+D*k/2,x+L*k+2*PT,y+D*k/2)
+    c.line(x+cuts["x"]*k,y-2*PT,x+cuts["x"]*k,y+D*k+2*PT)
+    c.line(x-2*PT,y+cuts["y"]*k,x+L*k+2*PT,y+cuts["y"]*k)
     c.restoreState()
     draw_plan_edge(c,g,x,y,k)
     c.setFillColorRGB(*INK); c.setFont("Helvetica-Bold",8)
-    c.drawString(x+L*k/2+3,y+D*k+3*PT,"C301")
-    c.drawString(x+L*k+3*PT,y+D*k/2+3,"C302")
+    c.drawString(x+cuts["x"]*k+3,y+D*k+3*PT,"C301")
+    c.drawString(x+L*k+3*PT,y+cuts["y"]*k+3,"C302")
     court="Open courtyard"
     if (A-a)*k>stringWidth(court,"Helvetica-Bold",8)+6:
         c.drawCentredString(x+(a+A)*k/2,y+(b+B)*k/2+6,court)
@@ -240,8 +242,8 @@ def render(model,design,out,revision):
         y=VIEW_BOTTOM
 
     for sid,name,axis,cut,extent,court_span,along in (
-            ("C301","North–south section","x",L/2,D,(b,B),"Y"),
-            ("C302","East–west section","y",D/2,L,(a,A),"X")):
+            ("C301","North–south section","x",cuts["x"],D,(b,B),"Y"),
+            ("C302","East–west section","y",cuts["y"],L,(a,A),"X")):
         title(sid,name,f"Cut {axis.upper()} = {cut:g} mm from local southwest origin; +{along} runs right | Court open through floor, canopy and room roof" if roof else
               f"Cut {axis.upper()} = {cut:g} mm from local southwest origin; +{along} runs right | Court open through floor and canopy")
         _section_material(c,cut_section(material,axis=axis,coordinate_mm=cut,revision=revision),x,ffl,k)

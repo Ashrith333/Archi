@@ -496,6 +496,9 @@ def _manifest(project, pid, n, *, include_provenance=False):
             if not is_courtyard(model):
                 raise _BadRecord("Measured courtyard provenance requires a courtyard model.")
             summary["authoring_provenance"]=authoring.validate_provenance(doc["authoring_provenance"])
+            if ((summary["authoring_provenance"]["profile"]==authoring.PROFILE_OFFSET)
+                    !=("court_center_mm" in model["input"])):
+                raise _BadRecord("Measured DXF profile disagrees with its saved court center.")
             if n==1 and (not rule["exterior_locked"] or rule.get("layer_locks") or
                          24+len(model.get("windows",[]))!=summary["authoring_provenance"]["measured_entities"]
                          or set(model)&{"room_roof","interior_screen","window_assemblies","glazing","room_link"}):

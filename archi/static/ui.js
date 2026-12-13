@@ -317,7 +317,7 @@ function showStartMode(mode){
   if(snapshot){
     $("snapshot-file").accept=authoring?".dxf,application/dxf":".archi.json,.json,application/json";
     document.querySelector('label[for="snapshot-file"]').textContent=authoring?"Tagged courtyard plan (.dxf)":"Archi courtyard file (.archi.json)";
-    $("snapshot-source-note").textContent=authoring?"Requires the ARCHI COURTYARD AUTHORING V1 profile, not a general DXF or a Plan reference. Preview checks the local file before any project is created.":"Choose a local file. Preview checks it in this workspace without creating a project.";
+    $("snapshot-source-note").textContent=authoring?"Requires the tagged courtyard authoring profile: V1 for a centred court or V2 for an offset court. General DXF files and Plan references are separate.":"Choose a local file. Preview checks it in this workspace without creating a project.";
     $("snapshot-preview").textContent=authoring?"Preview measured plan":"Preview copy";
     $("snapshot-review-title").textContent=authoring?"Review measured courtyard":"Create a separate editable project";
     $("snapshot-review-note").textContent=authoring?"Creates a separate editable project at revision 1 with the exterior locked. Only supported measurements and explicit tags are used; Archi does not infer missing geometry or verify site conditions.":"The source project is not changed. This copy starts at revision 1 without the source history, chat or uploaded drawings. The transferred design context is not verified here.";
@@ -1114,8 +1114,20 @@ $("brief-build").addEventListener("click",async()=>{
 });
 const snapshotFile=$("snapshot-file"), snapshotPanel=$("snapshot-review");
 function authoringProvenance(p){
-  return p?.profile==="ARCHI COURTYARD AUTHORING V1"&&typeof p.source_unit==="string"&&Number.isFinite(p.mm_per_source_unit)&&p.mm_per_source_unit>0&&
+  return ["ARCHI COURTYARD AUTHORING V1","ARCHI COURTYARD AUTHORING V2"].includes(p?.profile)&&typeof p.source_unit==="string"&&Number.isFinite(p.mm_per_source_unit)&&p.mm_per_source_unit>0&&
     Array.isArray(p.source_origin_mm)&&p.source_origin_mm.length===2&&p.source_origin_mm.every(Number.isFinite)&&Number.isInteger(p.measured_entities)&&p.measured_entities>0;
+}
+function measuredCourtPosition(model){
+  const center=model?.input?.court_center_mm, r=model?.court?.rect_mm, d=model?.input?.dimensions_mm;
+  if(!Array.isArray(center)||center.length!==2||!center.every(Number.isFinite)||!Array.isArray(r)||r.length!==4||!d)return null;
+  if(center.some((n,i)=>Math.abs(n-(r[i]+r[i+2])/2)>1e-6))return null;
+  return {center,offset:[center[0]-d.length/2,center[1]-d.depth/2]};
+}
+function measuredPositionLabel(position,fmt){
+  const [x,y]=position.center, [dx,dy]=position.offset;
+  const shift=[dx&&`${fmt(Math.abs(dx))} mm ${dx>0?"east":"west"}`,dy&&`${fmt(Math.abs(dy))} mm ${dy>0?"north":"south"}`].filter(Boolean).join(" and ");
+  return `Court centre: ${fmt(x)} mm east, ${fmt(y)} mm north of the footprint’s southwest corner`+
+    (shift?` (${shift} of the footprint centre).`:".");
 }
 async function localFileBase64(file){
   const data=new Uint8Array(await file.arrayBuffer()), chunks=[];
@@ -1124,11 +1136,14 @@ async function localFileBase64(file){
 }
 function authoringReviewRows(model,provenance){
   const d=model.input.dimensions_mm, fmt=value=>briefFormat.format(value), pair=(a,b)=>`${fmt(a)} × ${fmt(b)} mm`;
+  const position=measuredCourtPosition(model);
   return [
+    `Tagged profile: ${provenance.profile.endsWith("V2")?"V2 · offset court":"V1 · centred court"}.`,
     `DXF units: ${provenance.source_unit} (1 unit = ${fmt(provenance.mm_per_source_unit)} mm). Source origin: ${provenance.source_origin_mm.map(fmt).join(", ")} mm.`,
     `Measured in plan: footprint ${pair(d.length,d.depth)}, open court ${pair(d.court_length,d.court_depth)}, clear walk ${fmt(d.walk)} mm, wall thickness ${fmt(d.wall)} mm and opening width ${fmt(d.door_width)} mm.`,
+    ...(position?[measuredPositionLabel(position,fmt)]:[]),
     `Explicit DXF tags: finished floor 0 mm, wall height ${fmt(d.wall_height)} mm, slab thickness ${fmt(d.slab)} mm, canopy underside ${fmt(d.canopy_underside)} mm, canopy thickness ${fmt(d.canopy_depth)} mm and door height ${fmt(d.door_height)} mm.`,
-    `Tagged rooms: ${model.rooms.map(room=>room.name).join(", ")}. Exterior starts locked.`,
+    `Tagged rooms: ${model.rooms.map(room=>position?`${room.name} (${fmt(room.area_mm2/1000000)} m²)`:room.name).join(", ")}. Exterior starts locked.`,
     ...(model.windows||[]).map(w=>`${w.id}: measured ${fmt(w.width_mm)} mm opening in the ${w.host.replace("outside_","")} wall; tagged ${fmt(w.sill_mm)} mm sill and ${fmt(w.height_mm)} mm height.`)
   ];
 }
@@ -1166,7 +1181,8 @@ $("snapshot-form").addEventListener("submit",async event=>{
     if(epoch!==snapshotEpoch||snapshotFile.files[0]!==file||$("snapshot-tools").hidden)return;
     if(preview.kind!==(authoring?"courtyard_authoring_review":"courtyard_snapshot_review")||!courtyardGraph(preview)||preview.committed!==false||
       !(/^[0-9a-f]{32}\.[0-9a-f]{64}$/.test(preview.review_token))||
-      (authoring?(!authoringProvenance(preview.provenance)||preview.policy?.exterior_locked!==true):preview.provenance?.basis!=="transferred_unverified"))
+      (authoring?(!authoringProvenance(preview.provenance)||preview.policy?.exterior_locked!==true||
+        preview.provenance.profile.endsWith("V2")!==Boolean(measuredCourtPosition(preview.model))):preview.provenance?.basis!=="transferred_unverified"))
       throw Error("Could not verify the selected file preview.");
     const graph=preview.model, bounds=preview.provenance.declared_plot_bound_mm;
     const selectedApproach=preview.design_context?.approach_side;
@@ -1199,7 +1215,8 @@ $("snapshot-build").addEventListener("click",async()=>{
   try{
     const next=await send(authoring?"/api/projects/from-courtyard-dxf":"/api/projects/from-snapshot",{...body,review_token:token});
     if(!courtyardGraph(next)||next.revision!==1||next.id===sourceId||next.id!==token.split(".")[0]||
-      (authoring?(!authoringProvenance(next.authoring_provenance)||next.policy?.exterior_locked!==true):next.snapshot_provenance?.basis!=="transferred_unverified"))
+      (authoring?(!authoringProvenance(next.authoring_provenance)||next.policy?.exterior_locked!==true||
+        next.authoring_provenance.profile.endsWith("V2")!==Boolean(measuredCourtPosition(next.model))):next.snapshot_provenance?.basis!=="transferred_unverified"))
       throw Error("Could not verify the new project. Check Projects.");
     sourceTitle=authoring?"Measured courtyard DXF":"Imported courtyard snapshot";
     await load(next);
@@ -1919,7 +1936,8 @@ function updateContext(){
   $("saved-snapshot-note").textContent="Imported from an Archi copy. Transferred design context is unverified; confirm it before relying on it.";
   const measured=project?.authoring_provenance;
   $("saved-authoring-note").hidden=!authoringProvenance(measured);
-  $("saved-authoring-note").textContent=measured?`Built from a tagged courtyard DXF in ${measured.source_unit}. Plan dimensions were measured; heights and other vertical dimensions were explicitly tagged. This is not a site verification.`:"";
+  const courtPosition=measuredCourtPosition(project?.model);
+  $("saved-authoring-note").textContent=measured?`Built from a tagged courtyard DXF in ${measured.source_unit} (${measured.profile?.endsWith("V2")?"V2 offset":"V1 centred"}). Plan dimensions were measured; heights and other vertical dimensions were explicitly tagged. ${courtPosition?measuredPositionLabel(courtPosition,n=>briefFormat.format(n))+" ":""}This is not a site verification.`:"";
   const review=project?.courtyard_review, savedReview=$("saved-courtyard-review");
   savedReview.hidden=!Array.isArray(review?.choices);
   showShortSummary(savedReview,review);
@@ -1975,8 +1993,10 @@ function updateRules(){
   roomLinkHelp.hidden=historical||!project?.project_features?.courtyard_room_link||Boolean(project?.model?.room_link);
   roomLinkHelp.textContent="For a room-to-room passage, name the sides of two adjacent rooms and give its centre measured east of the southwest corner (station), clear width and height with units. The exterior can stay locked.";
   const canResize=Boolean(project?.project_features?.courtyard_court_resize);
-  resizeHelp.hidden=!authored||historical||(!canResize&&!project?.model?.room_roof);
-  resizeHelp.textContent=canResize?(locked?"Open court resize: unlock the exterior in Project rules first.":"To resize the open court, give both dimensions with units and directions, e.g. “Resize the open court to 4.8 m east-west by 3.2 m north-south”."):
+  const offset=measuredCourtPosition(project?.model);
+  resizeHelp.hidden=historical||(!offset&&(!authored||(!canResize&&!project?.model?.room_roof)));
+  resizeHelp.textContent=offset?"The measured court position is preserved. Court resize and the concept room roof are not available for an offset court.":
+    canResize?(locked?"Open court resize: unlock the exterior in Project rules first.":"To resize the open court, give both dimensions with units and directions, e.g. “Resize the open court to 4.8 m east-west by 3.2 m north-south”."):
     "Open court resize is unavailable with a room roof: resizing would also change its inner edge.";
   $("rule-lock-chip").hidden=!locked;
   $("rule-lock-action").textContent=locked?"Unlock exterior":"Lock exterior";
@@ -2464,11 +2484,28 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
   toggle.addEventListener('change',()=>{canopy.style.display=toggle.checked?'':'none';});
   const [a,b,c,d]=graph.court.rect_mm;
   const summary=make('p',`C: open-to-sky courtyard · ${format((c-a)/1000)} × ${format((d-b)/1000)} m clear · no floor slab. Covered walk: ${format(graph.circulation.clear_width_mm/1000)} m clear. Exterior entrance: ${graph.input.entry_side}.`);
+  const position=measuredCourtPosition(graph);
+  let positionDetails=null;
+  if(position){
+    positionDetails=make('details');
+    positionDetails.dataset.measuredCourtDetails="";
+    const title=make('summary','Measured court and passage positions');
+    const positions=make('ul');
+    for(const portal of graph.portals){
+      if(portal.id==="portal_room_link")continue;
+      const room=graph.rooms.find(r=>portal.nodes.includes(r.id));
+      const [lo,hi]=portal.station_mm;
+      const label=portal.id==="portal_entry"?"Exterior entrance":`${room?.name||portal.id} to covered walk`;
+      positions.append(make('li',`${label}: centre ${format((lo+hi)/2)} mm ${portal.axis==="x"?"east":"north"}, clear width ${format(hi-lo)} mm.`));
+    }
+    positionDetails.append(title,make('p',measuredPositionLabel(position,format)),
+      make('p','Opening stations are measured from the footprint’s southwest corner along the host wall.'),positions);
+  }
   const legend=make('p','Plan cut: 1,000 mm above finished floor. Wall gaps show exact clear openings, not door swings. Dashed blue outlines show walk canopy projections. The Plan shows the entire layout; the Layers panel controls the Model view.');
   const roofNote=roomRoof.length?make('p',`${roofProposal?"Amber":"Purple"} dashes show the four room roof wings above the cut. The walk canopy is separate and the courtyard remains open to the sky. Concept geometry only.`):null;
   target.replaceChildren(heading,toggleLabel,...(roofToggleLabel?[roofToggleLabel]:[]),...(referenceToggleLabel?[referenceToggleLabel]:[]),
     plan,legend,...(priorCourt?[make('p','Amber shows the proposed open court. Purple dashes show the saved edge. The exterior enclosure is unchanged.')]:[]),
-    ...(roofNote?[roofNote]:[]),...(referenceNote?[referenceNote]:[]),...screenNotes,...roomLinkNotes,...windowNotes,summary,rooms);
+    ...(roofNote?[roofNote]:[]),...(referenceNote?[referenceNote]:[]),...screenNotes,...roomLinkNotes,...windowNotes,summary,...(positionDetails?[positionDetails]:[]),rooms);
   return plan;
 }
 

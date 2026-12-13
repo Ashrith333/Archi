@@ -5,6 +5,7 @@ from intake import InputError
 ROOM_ROOF_SUPPORTED = True
 INTERIOR_SCREEN_SUPPORTED = True
 ROOM_LINK_SUPPORTED = True
+OFFSET_COURT_SUPPORTED = True
 
 
 def build_brep(r, graph, name):

@@ -80,7 +80,7 @@ def _ring(outer,inner):
             "west":_rect(x,b,a,B),"east":_rect(A,b,X,B)}
 
 
-def make_graph(dimensions, labels, entry):
+def make_graph(dimensions, labels, entry, *, court_center=None):
     if type(dimensions) is not dict or dimensions.keys()!=set(SCALARS):
         raise CourtyardError("Supply all explicit courtyard dimensions.")
     if not all(type(v) in (int,float) and math.isfinite(v) and 0<v<=30_000 for v in dimensions.values()):
@@ -94,7 +94,17 @@ def make_graph(dimensions, labels, entry):
         raise CourtyardError("Provide a court at least 800 mm each way, a walk at least 800 mm clear and positive concept assembly thicknesses.")
     if door_w<600 or door_h<1800 or not door_h<head<=h or head+roof>h:
         raise CourtyardError("The portals need clear height below the canopy, and the canopy must fit within the wall height.")
-    cx,cy=(L-CX)/2,(D-CY)/2
+    if court_center is None:
+        cx,cy=(L-CX)/2,(D-CY)/2
+        center_record={}
+    else:
+        if (not isinstance(court_center,list) or len(court_center)!=2
+                or not all(type(p) in (int,float) and math.isfinite(p) for p in court_center)
+                or not (0<court_center[0]<L and 0<court_center[1]<D)
+                or max(abs(court_center[0]-L/2),abs(court_center[1]-D/2))<=1e-6):
+            raise CourtyardError("A measured off-center court requires a finite noncentral model-space center.")
+        cx,cy=court_center[0]-CX/2,court_center[1]-CY/2
+        center_record={"court_center_mm":list(court_center)}
     CX1,CY1=cx+CX,cy+CY
     x,y,X,Y=cx-w,cy-w,CX1+w,CY1+w
     court=_rect(cx,cy,CX1,CY1)
@@ -139,7 +149,7 @@ def make_graph(dimensions, labels, entry):
                         "nodes":[f"room_{side}","outdoors" if is_entry else f"walk_{side}"]})
     walk_bands=_ring(walk_outer,court)
     deck=_ring(ext,court)
-    return {"schema":SCHEMA,"units":"mm","input":{"dimensions_mm":dims,"room_names":names,"entry_side":entry},
+    return {"schema":SCHEMA,"units":"mm","input":{"dimensions_mm":dims,"room_names":names,"entry_side":entry,**center_record},
             "court":{"rect_mm":court,"open_to_sky":True,"has_floor_slab":False},
             "rooms":[{"id":f"room_{side}","name":names[side],"rect_mm":room_bounds[side],
                       "area_mm2":(room_bounds[side][2]-room_bounds[side][0])*(room_bounds[side][3]-room_bounds[side][1])}
@@ -154,12 +164,28 @@ def make_graph(dimensions, labels, entry):
                       for side,rect in rx.items()]}
 
 
+def section_stations(model):
+    """Drawing cuts follow the actual court center; V1 retains envelope midlines."""
+    inputs=model["input"]
+    d=inputs["dimensions_mm"]
+    x,y=inputs.get("court_center_mm",[d["length"]/2,d["depth"]/2])
+    return {"x":x,"y":y}
+
+
+def court_position(model):
+    center=model["input"].get("court_center_mm")
+    if center is None:
+        return None
+    dims=model["input"]["dimensions_mm"]
+    return {"center_mm":center,"offset_mm":[center[0]-dims["length"]/2,center[1]-dims["depth"]/2]}
+
+
 def validate_graph(graph):
     if type(graph) is not dict or graph.get("schema")!=SCHEMA:
         raise CourtyardError("Not a supported courtyard-ring-v1 graph.")
     try:
         args=graph["input"]
-        rebuilt=make_graph(args["dimensions_mm"],args["room_names"],args["entry_side"])
+        rebuilt=make_graph(args["dimensions_mm"],args["room_names"],args["entry_side"],court_center=args.get("court_center_mm"))
     except (KeyError,TypeError) as exc:
         raise CourtyardError("Courtyard graph lacks canonical input.") from exc
     if "windows" in graph:
@@ -173,6 +199,8 @@ def validate_graph(graph):
         from courtyard_glazing import validate_glazing
         rebuilt["glazing"]=validate_glazing(rebuilt,graph["glazing"])
     if "room_roof" in graph:
+        if "court_center_mm" in rebuilt["input"]:
+            raise CourtyardError("Concept room roofs are not yet supported for a measured off-center court.")
         from courtyard_roof import validate_roof
         rebuilt["room_roof"]=validate_roof(graph["room_roof"])
     if "interior_screen" in graph:
@@ -197,7 +225,7 @@ def relocate_entry(graph, side):
     previous=source["entry_side"]
     if side==previous:
         raise CourtyardError(f"The courtyard entrance is already on the {side} side.")
-    candidate=make_graph(source["dimensions_mm"], source["room_names"], side)
+    candidate=make_graph(source["dimensions_mm"], source["room_names"], side,court_center=source.get("court_center_mm"))
     if "windows" in base:
         candidate["windows"]=base["windows"]
     if "window_assemblies" in base:
