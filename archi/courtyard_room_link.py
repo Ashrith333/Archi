@@ -142,6 +142,11 @@ def preview(before,after,op,revision):
 _NAMED_PREFIX=re.compile(r"(?:please\s+)?(?:add|create)\s+(?:an?\s+)?(?:open\s+)?passage\s+between\s+",re.I)
 
 
+_FROM_DOORWAY_PREFIX=re.compile(
+    r"(?:please\s+|(?:can|could|would)\s+(?:you|we)\s+(?:please\s+)?)?"
+    r"(?:open|add|create)\s+(?:an?\s+)?doorway\s+from\s+",re.I)
+
+
 def named_request(model,instruction):
     """Resolve complete saved names only, never select a room by substring."""
     import unicodedata
@@ -149,18 +154,25 @@ def named_request(model,instruction):
         return None
     normalized=" ".join(unicodedata.normalize("NFC",instruction).strip().split())
     match=_NAMED_PREFIX.match(normalized)
+    separator=" and "
     if not match:
-        return None
+        match=_FROM_DOORWAY_PREFIX.match(normalized)
+        if not match:
+            return None
+        separator=" into "
     if not isinstance(model,dict) or model.get("schema")!="courtyard-ring-v1":
         raise InputError("Named room passages require a saved courtyard project.")
-    tail=normalized[match.end():].removesuffix(".").rstrip().casefold()
+    tail=normalized[match.end():].removesuffix(".").removesuffix("?").rstrip().casefold()
+    def spellings(name):
+        name=name.casefold()
+        tokens=(name,f'"{name}"',f"'{name}'")
+        return (*tokens,*(f"the {token}" for token in tokens)) if separator==" into " else tokens
+
     found=set()
     rooms=model["rooms"]
     for a in rooms:
-        n=a["name"].casefold()
         for b in rooms:
-            m=b["name"].casefold()
-            if any(tail==f"{p} and {q}" for p in (n,f'"{n}"',f"'{n}'") for q in (m,f'"{m}"',f"'{m}'")):
+            if any(tail==f"{p}{separator}{q}" for p in spellings(a["name"]) for q in spellings(b["name"])):
                 found.add((a["id"],b["id"]))
     if len(found)!=1:
         if found:

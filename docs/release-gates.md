@@ -22,3 +22,8 @@ feature controls that are present in the UI.
 
 The [iterative design benchmark](iterative-workflow-acceptance.md) is the
 end-to-end acceptance flow for chat, revision continuity, and drawing handoff.
+
+For a synthetic, owner-only deployment rehearsal, follow the
+[private courtyard pilot runbook](private-courtyard-pilot.md).
+Passing the local receipt is not a substitute for verifying the actual
+authenticated host or completing public V1 acceptance.

@@ -3,18 +3,33 @@ import math
 import re
 
 from courtyard_ring import relocate_entry
-from courtyard_window import apply_window, parse_instruction
+from courtyard_window import _NUM, apply_window, parse_instruction
 from intake import InputError
 from intent import parse_courtyard_entry
 
 TYPE="courtyard_entry_window_batch"
 _SPLIT=re.compile(r"\s*;\s*then\s+",re.I)
+_ORDERED_PLAIN=re.compile(r"(.+?)\s+first\s*;\s*after\s+that\s*,\s*(.+)",re.I)
+_PLAIN_WINDOW=re.compile(
+    rf"put\s+(W[0-9]{{1,4}})\s+on\s+the\s+(north|east|south|west)\s+wall\s*,\s*"
+    rf"(?:centered|centred)\s+{_NUM}\s+along\s+the\s+wall\s*,\s*{_NUM}\s+wide\s+and\s+"
+    rf"{_NUM}\s+high\s*,\s*sill\s+at\s+{_NUM}\s*[.?]?",re.I)
 
 
 def recognize(text):
     if not isinstance(text,str) or len(text)>480:
         return None
-    parts=_SPLIT.split(text.strip())
+    text=text.strip()
+    if ordered:=_ORDERED_PLAIN.fullmatch(text):
+        side=parse_courtyard_entry(ordered[1])
+        window=_PLAIN_WINDOW.fullmatch(ordered[2])
+        if side is not None and window is not None:
+            mark,host,station,station_unit,width,width_unit,height,height_unit,sill,sill_unit=window.groups()
+            return side,parse_instruction(
+                f"Add window {mark} to the {host} wall, station {station} {station_unit}, "
+                f"width {width} {width_unit}, height {height} {height_unit}, sill {sill} {sill_unit}")
+        return None
+    parts=_SPLIT.split(text)
     if len(parts)!=2:
         return None
     first,second=parts

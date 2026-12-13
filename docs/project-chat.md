@@ -119,3 +119,18 @@ writes one shared revision; **Cancel**, a locked wall, or an invalid second
 step saves neither change. Where the new window uses part of a former
 doorway, the model retains the exact window cut and fills only the rest.
 Older revisions and their exports stay unchanged.
+
+
+## Plain-English wording for courtyard edits
+
+“Could you put the front door on the north instead?” previews a single
+entrance move. “Could you open a doorway from the Library into the Dining
+room?” looks up the two exact saved names and asks for dimensions only;
+it does not create an opening or a door leaf. Use the room names as saved.
+
+For the two-edit review, you can also ask: “Move the entrance to the north side
+first; after that, put W62 on the east wall, centered 4.34 m along the wall,
+970 mm wide and 1.15 m high, sill at 880 mm.” The center is measured in
+the plan coordinates described above, not from an inferred wall end.
+Archi does not assume a direction from a request such as “away from the
+Library” or discard a second instruction or a conflicting constraint.

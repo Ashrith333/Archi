@@ -224,7 +224,8 @@ _ENTRY_NOUN=r"(?:the\s+)?(?:(?:front|exterior|external)\s+)?(?:entrance|entry)(?
 _ENTRY_TARGET=r"(?:"+_ENTRY_NOUN+r")"
 _ENTRY_DIRECTIVE=r"(?:move|relocate|place|put|shift|change)\s+"+_ENTRY_TARGET
 _ENTRY_END=r"(?:\s*,?\s+please)?\s*[.?]?"
-_ENTRY_SIDE=r"\s+(?:to|on|onto)\s+(?:the\s+)?(north|east|south|west)(?:ern|-facing)?\s+(?:side|wall)"
+_ENTRY_SIDE=(r"\s+(?:to|on|onto)\s+(?:the\s+)?(north|east|south|west)"
+             r"(?:(?:ern|-facing)?\s+(?:side|wall|facade|façade))?(?:\s+instead)?")
 _COURTYARD_ENTRY=re.compile(
     r"(?:"+_ENTRY_COURTESY+_ENTRY_DIRECTIVE+r"|"+_ENTRY_DESIRE+_ENTRY_TARGET+r"(?:\s+(?:moved|relocated))?)"
     +_ENTRY_SIDE+_ENTRY_END,re.I)
