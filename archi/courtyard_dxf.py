@@ -14,6 +14,7 @@ from section_view import cut_section
 
 ROOM_ROOF_SUPPORTED = True
 INTERIOR_SCREEN_SUPPORTED = True
+ROOM_LINK_SUPPORTED = True
 
 
 CUT_Z=1000
@@ -174,6 +175,14 @@ def write_courtyard_plan(model,path,revision):
                 dimension("INTERIOR",(x,lo),(x,hi),(x-1.3*text_height,lo),90)
             msg+=f" | D01 UNFILLED PASSAGE {door['width_mm']:g} BY {door['height_mm']:g} MM"
         text(msg,(0,D+line*text_height),notes)
+        growth=max(0,line+3-(center+extra/2))
+        extra+=growth
+        center+=growth/2
+    if link:=g.get("room_link"):
+        line=max(21,15+2*n_windows)+(4 if g.get("interior_screen") else 2)
+        lo,hi=link["station_mm"]
+        text(f"UNFILLED ROOM-TO-ROOM PASSAGE | {hi-lo:g} BY {link['height_mm']:g} MM",
+             (0,D+line*text_height),notes)
         growth=max(0,line+3-(center+extra/2))
         extra+=growth
         center+=growth/2

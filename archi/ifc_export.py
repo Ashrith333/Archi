@@ -20,6 +20,7 @@ COURTYARD_FILE_DESCRIPTION="Archi IFC4 semantic courtyard"
 
 ROOM_ROOF_SUPPORTED = True
 INTERIOR_SCREEN_SUPPORTED = True
+ROOM_LINK_SUPPORTED = True
 
 
 def ifc_available():
@@ -280,6 +281,8 @@ def _courtyard_products(model,e,root,place,representation,storey,body):
         framed=any(spec[0]==tag for spec in frames.values())
         kind=("Window void with separate timber grid and glazing sheets" if tag==glazed_mark else
               ("Window void (frame only, no glazing)" if framed else "Window void (no glazing or frame)")) if tag.startswith("W") else "Unfilled screen passage" if tag=="D01" else "Door void"
+        if tag=="portal_room_link":
+            kind="Unfilled room-to-room passage"
         element=root("IfcOpeningElement",name=tag,Tag=tag,ObjectType=kind,PredefinedType="OPENING",
                      ObjectPlacement=place(products[host].ObjectPlacement,relative),Representation=representation(*size))
         root("IfcRelVoidsElement",name=tag+" void",RelatingBuildingElement=products[host],RelatedOpeningElement=element)
@@ -360,6 +363,10 @@ def _check_courtyard_readback(model,f):
     actual=[*f.by_type("IfcWall"),*f.by_type("IfcSlab"),*f.by_type("IfcOpeningElement"),
             *f.by_type("IfcBuildingElementProxy"),*f.by_type("IfcPlate"),*f.by_type("IfcElementAssembly"),*f.by_type("IfcRoof")]
     tags={item.Tag:item for item in actual}
+    if model.get("room_link"):
+        passage=tags.get("portal_room_link")
+        if passage is None or passage.ObjectType!="Unfilled room-to-room passage" or passage.HasFillings:
+            raise InputError("IFC courtyard readback lost the unfilled room-to-room passage.")
     wanted=set(parts)|set(voids)|set(frames)|set(glass)|scope_tags|set(wings)|roof_tag
     if len(actual)!=len(wanted) or len(tags)!=len(actual) or set(tags)!=wanted:
         raise InputError("IFC courtyard readback has the wrong native product count or layer scope.")

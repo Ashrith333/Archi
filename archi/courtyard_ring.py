@@ -178,6 +178,11 @@ def validate_graph(graph):
     if "interior_screen" in graph:
         from courtyard_interior import validate_screen
         rebuilt["interior_screen"]=validate_screen(rebuilt,graph["interior_screen"])
+    if "room_link" in graph:
+        from courtyard_room_link import validate_link
+        link=validate_link(rebuilt,graph["room_link"])
+        rebuilt["room_link"]=link
+        rebuilt["portals"].insert(len(rebuilt["portals"])-1,link)
     # No loaded derived fields are used for CAD even if bool/int or int/float
     # equality would let a JSON type alias compare equal.
     if rebuilt!=graph:
@@ -203,6 +208,9 @@ def relocate_entry(graph, side):
         candidate["room_roof"]=base["room_roof"]
     if "interior_screen" in base:
         candidate["interior_screen"]=base["interior_screen"]
+    if "room_link" in base:
+        candidate["room_link"]=base["room_link"]
+        candidate["portals"].insert(len(candidate["portals"])-1,base["room_link"])
     candidate=validate_graph(candidate)
     # A future change to the graph generator must not broaden this operation.
     if any(candidate[key]!=value for key,value in base.items() if key not in ("input","portals")):

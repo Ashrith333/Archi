@@ -12,6 +12,7 @@ from courtyard_roof_views import ROOF_FILL, ROOF_STROKE, draw_plan_edge, draw_el
 
 ROOM_ROOF_SUPPORTED = True
 INTERIOR_SCREEN_SUPPORTED = True
+ROOM_LINK_SUPPORTED = True
 
 
 PT=72/25.4
@@ -141,6 +142,11 @@ def _screen_note(c,g):
         c.setFillColorRGB(*INK)
         c.setFont("Helvetica",8)
         c.drawString(16*PT,254*PT,note)
+    if link:=g.get("room_link"):
+        lo,hi=link["station_mm"]
+        c.setFillColorRGB(*INK)
+        c.setFont("Helvetica",8)
+        c.drawString(215*PT,254*PT,f"Unfilled room-to-room passage {hi-lo:g} × {link['height_mm']:g} mm")
 
 
 def render(model,design,out,revision):
@@ -227,7 +233,7 @@ def render(model,design,out,revision):
     _v_dim(c,(VIEW_LEFT if roof else x)-8*PT,y,y+D*k,f"{D:g} N-S "+("wall overall" if roof else "overall"))
     c.setFillColorRGB(*INK); c.setFont("Helvetica",8)
     c.drawString(16*PT,249*PT,
-                 f"CT open court {A-a:g} x {B-b:g}  |  walk {w:g} clear  |  5 portals each {d['door_width']:g} clear")
+                 f"CT open court {A-a:g} x {B-b:g}  |  walk {w:g} clear  |  {'5 original portals' if g.get('room_link') else '5 portals'} each {d['door_width']:g} clear")
     c.drawString(235*PT,249*PT,f"Entry: {g['input']['entry_side']} exterior wall")
     c.showPage()
     if roof:

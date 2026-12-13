@@ -36,3 +36,21 @@ retain an Enclosure group lock on the unchanged outer solids. Other layer
 locks still apply; a Walk lock, an existing separate room roof, or resulting
 clearance conflicts may block the resize. Sign and save adds a new
 revision; restore still respects current locks.
+
+## Opening one passage between adjacent rooms
+
+A supported existing room divider can receive one threshold-free unfilled
+opening directly between two adjacent interior rooms. For example:
+`Add a passage between the north and east rooms, station 11.23 m, width 91 cm, height 2185 mm`.
+The station is the center of the cut along the divider in local coordinates.
+Review the measured gap and both named rooms before saving. The opening
+is distinct from a covered-walk portal and does not add a door leaf, swing,
+hardware or claims about structural suitability, egress or accessibility.
+
+The operation can preserve the coarse exterior lock: only the verified
+interior divider changes, with all other native solids and existing
+openings held fixed. A direct lock on the divider still prevents both the
+cut and removing it via restore. The single link has its own stable
+identifier and cannot be redirected to another host through restore.
+The native IFC opening is attached to its own divider and remains
+unfilled.

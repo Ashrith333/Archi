@@ -169,7 +169,7 @@ def render(model,design,out,revision):
     _v_dim(c,(VIEW_LEFT if roof else x)-8*PT,y,y+D*k,f"{D:g} N-S "+("wall overall" if roof else "overall"))
     c.setFillColorRGB(*INK); c.setFont("Helvetica",8)
     c.drawString(16*PT,249*PT,
-                 f"CT open court {A-a:g} x {B-b:g}  |  walk {w:g} clear  |  5 portals each {d['door_width']:g} clear")
+                 f"CT open court {A-a:g} x {B-b:g}  |  walk {w:g} clear  |  {'5 original portals' if g.get('room_link') else '5 portals'} each {d['door_width']:g} clear")
     c.drawString(235*PT,249*PT,f"Entry: {g['input']['entry_side']} exterior wall")
     for i,(aperture,interpretation,_,_) in enumerate(marks):
         label=f"{aperture['id']} on {aperture['host'].removeprefix('outside_')} wall: {interpretation}; {aperture['width_mm']:g} mm wide at station {aperture['center_mm']:g} mm."

@@ -15,6 +15,7 @@ import courtyard_interior as interior
 import courtyard_underlay as underlay
 import courtyard_authoring as authoring
 import courtyard_resize as court_resize
+import courtyard_room_link as room_link
 import courtyard_snapshot as snapshot
 from rules import policy_for
 from layer_locks import target as layer_lock_target, catalog as layer_lock_catalog
@@ -206,6 +207,16 @@ def _operation(op,n):
         return {"type":kind,"target":{"kind":k,"id":i},"locked":op["locked"]}
     if kind=="courtyard_underlay_add" and n>1 and op.get("profile")==underlay.PROFILE:
         return {"type":kind,"profile":underlay.PROFILE}
+    if kind==room_link.TYPE and n>1 and op.get("origin")=="chat":
+        host,nodes,station,height=(op.get(k) for k in ("host","nodes","station_mm","height_mm"))
+        if (op.get("opening")!=room_link.PORTAL or not isinstance(host,str)
+                or re.fullmatch(r"room_divider_(?:northeast|southeast|southwest|northwest)",host) is None
+                or not isinstance(nodes,list) or len(nodes)!=2 or not all(k in tuple("room_"+s for s in COURTYARD_SIDES) for k in nodes)
+                or not isinstance(station,list) or len(station)!=2 or not all(_is_number(x,30_000) and x>0 for x in station)
+                or station[1]-station[0]<600 or not _is_number(height,30_000) or height<1800):
+            raise _BadRecord("Invalid room-to-room passage operation.")
+        return {"type":kind,"origin":"chat","opening":room_link.PORTAL,"host":host,"nodes":nodes,
+                "station_mm":station,"height_mm":height}
     if kind==court_resize.TYPE and n>1 and op.get("origin")=="chat":
         a,b=op.get("from_mm"),op.get("to_mm")
         if (not all(isinstance(pair,list) and len(pair)==2 and all(_is_number(v,30_000) and v>=800 for v in pair)
@@ -374,8 +385,13 @@ def _manifest(project, pid, n, *, include_provenance=False):
             validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
-        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore","courtyard_underlay_add",court_resize.TYPE):
+        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore","courtyard_underlay_add",court_resize.TYPE,room_link.TYPE):
             raise _BadRecord("This courtyard schema does not support the archived operation.")
+        if operation["type"]==room_link.TYPE:
+            record=model.get("room_link")
+            if (not is_courtyard(model) or record is None or
+                    any(operation[k]!=record[k] for k in ("host","nodes","station_mm","height_mm"))):
+                raise _BadRecord("Internal room passage operation disagrees with the saved graph.")
         if operation["type"]==court_resize.TYPE and (
                 not is_courtyard(model) or _source_kind(doc["source"])!=authoring.SOURCE
                 or model.get("room_roof") or court_resize.dims(model)!=operation["to_mm"]):
@@ -448,6 +464,15 @@ def _manifest(project, pid, n, *, include_provenance=False):
             "checks":{"solids":solid_count,"volume_mm3":volume},"operation":operation,
             "source":source,"warnings":[],"planner":"Saved Archi revision","policy":rule,"design_context":design,
         }
+        if "room_link_host_reservation" in doc:
+            owner=doc["room_link_host_reservation"]
+            if (not is_courtyard(model) or not isinstance(owner,str)
+                    or re.fullmatch(r"room_divider_(?:northeast|southeast|southwest|northwest)",owner) is None
+                    or model.get("room_link",{}).get("host",owner)!=owner):
+                raise _BadRecord("Invalid reserved room passage ownership.")
+            summary["room_link_host_reservation"]=owner
+        elif operation["type"]==room_link.TYPE:
+            raise _BadRecord("Internal room passage is missing its reserved host.")
         if "underlay" in doc:
             if not is_courtyard(model) or n<=1:
                 raise _BadRecord("A control outline must be attached to a saved courtyard.")
@@ -473,7 +498,7 @@ def _manifest(project, pid, n, *, include_provenance=False):
             summary["authoring_provenance"]=authoring.validate_provenance(doc["authoring_provenance"])
             if n==1 and (not rule["exterior_locked"] or rule.get("layer_locks") or
                          24+len(model.get("windows",[]))!=summary["authoring_provenance"]["measured_entities"]
-                         or set(model)&{"room_roof","interior_screen","window_assemblies","glazing"}):
+                         or set(model)&{"room_roof","interior_screen","window_assemblies","glazing","room_link"}):
                 raise _BadRecord("Initial measured DXF must match its locked, bare measured profile.")
         elif "authoring_provenance" in doc:
             raise _BadRecord("Unexpected measured courtyard DXF provenance.")
@@ -556,6 +581,8 @@ def _project_history(root,pid,*,chat=False):
                         row["exterior_locked"]=operation["exterior_locked"]
                     if operation["type"]=="courtyard_entry_relocate":
                         row.update(from_side=operation["from_side"],to_side=operation["to_side"])
+                    if operation["type"]==room_link.TYPE:
+                        row.update(opening=operation["opening"],host=operation["host"],nodes=operation["nodes"])
                     if operation["type"]==court_resize.TYPE:
                         row.update(from_mm=operation["from_mm"],to_mm=operation["to_mm"])
                     if operation["type"]=="courtyard_underlay_add":

@@ -32,6 +32,8 @@ def unchanged_baseline(before,after):
 
 
 def prepare(before,requested):
+    if before.get("room_link"):
+        raise InputError("Court resize is unavailable with an existing room link; it would move that reviewed divider.")
     if before.get("room_roof"):
         raise InputError("Court resize is unavailable once a room roof is present; the inner roof edge would also change.")
     original=dims(before)

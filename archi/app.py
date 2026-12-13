@@ -25,6 +25,7 @@ import courtyard_interior as interior
 import courtyard_underlay as underlay
 import courtyard_authoring as authoring
 import courtyard_resize as court_resize
+import courtyard_room_link as room_link
 import courtyard_snapshot as snapshot
 import layer_locks
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
@@ -97,6 +98,21 @@ def interior_export_ready(kind):
     return True
 
 
+def room_link_export_ready(kind):
+    if kind=="ifc":
+        return ifc_supported() and getattr(ifc_export,"ROOM_LINK_SUPPORTED",False)
+    if kind=="3dm":
+        import courtyard_rhino
+        return getattr(courtyard_rhino,"ROOM_LINK_SUPPORTED",False)
+    if kind=="drawing-set":
+        import courtyard_sheets
+        return getattr(courtyard_sheets,"ROOM_LINK_SUPPORTED",False)
+    if kind=="dxf":
+        import courtyard_dxf
+        return getattr(courtyard_dxf,"ROOM_LINK_SUPPORTED",False)
+    return True
+
+
 def courtyard_layer_groups(model):
     return [*glazing_layer_groups(model),*roof_layer_groups(model)]
 
@@ -119,13 +135,15 @@ def capabilities(revision):
         formats=[kind for kind in formats if roof_export_ready(kind)]
     if is_courtyard(model) and model.get("interior_screen"):
         formats=[kind for kind in formats if interior_export_ready(kind)]
+    if is_courtyard(model) and model.get("room_link"):
+        formats=[kind for kind in formats if room_link_export_ready(kind)]
     if is_courtyard(model):
         formats.append("archi-snapshot")
     latest=revision.get("current_revision",revision["revision"])
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
-        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"courtyard_court_resize":revision["source"]["kind"]==authoring.SOURCE and not model.get("room_roof"),"courtyard_underlay":True,"courtyard_snapshot":True,"structural_edit":False,"restore":True,"courtyard_restore":True,
+        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"courtyard_room_link":True,"courtyard_court_resize":revision["source"]["kind"]==authoring.SOURCE and not model.get("room_roof") and not model.get("room_link"),"courtyard_underlay":True,"courtyard_snapshot":True,"structural_edit":False,"restore":True,"courtyard_restore":True,
                                            "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_width":True,"courtyard_window_capacity":WINDOW_CAP,"courtyard_window_per_host_capacity":WINDOW_HOST_CAP,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     if is_courtyard(model):
@@ -142,6 +160,8 @@ def capabilities(revision):
         response["warnings"]+=entry_approach_warning(model,design)
         if model.get("room_roof"):
             response["warnings"].append("Four concept roof wings cover rooms; the courtyard and covered walk stay unchanged. No structural, drainage, or surveyed-site assumptions are verified.")
+        if model.get("room_link"):
+            response["warnings"].append("An open passage connects two adjacent rooms. No door leaf, structure or code compliance is implied.")
         if "authoring_provenance" in revision:
             response["warnings"].extend(authoring.WARNINGS if response["policy"]["exterior_locked"] else authoring.WARNINGS[1:])
         if "underlay" in revision:
@@ -167,6 +187,8 @@ def capabilities(revision):
 
 def require_frame_output(model, kind):
     if is_courtyard(model):
+        if model.get("room_link") and not room_link_export_ready(kind):
+            raise InputError("This output does not yet represent the internal room passage. Use a listed format.")
         if model.get("interior_screen") and not interior_export_ready(kind):
             raise InputError("This output does not yet represent the interior screen. Use a listed format.")
         if model.get("room_roof") and not roof_export_ready(kind):
@@ -939,6 +961,11 @@ class Handler(BaseHTTPRequestHandler):
                     require_exterior_editable(active)
                     model,operation=relocate_entry(head["model"],side)
                     notes=entry_approach_warning(model,context_for(head))
+                elif link_request:=room_link.recognize(instruction):
+                    model,operation=room_link.prepare(head["model"],link_request)
+                    reserved=head.get("room_link_host_reservation")
+                    if reserved and reserved!=operation["host"]:
+                        raise InputError("This project has reserved its one room-passage identity on another divider. Restore that link instead.")
                 elif target_court:=court_resize.recognize(instruction):
                     if head["source"]["kind"]!=authoring.SOURCE:
                         raise InputError("Court resize requires a measured courtyard DXF project.")
@@ -975,7 +1002,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise InputError("That W mark remains reserved by the project history. Choose a new mark.")
                     model,operation=add_courtyard_window(head["model"],request)
                 else:
-                    raise InputError("Specify a courtyard entrance move, an exterior aperture, one named window width, a timber grid, glazing for one framed mark, a two-window move, a concept room roof, a measured open court resize, or one in-room screen or passage edit.")
+                    raise InputError("Specify a courtyard entrance move, an exterior aperture, one named window width, a timber grid, glazing for one framed mark, a two-window move, a concept room roof, a measured court resize, an in-room screen or a passage between adjacent rooms.")
                 review_models=[head["model"],model]
             elif style:=parse_window_style(instruction,head["model"]):
                 require_exterior_editable(active)
@@ -995,7 +1022,7 @@ class Handler(BaseHTTPRequestHandler):
             token=chat_token(pid,n,instruction,operation,review_models=review_models)
             if apply and not hmac.compare_digest(supplied,token):
                 raise InputError("This proposal cannot be used for that instruction and revision. Review a new proposal.")
-            if review_models is not None and (model.get("windows") or model.get("room_roof") or model.get("interior_screen") or operation["type"]==court_resize.TYPE):
+            if review_models is not None and (model.get("windows") or model.get("room_roof") or model.get("interior_screen") or model.get("room_link") or operation["type"]==court_resize.TYPE):
                 from courtyard_window_sheets import drawing_preflight
                 drawing_preflight(model,n)
                 if model.get("room_roof") and roof_export_ready("drawing-set"):
@@ -1007,6 +1034,9 @@ class Handler(BaseHTTPRequestHandler):
                     summary=operation_summary(operation)
                 elif operation["type"]=="courtyard_window_glaze":
                     preview=courtyard_glazing_preview(head["model"],model,operation,n)
+                    summary=operation_summary(operation)
+                elif operation["type"]==room_link.TYPE:
+                    preview=room_link.preview(head["model"],model,operation,n)
                     summary=operation_summary(operation)
                 elif operation["type"]==court_resize.TYPE:
                     preview=court_resize.preview(head["model"],model,operation,n)
@@ -1046,6 +1076,9 @@ class Handler(BaseHTTPRequestHandler):
             if operation["type"]=="courtyard_entry_relocate" and "courtyard_review" in draft:
                 draft["courtyard_review"]={**draft["courtyard_review"],
                                           "current_entry":{"side":operation["to_side"],"source":"explicit_edit"}}
+            if operation["type"]==room_link.TYPE:
+                room_link.check_single_added(head["model"],model)
+                draft["room_link_host_reservation"]=operation["host"]
             if operation["type"] in ("courtyard_interior_screen_add","courtyard_interior_passage_move"):
                 interior.check_scope(head["model"],model)
             result=commit(project,draft)
@@ -1136,9 +1169,9 @@ class Handler(BaseHTTPRequestHandler):
             design=context_for(head)
             if policy["exterior_locked"]:
                 try:
-                    interior.check_scope(before,after)
+                    room_link.check_interior_restore(before,after)
                 except InputError as exc:
-                    raise InputError("The exterior is locked. Only an in-room screen change can be restored while the exterior is locked.") from exc
+                    raise InputError("The exterior is locked. Only an in-room screen or a genuinely internal room passage can be restored while the exterior is locked.") from exc
             locks=policy.get("layer_locks",[])
             allowed=layer_locks.catalog(after)
             missing=sorted(r["id"] for r in locks if layer_locks.target(r) not in allowed)
