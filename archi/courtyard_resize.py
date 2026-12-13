@@ -13,11 +13,44 @@ _RX=re.compile(rf"(?:please\s+)?resize\s+the\s+(?:open\s+)?court\s+to\s+{_NUM}\s
                rf"east\s*[-–]\s*west\s+by\s+{_NUM}\s+north\s*[-–]\s*south\s*\.?",re.I)
 
 
-def recognize(instruction):
+_WIDTH=re.compile(rf"(?:please\s+)?resize\s+the\s+(?:open\s+)?court\s+to\s+{_NUM}\s+"
+                  rf"east\s*[-–]\s*west\s+wide\s*\.?",re.I)
+_ALT=re.compile(rf"(?:please\s+)?compare\s+court\s+widths\s+of\s+{_NUM}\s+and\s+{_NUM}\s+"
+                rf"east\s*[-–]\s*west\s*,\s*keeping\s+the\s+footprint\s*\.?",re.I)
+
+
+def _mm(n,u):
+    return Decimal(n)*_FACTORS[u.lower()]
+
+
+def recognize(instruction, model=None):
     if isinstance(instruction,str) and len(instruction)<=200:
         if match:=_RX.fullmatch(instruction.strip()):
-            return [float(Decimal(n)*_FACTORS[u.lower()]) for n,u in zip(match.groups()[::2],match.groups()[1::2])]
+            return [float(_mm(n,u)) for n,u in zip(match.groups()[::2],match.groups()[1::2])]
+        if model is not None and (match:=_WIDTH.fullmatch(instruction.strip())):
+            return [float(_mm(*match.groups())),dims(model)[1]]
     return None
+
+
+def recognize_alternatives(instruction):
+    if isinstance(instruction,str) and len(instruction)<=220:
+        match=_ALT.fullmatch(instruction.strip())
+        if match:
+            widths=[(_mm(n,u),f"Resize the open court to {n} {u.lower()} east-west wide")
+                    for n,u in zip(match.groups()[::2],match.groups()[1::2])]
+            if abs(widths[0][0]-widths[1][0])<=Decimal("0.000001"):
+                raise InputError("Compare two distinct explicit east-west court widths.")
+            return [(float(w),command) for w,command in widths]
+    return None
+
+
+def require_eligible(before):
+    if "court_center_mm" in before["input"]:
+        raise InputError("Court resize is not yet supported for measured off-center projects.")
+    if before.get("room_link"):
+        raise InputError("Court resize is unavailable with an existing room link; it would move that reviewed divider.")
+    if before.get("room_roof"):
+        raise InputError("Court resize is unavailable once a room roof is present; the inner roof edge would also change.")
 
 
 def dims(model):
@@ -32,12 +65,7 @@ def unchanged_baseline(before,after):
 
 
 def prepare(before,requested):
-    if "court_center_mm" in before["input"]:
-        raise InputError("Court resize is not yet supported for measured off-center projects.")
-    if before.get("room_link"):
-        raise InputError("Court resize is unavailable with an existing room link; it would move that reviewed divider.")
-    if before.get("room_roof"):
-        raise InputError("Court resize is unavailable once a room roof is present; the inner roof edge would also change.")
+    require_eligible(before)
     original=dims(before)
     if max(abs(a-b) for a,b in zip(original,requested))<=1e-6:
         raise InputError("The court already has those dimensions.")
@@ -65,23 +93,34 @@ def check_scope(before,after):
     return ids
 
 
-def preview(before,after,op,revision):
-    from model import mesh_data, solids
+def verify_native(before,after,revision,*,before_shapes=None,after_shapes=None):
+    from model import solids
     from revision_diff import compare_revisions
 
     keys=check_scope(before,after)
-    a,b=solids(before),solids(after)
+    a=solids(before) if before_shapes is None else before_shapes
+    b=solids(after) if after_shapes is None else after_shapes
     if a.keys()!=b.keys():
         raise InputError("Court resize must preserve all native layer identities.")
     diff=compare_revisions(a,b,from_revision=revision,to_revision=revision)
-    changed={q["layer"] for q in diff["layers"] if q["status"]=="modified"}
-    if changed!=keys:
+    changed=[q for q in diff["layers"] if q["status"]!="unchanged"]
+    if (any(q["status"]!="modified" for q in changed)
+            or {q["layer"] for q in changed}!=keys):
         raise InputError("Could not verify the exact changed and unchanged native CAD layers for this resize.")
-    ordered=sorted(keys)
-    meshes=mesh_data({k:b[k] for k in ordered})
+    return b,changed
+
+
+def tradeoffs(before,after,op):
     old,new=op["from_mm"],op["to_mm"]
+    return {"from_mm":old,"to_mm":new,"from_area_mm2":old[0]*old[1],"to_area_mm2":new[0]*new[1],
+            "rooms":[{"room":x["id"],"from_area_mm2":x["area_mm2"],"to_area_mm2":y["area_mm2"]}
+                     for x,y in zip(before["rooms"],after["rooms"])]}
+
+
+def preview(before,after,op,revision):
+    from model import mesh_data
+    b,changed=verify_native(before,after,revision)
+    ordered=sorted(q["layer"] for q in changed)
+    meshes=mesh_data({k:b[k] for k in ordered})
     return {"model":after,"base_revision":revision,"units":"mm","layer_id":ordered[0],
-            "mesh":meshes[0],"meshes":meshes,"changes":[q for q in diff["layers"] if q["layer"] in changed],
-            "change":{"from_mm":old,"to_mm":new,"from_area_mm2":old[0]*old[1],"to_area_mm2":new[0]*new[1],
-                      "rooms":[{"room":x["id"],"from_area_mm2":x["area_mm2"],"to_area_mm2":y["area_mm2"]}
-                               for x,y in zip(before["rooms"],after["rooms"])]}}
+            "mesh":meshes[0],"meshes":meshes,"changes":changed,"change":tradeoffs(before,after,op)}

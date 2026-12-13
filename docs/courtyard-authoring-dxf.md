@@ -72,3 +72,18 @@ court resize and separate concept roof; where supported, existing
 signed room edits are revalidated on their actual geometry. The source
 southwest offset identifies a drawing datum, not georeferencing or
 survey compliance.
+
+### Compare two proposed widths
+
+On an eligible saved centered authoring project, use one explicit request
+such as `Compare court widths of 4.8 m and 3.9 m east-west, keeping the footprint`.
+Archi checks those two exact requests against the same saved model. Both
+keep the original footprint and north–south court depth; each shows the
+exact derived room and court area differences or the reason that
+requested width is unavailable. It does not suggest a substitute width,
+select a winner, or make claims about ventilation, occupancy or compliance.
+
+The comparison itself does not save. Selecting an available width opens
+the usual native single-edit preview. Only the subsequent signed Save
+creates one revision. Existing exterior and layer protection, roof
+limitations, physical fit and archive rules apply as before.

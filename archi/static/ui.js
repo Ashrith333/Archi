@@ -11,7 +11,7 @@ let courtyardReview=null;
 let snapshotReview=null,snapshotEpoch=0,separateSourceMode="snapshot";
 let underlayReview=null,underlayEpoch=0;
 let restoreReview=null,restoreEpoch=0;
-let chatProposalSerial=0,entryClarification=null;
+let chatProposalSerial=0,entryClarification=null,courtOptions=null;
 let viewerMode="model", sheetCatalog=[], activeSheet="A101", sheetSeq=0, sheetZoom=100, returnInspector="layers";
 const exportScope=$("export-scope");
 const defaultExportDetails=$("export-details-text").textContent;
@@ -348,6 +348,7 @@ function showInspector(which){
   if(which==="history")refreshHistory();
 }
 function inspectFromHeader(which){
+  if(courtOptions&&(which==="context"||which==="history"))clearEntryClarification();
   const next=workspace.dataset.inspector===which?"closed":which;
   showInspector(next);
   if(next!=="closed"&&window.matchMedia("(max-width: 1020px)").matches){
@@ -402,6 +403,7 @@ function setBusy(v){
   updateWidthTweak();
   updateScreenPassage();
   for(const button of $("entry-clarification-options").querySelectorAll("button"))button.disabled=v||historical;
+  for(const button of $("court-alternative-options").querySelectorAll("button"))button.disabled=v||historical||separatePreview;
   $("rule-lock-action").disabled=v||!project||historical||separatePreview;
   $("context-controls").disabled=v||!project||historical||separatePreview;
   $("ask-assumptions").disabled=v||!project||historical||separatePreview;
@@ -1433,8 +1435,60 @@ function showGeometryProposal(show){
 function clearEntryClarification(){
   chatProposalSerial++;
   entryClarification=null;
+  courtOptions=null;
   $("entry-clarification").hidden=true;
   $("entry-clarification-options").replaceChildren();
+  $("court-alternatives").hidden=true;
+  $("court-alternative-options").replaceChildren();
+}
+function showCourtOptions(result,requestId){
+  const {id,revision,options}=result, model=courtyardGraph();
+  if(!model||!project.project_features?.courtyard_court_alternatives||result.committed!==false||
+    id!==project.id||revision!==project.revision||!Array.isArray(options)||options.length!==2||
+    !options.every((option,i)=>option?.id===`option_${i+1}`&&Number.isFinite(option.width_mm)&&option.width_mm>0&&
+      ["available","unavailable"].includes(option.status)))
+    throw Error("The proposed widths could not be matched to this saved revision.");
+  const make=(tag,value)=>{const n=document.createElement(tag);n.textContent=value||"";return n;};
+  const format=new Intl.NumberFormat("en",{maximumFractionDigits:8});
+  const mm=n=>format.format(n)+" mm", area=n=>format.format(n/1000000)+" m²";
+  const rows=[];
+  for(const option of options){
+    const row=make("article"), width=mm(option.width_mm);
+    row.dataset.courtOption=option.id;
+    row.append(make("h4",width+(option.status==="unavailable"?" · Unavailable":" · Available to preview")));
+    if(option.status==="unavailable"){
+      if(typeof option.reason!=="string"||!option.reason)throw Error("No failure reason was provided for this width.");
+      row.append(make("p",option.reason));
+    }else{
+      const {metrics,instruction}=option;
+      const match=typeof instruction==="string"&&/^Resize the open court to (\d+(?:\.\d+)?)\s*(mm|cm|m|in|ft) east-west wide\.?$/i.exec(instruction);
+      const factors={mm:1,cm:10,m:1000,in:25.4,ft:304.8};
+      if(!match||Math.abs(Number(match[1])*factors[match[2].toLowerCase()]-option.width_mm)>1e-6||
+        !Number.isFinite(metrics?.court_area_mm2)||!Number.isFinite(metrics?.court_delta_mm2)||!Array.isArray(metrics?.room_changes)||
+        metrics.room_changes.some(change=>!model.rooms.some(r=>r.id===change.room)||
+          !Number.isFinite(change.from_area_mm2)||!Number.isFinite(change.to_area_mm2)))
+        throw Error("An available width was missing its verified dimensions or areas.");
+      const change=metrics.court_delta_mm2;
+      row.append(make("p",`Open court: ${area(metrics.court_area_mm2)} (${change>0?"+":change<0?"−":""}${area(Math.abs(change))} vs saved).`));
+      const list=make("ul");
+      for(const change of metrics.room_changes){
+        const room=model.rooms.find(r=>r.id===change.room);
+        list.append(make("li",`${room.name}: ${area(change.from_area_mm2)} → ${area(change.to_area_mm2)}`));
+      }
+      if(list.children.length)row.append(list);
+      const action=make("button",`Preview ${width} width`);action.type="button";action.disabled=busy;
+      action.addEventListener("click",()=>{
+        if(busy||snapshotReview||isHistorical(project)||courtOptions?.id!==project?.id||
+          courtOptions.revision!==project.revision||courtOptions.requestId!==requestId)return;
+        $("instruction").value=instruction;$("plan-form").requestSubmit();
+      });
+      row.append(action);
+    }
+    rows.push(row);
+  }
+  courtOptions={id,revision,requestId};
+  $("court-alternative-options").replaceChildren(...rows);
+  $("court-alternatives").hidden=false;
 }
 function showEntryClarification(result,requestId){
   const {id,revision,current_side,choices}=result;
@@ -1551,6 +1605,11 @@ $("plan-form").addEventListener("submit",async e=>{
       showEntryClarification(result,requestId);
       chatSay("");
       status("Choose a wall to preview the entrance move. Nothing has changed.");
+      return;
+    }
+    if(result.kind==="court_alternatives"){
+      showCourtOptions(result,requestId);chatSay("");
+      status("Court-width options are unsaved. Choose one to preview; nothing has changed.");
       return;
     }
     if(result.kind==="context_answer"){
@@ -1865,6 +1924,7 @@ $("plan-form").addEventListener("submit",async e=>{
   finally{
     setBusy(false);
     if(entryClarification?.requestId===requestId)$("entry-clarification-options").querySelector("button")?.focus();
+    if(courtOptions?.requestId===requestId)$("court-alternative-options").querySelector("button")?.focus();
     if(requestId===chatProposalSerial&&(courtyardWidthReview()||courtyardScreenReview()||courtyardRoomLinkReview())&&window.matchMedia("(max-width: 700px)").matches)
       $("instruction-preview").scrollIntoView({block:"nearest"});
   }
@@ -2086,6 +2146,8 @@ function updateRules(){
   resizeHelp.textContent=offset?"The measured court position is preserved. Court resize and the concept room roof are not available for an offset court.":
     canResize?(locked?"Open court resize: unlock the exterior in Project rules first.":"To resize the open court, give both dimensions with units and directions, e.g. “Resize the open court to 4.8 m east-west by 3.2 m north-south”."):
     "Open court resize is unavailable with a room roof: resizing would also change its inner edge.";
+  if(!locked&&project?.project_features?.courtyard_court_alternatives)
+    resizeHelp.textContent="To compare two unsaved widths, try “Compare court widths of 4.8 m and 3.9 m east-west, keeping the footprint”.";
   $("rule-lock-chip").hidden=!locked;
   $("rule-lock-action").textContent=locked?"Unlock exterior":"Lock exterior";
   if(courtyardGraph()){

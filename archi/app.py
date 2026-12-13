@@ -181,6 +181,7 @@ def capabilities(revision):
         if offcenter:
             response["court_position"]=court_position(model)
         response["policy"].setdefault("layer_locks",[])
+        response["project_features"]["courtyard_court_alternatives"]=response["project_features"]["courtyard_court_resize"]
         response["project_features"]["layer_locks"]=True
         response["layer_lock_targets"],response["layers"]=layer_locks.describe(
             model,response["policy"]["layer_locks"],response["layers"])
@@ -942,6 +943,42 @@ class Handler(BaseHTTPRequestHandler):
             return {"model":model,"warnings":warnings,"planner":BRIEF_PLANNER}
         source={"kind":"brief","method":BRIEF_METHOD,"sha256":digest}
         return self.create_project(model,warnings,BRIEF_PLANNER,source)
+    def court_alternatives(self,pid,head,widths):
+        before=head["model"]
+        if not is_courtyard(before) or head["source"]["kind"]!=authoring.SOURCE:
+            raise InputError("Court alternatives require a measured centered courtyard DXF project.")
+        active=policy_for(head)
+        if active["exterior_locked"]:
+            raise InputError("The exterior is locked. Court alternatives change room-to-open-walk boundaries; use Unlock exterior to review them.")
+        court_resize.require_eligible(before)
+        n=head["revision"]
+        baseline=solids(before)
+        depth=court_resize.dims(before)[1]
+        choices=[]
+        for i,(width,instruction) in enumerate(widths,1):
+            row={"id":f"option_{i}","width_mm":width}
+            try:
+                candidate,op=court_resize.prepare(before,[width,depth])
+                layer_locks.require_editable(before,candidate,active.get("layer_locks",[]))
+                prepared=solids(candidate)
+                preflight_courtyard_drawings(candidate,n,shapes=prepared)
+                _,changes=court_resize.verify_native(before,candidate,n,before_shapes=baseline,after_shapes=prepared)
+                trade=court_resize.tradeoffs(before,candidate,op)
+                row.update(status="available",instruction=instruction,
+                           metrics={"court_area_mm2":trade["to_area_mm2"],
+                                    "court_delta_mm2":trade["to_area_mm2"]-trade["from_area_mm2"],
+                                    "room_changes":trade["rooms"],
+                                    "changed_layers":sorted(q["layer"] for q in changes)})
+            except InputError as exc:
+                row.update(status="unavailable",reason=str(exc))
+            choices.append(row)
+        self.json({"kind":"court_alternatives","id":pid,"revision":n,"committed":False,
+                   "summary":"These are unsaved east–west courtyard width options, not project revisions.",
+                   "options":choices,"notes":[
+                    "Room and walk boundaries adjust with the east–west court width. The north–south court dimension, outside enclosure and hosted exterior openings remain fixed.",
+                    "Choose an available option to request its separate native preview and signed approval.",
+                   ]})
+
     def chat_edit(self, pid, project, action):
         body=self.get_json(unique_keys=True)
         apply=action=="chat/apply"
@@ -955,6 +992,11 @@ class Handler(BaseHTTPRequestHandler):
             n=head["revision"]
             if target!=n:
                 self.json({"error":"Current revision has changed. Review a new proposal.","revision":n},409)
+                return
+            if alternatives:=court_resize.recognize_alternatives(instruction):
+                if apply:
+                    raise InputError("Alternatives are read-only. Choose one width and review it separately.")
+                self.court_alternatives(pid,head,alternatives)
                 return
             if is_drawing_set_request(instruction):
                 require_frame_output(head["model"],"drawing-set")
@@ -1000,7 +1042,7 @@ class Handler(BaseHTTPRequestHandler):
                     reserved=head.get("room_link_host_reservation")
                     if reserved and reserved!=operation["host"]:
                         raise InputError("This project has reserved its one room-passage identity on another divider. Restore that link instead.")
-                elif target_court:=court_resize.recognize(instruction):
+                elif target_court:=court_resize.recognize(instruction,head["model"]):
                     if head["source"]["kind"]!=authoring.SOURCE:
                         raise InputError("Court resize requires a measured courtyard DXF project.")
                     if active["exterior_locked"]:
@@ -1038,7 +1080,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise InputError("That W mark remains reserved by the project history. Choose a new mark.")
                     model,operation=add_courtyard_window(head["model"],request)
                 else:
-                    raise InputError("Specify a courtyard entrance move, an exterior aperture, one named window width, a timber grid, glazing for one framed mark, a two-window move, a concept room roof, a measured court resize, an in-room screen or a passage between adjacent rooms.")
+                    raise InputError("Specify a courtyard entrance move, an exterior aperture, one named window width, a timber grid, glazing for one framed mark, a two-window move, a concept room roof, a measured court resize or width comparison, an in-room screen or a passage between adjacent rooms.")
                 review_models=[head["model"],model]
             elif style:=parse_window_style(instruction,head["model"]):
                 require_exterior_editable(active)
