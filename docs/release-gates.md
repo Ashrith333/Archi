@@ -19,3 +19,6 @@ feature controls that are present in the UI.
 5. **Release review:** use the same input/prompt across products where permitted;
    compare task success, correctness and time to verified handoff. Report
    pass/fail/not tested, and reserve final acceptance for the product owner.
+
+The [iterative design benchmark](iterative-workflow-acceptance.md) is the
+end-to-end acceptance flow for chat, revision continuity, and drawing handoff.

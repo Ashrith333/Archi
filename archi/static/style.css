@@ -79,3 +79,26 @@ body[data-stage=start] .canvas-panel:has(#status[data-idle=true]){display:none}
 #partition-controls{margin:6px 0 0;padding:0;border:0;min-width:0}.partition-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}.partition-check{display:flex;align-items:center;gap:6px;margin-top:12px}.partition-check input{width:auto;accent-color:var(--accent)}.partition-note{margin:6px 0 2px}.partition-note[data-error=true]{color:#a1382a}
 
 .chat-turns{list-style:none;margin:10px 0 7px;padding:0;display:grid;gap:4px;max-height:186px;overflow:auto}.chat-turns li{display:grid;gap:2px;border:1px solid var(--line);border-radius:6px;background:#f6faf8;padding:6px 7px;color:var(--ink);font-size:11px}.chat-turns li small{color:var(--muted)}.chat-context{margin:6px 0 2px}.chat-context:empty{display:none}.chat-context[data-error=true]{color:#7e2419}.chat-review{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}
+
+.proposal-badge{background:#f6ebdb;color:#77451c;border-color:#d7b688}.history-menu button{display:grid;gap:3px}.history-menu button small{color:var(--muted);font-weight:500}.history-menu{max-height:390px;overflow:auto}.preview-copy{margin:6px 0 0}.preview-copy[hidden]{display:none!important}
+
+
+/* Quiet, drawing-led workspace. Controls use contrast only when selected. */
+:root{color:#202939;background:#f3f2ef;--panel:#fffdfa;--line:#e7e4de;--line-strong:#dbd8d2;--ink:#202939;--muted:#5a6370;--accent:#2a4c83;--accent-deep:#203a65;--tint:#edf1f8}
+.appbar{background:var(--panel)}.brand-mark{background:var(--accent)}
+.sidebar,.canvas-panel{border-radius:10px;background:var(--panel)}
+.workspace-command[aria-expanded=true]{border-color:#9eacc2;background:var(--tint)}
+button:not(:disabled):hover,.export-list a[href]:hover{background:#f1f3f7}
+button.primary:not(:disabled):hover,.jump-export:hover{background:var(--accent-deep)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,canvas:focus-visible{outline-color:var(--accent)}
+.view{background-color:#eae9e6;background-image:linear-gradient(90deg,#a9aebb28 1px,transparent 1px),linear-gradient(#a9aebb28 1px,transparent 1px),radial-gradient(circle at 50% 42%,#fdfcf9,#efeeea 66%,#e7e7e4)}
+.hint{background:#faf9f6e6}.layer-group h3,.layer-solo{color:var(--muted)}
+.layer-row:hover,.layer-solo[aria-pressed=true]{background:var(--tint)}
+.layer-row[data-selected=true],.layer-solo[aria-pressed=true],.history-menu button[aria-current=true]{border-color:#a6b3c9;background:var(--tint)}
+.chat-turns li{background:#f5f4f1}
+#plan-form textarea{width:100%;display:block;min-height:64px;resize:vertical;border:1px solid var(--line-strong);border-radius:7px;background:#fff;color:var(--ink);padding:8px 9px;font:inherit;font-size:13px}
+.composer-tools{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
+.composer-tools small{color:var(--muted);font-size:10px}
+.composer-tools button{margin:0;flex:none}
+.instruction-preview{border-color:#d5b996;background:#fcf3e7;color:#3d352f}
+@media(max-width:600px){#proposal-badge{font-size:9px;letter-spacing:.025em;padding:5px}}

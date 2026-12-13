@@ -6,9 +6,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
-                   export_step, glb, layer_catalog, parse, sheets, solids, validate, validate_sheet_window)
+                   export_step, glb, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
 from intent import operation_summary, parse_chat_move, parse_move
-from partition import valid_partition_mark, valid_partition_door_mark
+from partition import partition_layer_id, valid_partition_mark, valid_partition_door_mark
 from dxf_import import parse_dxf
 from dxf_export import write_dxf_plan, write_dxf_exchange
 from ifc_import import ifc_intake_available, read_ifc
@@ -272,6 +272,35 @@ def chat_token(pid,revision,instruction,operation):
     return hmac.new(CHAT_SIGNING_KEY,signed,hashlib.sha256).hexdigest()
 
 
+def chat_geometry_preview(base, candidate, operation, revision):
+    """Build one in-memory candidate layer and compare its actual CAD occupancy."""
+    from revision_diff import compare_revisions
+
+    if operation["type"]=="opening_center_shift":
+        opening=next((o for o in base["openings"] if o["id"]==operation["opening"]),None)
+        if opening is None:
+            raise InputError("The reviewed opening is not present in its base revision.")
+        layer=opening["wall"]
+    elif operation["type"]=="partition_doorway_move":
+        layer=partition_layer_id(operation["partition_id"])
+    else:
+        raise InputError("This typed operation has no geometry preview.")
+    # Called only while the project lock is held. Both graphs use the same
+    # canonical solid pipeline as section, STEP and committed mesh generation.
+    before=solids(base)
+    after=solids(candidate)
+    if layer not in before or layer not in after:
+        raise InputError("The reviewed change has no matching CAD layer.")
+    delta=compare_revisions({layer:before[layer]},{layer:after[layer]},
+                            from_revision=revision,to_revision=revision)
+    row,=delta["layers"]
+    if row["status"]!="modified":
+        raise InputError("The requested move is too small to verify an exact CAD geometry change.")
+    mesh,=mesh_data({layer:after[layer]})
+    return {"base_revision":revision,"layer_id":layer,"units":"mm","mesh":mesh,
+            "change":{"method":delta["method"],**{k:v for k,v in row.items() if k!="layer"}}}
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads=True
 
@@ -369,9 +398,9 @@ class Handler(BaseHTTPRequestHandler):
             operation["origin"]="chat"
             token=chat_token(pid,n,instruction,operation)
             if not apply:
-                solids(model)
+                preview=chat_geometry_preview(head["model"],model,operation,n)
                 self.json({"id":pid,"revision":n,"operation":operation,"summary":operation_summary(operation),
-                           "proposal_token":token,"committed":False})
+                           "proposal_token":token,"committed":False,"preview":preview})
                 return
             if not hmac.compare_digest(supplied,token):
                 raise InputError("This proposal cannot be used for that instruction and revision. Review a new proposal.")

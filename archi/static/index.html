@@ -65,13 +65,15 @@
       <p id="chat-context" class="subtle chat-context" aria-live="polite"></p>
       <form id="plan-form">
         <label for="instruction">Describe one opening move</label>
-        <input id="instruction" type="text" maxlength="200" placeholder="Move D01 300 mm east" required disabled>
-        <button id="plan-edit" type="submit" disabled>Preview instruction</button>
+        <textarea id="instruction" rows="3" maxlength="200" placeholder="Ask to make a change…" required disabled></textarea>
+        <div class="composer-tools"><small>Example: Move D01 300 mm east</small><button class="primary" id="plan-edit" type="submit" aria-label="Preview instruction" disabled>Preview</button></div>
       </form>
       <p id="chat-status" class="subtle chat-context" role="status" aria-live="polite" hidden></p>
       <button id="chat-latest" type="button" hidden>Load latest saved version</button>
       <div id="instruction-preview" class="instruction-preview" hidden>
         <strong>Proposed change</strong><p id="instruction-preview-text"></p>
+        <p id="preview-change" class="subtle" hidden></p>
+        <div class="chat-review"><button id="preview-toggle" type="button" hidden>Show saved model</button></div>
         <div class="chat-review"><button id="chat-save" class="primary" type="button" disabled>Save to this project</button>
         <button id="chat-cancel" type="button">Cancel</button></div>
       </div>
@@ -123,30 +125,11 @@
         </fieldset>
       </details>
     </section>
-    <section id="history-panel" class="sidebar-section history-section" aria-label="Version history" hidden>
-      <div class="section-title"><h2>Version history</h2></div>
-      <p id="history-status" class="subtle" role="status" aria-live="polite"></p>
-      <ol id="history-list" class="history-menu"></ol>
-      <form id="restore-form">
-        <label for="restore-revision">Restore revision as new</label>
-        <div class="restore-fields"><input id="restore-revision" type="number" min="1" step="1" required disabled><button id="restore" type="submit" disabled>Restore revision</button></div>
-      </form>
-      <details id="compare-tools" class="compare-tools">
-        <summary>Compare geometry</summary>
-        <form id="compare-form" class="compare-fields">
-          <div><label for="compare-from">Earlier view</label><select id="compare-from" required></select></div>
-          <div><label for="compare-to">Compare with</label><select id="compare-to" required></select></div>
-          <button type="submit" id="compare-run" disabled>Compare</button>
-        </form>
-        <p id="compare-status" role="status" aria-live="polite" class="subtle">Choose two saved revisions.</p>
-        <ul id="compare-layers" class="compare-results" hidden></ul>
-      </details>
-    </section>
   </aside>
   <section class="canvas-panel" aria-label="Model workspace">
     <div class="canvas-head">
       <div><h2>Model</h2></div>
-      <div class="revision-tools"><span id="revision" class="badge">NO REVISION</span>
+      <div class="revision-tools"><span id="proposal-badge" class="badge proposal-badge" hidden>UNSAVED PREVIEW</span><span id="revision" class="badge">NO REVISION</span>
         <button type="button" id="return-latest" hidden>Back to latest</button></div>
     </div>
     <div class="view">
@@ -160,7 +143,7 @@
       <canvas id="geometry" width="1100" height="700" aria-label="Interactive solid preview. Use arrow keys or drag to rotate." tabindex="0"></canvas>
       <div id="empty-view" class="empty-state"><div class="empty-symbol" aria-hidden="true"><svg viewBox="0 0 88 88" width="76" height="76" fill="none"><path d="M44 11 73 27v34L44 77 15 61V27L44 11Z" stroke="currentColor" stroke-width="1.5"/><path d="m15 27 29 17 29-17M44 44v33" stroke="currentColor" stroke-width="1.5"/><path d="M44 11v33m-29 17 29-17 29 17" stroke="currentColor" opacity=".35" stroke-dasharray="4 4"/></svg></div><strong>Make space for your drawing.</strong><span>Upload a supported PDF, DXF, or IFC4 to see the solids here.</span></div>
       <div id="no-layers" class="empty-state" hidden><strong>No visible layers</strong><span>Use Show all in the Layers panel to bring them back.</span></div>
-      <div class="viewport-footer"><span class="hint">DRAG TO ORBIT · MM</span><span id="view-layer-count" class="hint">NO SOLIDS</span></div>
+      <div class="viewport-footer"><span id="proposal-guide" class="hint" hidden>AMBER = PROPOSED CHANGE · NOT SAVED</span><span id="orbit-guide" class="hint">DRAG TO ORBIT · MM</span><span id="view-layer-count" class="hint">NO SOLIDS</span></div>
     </div>
     <div class="model-info">
       <p id="status" data-idle="true" role="status" aria-live="polite">Ready for a source drawing.</p>
@@ -200,6 +183,27 @@
       <div class="layer-toolbar"><span id="layer-count">No layers yet</span><button id="layers-show-all" type="button" disabled>Show all</button></div>
       <div id="layer-list"><p class="subtle">Layers appear after a model is built.</p></div>
       <p id="layer-focus" class="subtle" aria-live="polite">Select a layer to highlight it.</p>
+    </section>
+    <section id="history-panel" class="sidebar-section history-section" aria-label="Version history" hidden>
+      <p id="history-status" class="subtle" role="status" aria-live="polite"></p>
+      <ol id="history-list" class="history-menu"></ol>
+      <details id="restore-tools" class="compare-tools">
+        <summary>Restore a version</summary>
+      <form id="restore-form">
+        <label for="restore-revision">Restore revision as new</label>
+        <div class="restore-fields"><input id="restore-revision" type="number" min="1" step="1" required disabled><button id="restore" type="submit" disabled>Restore revision</button></div>
+      </form>
+      </details>
+      <details id="compare-tools" class="compare-tools">
+        <summary>Compare geometry</summary>
+        <form id="compare-form" class="compare-fields">
+          <div><label for="compare-from">Earlier view</label><select id="compare-from" required></select></div>
+          <div><label for="compare-to">Compare with</label><select id="compare-to" required></select></div>
+          <button type="submit" id="compare-run" disabled>Compare</button>
+        </form>
+        <p id="compare-status" role="status" aria-live="polite" class="subtle">Choose two saved revisions.</p>
+        <ul id="compare-layers" class="compare-results" hidden></ul>
+      </details>
     </section>
     <section class="sidebar-section export-panel" id="export-panel" aria-label="Export files" hidden>
       <label for="export-scope">Geometry export scope</label>

@@ -6,7 +6,7 @@ const WALLS=["north","east","south","west"], FORMAT_FALLBACK=["step","glb","pdf"
 let project=null, meshes=[], azimuth=INITIAL_AZIMUTH, elevation=INITIAL_ELEVATION, busy=false;
 let sourceTitle="", layerData=[], visibility=new Map(), layerElements=new Map();
 let selectedLayer=null, isolatedLayer=null, preIsolate=null;
-let reviewedBrief=null, reviewedChat=null, chatSerial=0;
+let reviewedBrief=null, reviewedChat=null, chatSerial=0, savedChangeSummaries=new Map(), showProposedGeometry=false;
 const exportScope=$("export-scope");
 function layerId(mesh){return mesh.layer||mesh.name;}
 function isPartitionLayer(id){return id.startsWith("partition_");}
@@ -91,7 +91,7 @@ function updateLayers(){
   if($("layer-focus").textContent!==nextFocus) $("layer-focus").textContent=nextFocus;
   canvas.dataset.visibleParts=count;
   if(selectedLayer)canvas.dataset.selectedLayer=selectedLayer;else delete canvas.dataset.selectedLayer;
-  $("no-layers").hidden=!project||count!==0;
+  $("no-layers").hidden=!project||count!==0||showProposedGeometry;
   updateExports();if(!measurePanel.hidden) refreshMeasureChoices();draw();
 }
 $("layers-show-all").addEventListener("click",()=>{
@@ -144,9 +144,12 @@ function showInspector(which){
   inspector.hidden=which==="closed";
   $("open-layers").setAttribute("aria-expanded",String(which==="layers"));
   $("open-export").setAttribute("aria-expanded",String(which==="export"));
+  $("open-history").setAttribute("aria-expanded",String(which==="history"));
   $("layer-panel").hidden=which!=="layers";
   $("export-panel").hidden=which!=="export";
-  $("inspector-title").textContent=which==="export"?"Export files":"Layers";
+  historyPanel.hidden=which!=="history";
+  $("inspector-title").textContent={history:"Version history",export:"Export files"}[which]||"Layers";
+  if(which==="history")refreshHistory();
 }
 function inspectFromHeader(which){
   const next=workspace.dataset.inspector===which?"closed":which;
@@ -157,12 +160,7 @@ function inspectFromHeader(which){
 }
 $("open-layers").addEventListener("click",()=>inspectFromHeader("layers"));
 $("open-export").addEventListener("click",()=>inspectFromHeader("export"));
-$("open-history").addEventListener("click",()=>{
-  historyPanel.hidden=!historyPanel.hidden;
-  $("open-history").setAttribute("aria-expanded",String(!historyPanel.hidden));
-  if(!historyPanel.hidden&&project)refreshHistory();
-  if(!historyPanel.hidden&&window.matchMedia("(max-width: 1020px)").matches)historyPanel.scrollIntoView({block:"nearest"});
-});
+$("open-history").addEventListener("click",()=>inspectFromHeader("history"));
 $("new-model").addEventListener("click",()=>{
   sourceSection.hidden=!sourceSection.hidden;
   $("new-model").setAttribute("aria-expanded",String(!sourceSection.hidden));
@@ -342,14 +340,18 @@ async function refreshHistory(){
   try{
     const data=await request(route("/history"));
     if(token!==historyToken||project?.id!==id)return;
-    historyStatus.textContent=data.complete?"Choose a revision to inspect.":"Some history is unavailable.";
+    historyStatus.textContent=data.complete?"Open an earlier version without changing the latest.":"Some history is unavailable.";
     syncCompareRevisions(data.revisions);
     historyList.replaceChildren(...data.revisions.map(row=>{
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
       const change={import:"Created",opening_center_shift:"Opening moved",partition_add:"Partition added",
         partition_doorway_move:"Interior doorway moved",partition_remove:"Partition removed",restore:"Restored"}[row.operation];
-      button.textContent=["Revision "+row.revision,row.current?"Latest":null,change].filter(Boolean).join(" · ");
+      const label=document.createElement("strong"), sub=document.createElement("small");
+      label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
+      sub.textContent=savedChangeSummaries.get(row.revision)||change||"Saved revision";
+      sub.dataset.historySummary=row.revision;
+      button.append(label,sub);
       button.dataset.openRevision=row.revision;
       if(row.revision===project.revision)button.setAttribute("aria-current","true");
       button.addEventListener("click",()=>openSavedProject(id,row.revision));
@@ -417,6 +419,9 @@ async function load(data){
   $("return-latest").hidden=!isHistorical(data);
   $("partition-readonly").hidden=!isHistorical(data);
   if(reset){
+    savedChangeSummaries=new Map();
+    $("restore-tools").open=false;
+    $("compare-tools").open=false;
     $("partition-tools").open=false;
     $("partition-add").reset();
     $("partition-mode").value="add";
@@ -527,10 +532,28 @@ $("brief-build").addEventListener("click",async()=>{
   }catch(error){showBriefError(error);}
   finally{setBusy(false);}
 });
+function showGeometryProposal(show){
+  const preview=reviewedChat?.preview;
+  showProposedGeometry=Boolean(show&&preview?.mesh);
+  const hasPreview=Boolean(preview?.mesh);
+  $("proposal-badge").hidden=!showProposedGeometry;
+  $("proposal-guide").hidden=!showProposedGeometry;
+  $("orbit-guide").hidden=showProposedGeometry;
+  $("preview-toggle").hidden=!hasPreview;
+  $("preview-toggle").textContent=showProposedGeometry?"Show saved model":"Show proposed model";
+  $("preview-toggle").setAttribute("aria-pressed",String(showProposedGeometry));
+  $("view-section").disabled=!project||hasPreview;
+  $("view-measure").disabled=!project||hasPreview;
+  canvas.dataset.previewLayer=showProposedGeometry?preview.layer_id:"";
+  $("no-layers").hidden=!project||shownLayers().length!==0||showProposedGeometry;
+  draw();
+}
 function clearChatProposal(){
   reviewedChat=null;
   $("instruction-preview").hidden=true;
   $("chat-save").disabled=true;
+  $("preview-change").hidden=true;
+  showGeometryProposal(false);
 }
 function chatSay(message,error=false){
   const box=$("chat-status");
@@ -551,6 +574,11 @@ async function refreshChat(view){
     if(chat.current_revision!==view.revision){
       chatSay("Current revision has changed. Load the latest version before editing.",true);
       return;
+    }
+    savedChangeSummaries=new Map((chat.turns||[]).map(turn=>[turn.revision,turn.summary]));
+    for(const detail of document.querySelectorAll("[data-history-summary]")){
+      const summary=savedChangeSummaries.get(Number(detail.dataset.historySummary));
+      if(summary)detail.textContent=summary;
     }
     const rows=(chat.turns||[]).slice(-6);
     for(const turn of rows){
@@ -591,10 +619,18 @@ $("plan-form").addEventListener("submit",async e=>{
     if(op.type==="opening_center_shift"){
       $("opening").value=op.opening;
       $("delta").value=op.delta_mm;
-      $("exact-edit-panel").open=true;
+      $("exact-edit-panel").open=!result.preview?.mesh;
     }
     $("instruction-preview-text").textContent=result.summary||`${op.opening} centerline: ${op.from_mm} → ${op.to_mm} mm.`;
     $("instruction-preview").hidden=false;
+    if(result.preview?.mesh){
+      setSectionOpen(false);
+      closeMeasure();
+      const label=layerLabel(result.preview.layer_id);
+      $("preview-change").textContent="Amber shows the proposed "+label.toLowerCase()+". Only this layer changes.";
+      $("preview-change").hidden=false;
+      showGeometryProposal(true);
+    }
     chatSay("");
     status(`Proposed: ${op.opening} ${op.from_mm} → ${op.to_mm} mm. No change yet. Save to apply.`);
   }catch(e){chatSay(e.message,true);status(e.message,true);}finally{setBusy(false);}
@@ -606,6 +642,7 @@ $("chat-save").addEventListener("click",async()=>{
   catch(error){clearChatProposal();chatSay(error.message,true);}
   finally{setBusy(false);}
 });
+$("preview-toggle").addEventListener("click",()=>{if(!busy&&reviewedChat)showGeometryProposal(!showProposedGeometry);});
 $("chat-latest").addEventListener("click",()=>{if(project)openSavedProject(project.id);});
 $("chat-cancel").addEventListener("click",()=>{clearChatProposal();chatSay("Not saved.");});
 for(const field of ["instruction","opening","delta"])$(field).addEventListener("input",()=>{clearChatProposal();chatSay("");});
@@ -796,16 +833,19 @@ function draw(){
   ctx.clearRect(0,0,w,h);if(!meshes.length)return;
   const projectPoint=projector();
   const faces=[];
-  for(const p of meshes){
-    const id=layerId(p);if(!visibility.get(id))continue;
+  for(const saved of meshes){
+    const id=layerId(saved), proposal=showProposedGeometry&&id===reviewedChat?.preview?.layer_id;
+    if(!visibility.get(id)&&!proposal)continue;
+    const p=proposal?reviewedChat.preview.mesh:saved;
     const highlight=id===selectedLayer;
     const q=p.vertices.map(projectPoint);
     for(const i of p.triangles){
       const pts=i.map(j=>q[j]); const [A,B,C]=i.map(j=>p.vertices[j]);
       const U=B.map((v,j)=>v-A[j]),V=C.map((v,j)=>v-A[j]),N=[U[1]*V[2]-U[2]*V[1],U[2]*V[0]-U[0]*V[2],U[0]*V[1]-U[1]*V[0]],length=Math.hypot(...N)||1;
       const light=Math.round(149+39*Math.abs((N[0]*.3+N[1]*.35+N[2]*.68)/length)-(p.name==="slab"?25:0));
-      faces.push({pts,depth:pts.reduce((a,b)=>a+b[2],0)/3,color:highlight?`rgb(${light-35},${light+39},${light+16})`:
-        isPartitionLayer(id)?`rgb(${light+45},${light+20},${light-15})`:`rgb(${light-14},${light+17},${light+11})`});
+      faces.push({pts,depth:pts.reduce((a,b)=>a+b[2],0)/3,color:proposal?`rgb(${Math.min(255,light+60)},${light+17},${light-59})`:
+        highlight?`rgb(${light-35},${light-6},${light+28})`:
+        isPartitionLayer(id)?`rgb(${light+39},${light+23},${light+4})`:`rgb(${light-6},${light+4},${light+15})`});
     }
   }
   faces.sort((a,b)=>b.depth-a.depth);

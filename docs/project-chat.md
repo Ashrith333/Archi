@@ -21,8 +21,12 @@ redesign a layout from an open-ended brief. Widths, wall positions, and other
 objects are unchanged by a doorway move. Partition and exact exterior opening
 controls stay available separately.
 
-A preview is read-only and does not write the model. Cancelling it leaves the
-saved revision unchanged. A save is bound to the specific project, reviewed
+A preview is read-only and does not write the model. The amber wall
+shows exact proposed geometry; switch to the saved view to compare before
+you approve. Other objects and exported files still use the saved
+revision. Cancelling leaves the saved revision unchanged. Open **History**
+for precise saved changes and select an older entry to inspect read-only;
+restore and comparison tools open only when needed. A save is bound to the specific project, reviewed
 instruction and current revision. If another tab already saved a change,
 reopen the current revision and review again. Restarting the service clears
 unconfirmed reviews, but saved geometry and context remain.
