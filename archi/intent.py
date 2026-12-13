@@ -123,6 +123,9 @@ def _chat_target(model, name):
 def move_context(model, operation):
     """Only keep the last validated committed move's still-matching target."""
     kind=operation.get("type")
+    if kind=="courtyard_window_group_move":
+        from courtyard_group_shift import group_context as courtyard_context
+        return courtyard_context(model,operation)
     if kind=="window_group_shift":
         return group_context(model,operation)
     if kind not in ("opening_center_shift","partition_doorway_move"):
@@ -228,6 +231,12 @@ def parse_courtyard_entry(instruction):
 def operation_summary(operation):
     """Reconstruct a display message from safe typed data, never a raw input."""
     kind=operation["type"]
+    if kind=="courtyard_window_group_move":
+        wall=operation["host"].removeprefix("outside_")
+        delta=operation["delta_mm"]
+        direction=(("east" if delta>0 else "west") if wall in ("north","south") else ("north" if delta>0 else "south"))
+        marks=", ".join(row["opening"] for row in operation["members"])
+        return f"Moved {marks} on the {wall} wall {abs(delta):.12g} mm {direction}."
     if kind=="courtyard_window_frame_apply":
         return f"Applied a timber-grid frame to {operation['opening']}: six open panes, no glazing."
     if kind=="courtyard_window_add":

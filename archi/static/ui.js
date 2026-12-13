@@ -21,10 +21,12 @@ function courtyardHasSheets(view=project){return Boolean(courtyardGraph(view)&&v
 function courtyardEntryReview(){return reviewedChat?.operation?.type==="courtyard_entry_relocate"?reviewedChat.preview:null;}
 function courtyardWindowReview(){return reviewedChat?.operation?.type==="courtyard_window_add"?reviewedChat.preview:null;}
 function courtyardFrameReview(){return reviewedChat?.operation?.type==="courtyard_window_frame_apply"?reviewedChat.preview:null;}
-function courtyardPlanReview(){return courtyardEntryReview()||courtyardWindowReview()||courtyardFrameReview();}
+function courtyardGroupReview(){return reviewedChat?.operation?.type==="courtyard_window_group_move"?reviewedChat.preview:null;}
+function courtyardPlanReview(){return courtyardEntryReview()||courtyardWindowReview()||courtyardFrameReview()||courtyardGroupReview();}
 function courtyardWindowCapacity(view=project){return view?.project_features?.courtyard_window_capacity===2?2:1;}
 function canAddCourtyardWindow(view=project){return Boolean(view?.project_features?.courtyard_window_add&&(view.model?.windows?.length||0)<courtyardWindowCapacity(view));}
 function courtyardFrameTargets(view=project){return view?.project_features?.courtyard_frame_apply&&!hasFrames(view)?(view.model?.windows||[]):[];}
+function canMoveCourtyardGroup(view=project){return Boolean(courtyardGraph(view)&&view.project_features?.courtyard_window_group_move&&view.model?.windows?.length===2);}
 function wallSide(id){return /^outside_(north|east|south|west)$/.exec(id)?.[1];}
 function modelDimensions(m){const d=m.input?.dimensions_mm;return m.schema==="courtyard-ring-v1"?{length:d.length,depth:d.depth,height:d.wall_height,slab:d.slab}:m;}
 function layerLabel(id){return layerData.find(l=>l.id===id)?.label||(isPartitionLayer(id)?"Partition "+id.slice(10).toUpperCase():
@@ -432,7 +434,7 @@ async function refreshHistory(){
     historyList.replaceChildren(...data.revisions.map(row=>{
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
-      const change={import:"Created",opening_center_shift:"Opening moved",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",partition_add:"Partition added",
+      const change={import:"Created",opening_center_shift:"Opening moved",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",partition_add:"Partition added",
         partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",design_context_update:"Project brief updated",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
@@ -511,7 +513,8 @@ async function load(data){
     `Add a second aperture on the ${wallSide(existingWindows[0].host)} wall. `:
     courtyardWindowCapacity(data)===2?"Add up to two apertures on the same exterior wall. ":"Add one exterior window aperture. "):"";
   const frameTip=courtyardFrameTargets(data).length?"Add one timber grid by naming its aperture. ":"";
-  $("edit-capability").textContent=courtyard?(courtyardCanEdit(data)?apertureTip+frameTip+"You can also move the entrance. Review before saving. ":"")+
+  const groupTip=canMoveCourtyardGroup(data)?"Move both apertures together. ":"";
+  $("edit-capability").textContent=courtyard?(courtyardCanEdit(data)?apertureTip+frameTip+groupTip+"You can also move the entrance. Review before saving. ":"")+
     (courtyardHasSheets(data)?"Ask for the drawing set to download sheets for the saved revision.":"Printable sheets aren’t available for this concept."):
     "Move an opening or add a timber grid. Review before saving.";
   syncCompareRevisions([]);
@@ -583,6 +586,7 @@ async function load(data){
     op.type==="courtyard_entry_relocate"?`Entrance moved from ${op.from_side} to ${op.to_side}. Rooms and canopy unchanged.`:
     op.type==="courtyard_window_add"?`Aperture ${op.opening} saved on the ${wallSide(op.host)} wall. No frame or glazing.`:
     op.type==="courtyard_window_frame_apply"?`Timber grid saved for ${op.opening}. Aperture unchanged; no glazing.`:
+    op.type==="courtyard_window_group_move"?`Both windows moved on the ${wallSide(op.host)} wall in one revision.`:
     op.type==="window_group_shift"?`Moved ${op.members.length} windows on the ${op.wall} wall in one revision.`:
     op.type==="window_assembly_apply"?`Timber grid saved for ${op.openings.join(", ")}. Opening dimensions unchanged.`:
     op.type==="restore"?`Restored revision ${op.restored_from} as revision ${data.revision}.`:
@@ -836,6 +840,12 @@ async function refreshChat(view){
     list.scrollTop=list.scrollHeight;
     const name=chat.context?.opening||chat.context?.target||chat.context?.id;
     const group=chat.context?.kind==="window_group"?chat.context:null;
+    const courtGroup=chat.context?.kind==="courtyard_window_group"&&chat.context.source_revision===view.revision&&canMoveCourtyardGroup(view)?chat.context:null;
+    if(courtGroup&&Array.isArray(courtGroup.openings)&&courtGroup.openings.length===2){
+      context.textContent=`“Them” means ${courtGroup.openings.join(" and ")} on the ${courtGroup.wall} wall.`;
+      if(!project.policy?.exterior_locked)$("composer-example").textContent=`Try “Move them another 50 mm ${courtGroup.axis==="x"?"east":"north"}”`;
+      return;
+    }
     context.textContent=courtyardCanEdit(view)?`Current entrance: ${view.model.input.entry_side}. Name the new side explicitly.`:
       group?`“Them” refers to the ${group.openings.length} windows on the ${group.wall} wall.`:
       name?`Continue with ${name}, or name a different opening.`:
@@ -885,6 +895,7 @@ $("plan-form").addEventListener("submit",async e=>{
     const courtFrameProposal=op.type==="courtyard_window_frame_apply";
     const entryProposal=op.type==="courtyard_entry_relocate";
     const windowProposal=op.type==="courtyard_window_add";
+    const groupProposal=op.type==="courtyard_window_group_move";
     const candidateWindow=windowProposal?courtyardGraph(result.preview)?.windows?.find(w=>w.id===op.opening):null;
     if(entryProposal&&(result.id!==project.id||result.revision!==project.revision||!courtyardGraph(result.preview)||
       result.preview.model.input.entry_side!==op.to_side||project.model.input.entry_side!==op.from_side||
@@ -907,13 +918,29 @@ $("plan-form").addEventListener("submit",async e=>{
         op.layer!==`assembly_${op.opening.toLowerCase()}`||parts.size!==1||!parts.has(op.layer))
         throw Error("This timber-grid preview no longer matches the saved revision.");
     }
+    const groupAxis=groupProposal?project.model.windows?.[0]?.axis:null;
+    if(groupProposal){
+      const after=courtyardGraph(result.preview)?.windows, before=project.model.windows;
+      const frames=project.model.window_assemblies||[], parts=proposalMeshes(result.preview);
+      const expected=[op.host,...frames.map(f=>`assembly_${f.opening.toLowerCase()}`)];
+      const sameFields=["id","host","axis","width_mm","height_mm","sill_mm"];
+      if(result.id!==project.id||result.revision!==project.revision||result.preview?.base_revision!==project.revision||
+        ![before,after,op.members].every(rows=>Array.isArray(rows)&&rows.length===2)||
+        !Number.isFinite(op.delta_mm)||!op.delta_mm||
+        !before.every(old=>old.host===op.host&&op.members.some(member=>member.opening===old.id&&member.from_mm===old.center_mm&&
+          Math.abs(member.to_mm-member.from_mm-op.delta_mm)<1e-6&&after.some(next=>sameFields.every(key=>old[key]===next[key])&&next.center_mm===member.to_mm)))||
+        expected.length!==parts.size||!expected.every(id=>parts.has(id)))
+        throw Error("This group preview no longer matches the saved revision.");
+    }
     reviewedChat={...result,instruction};
     if(op.type==="opening_center_shift"){
       $("opening").value=op.opening;
       $("delta").value=op.delta_mm;
       $("exact-edit-panel").open=!result.preview?.mesh;
     }
-    $("instruction-preview-text").textContent=courtFrameProposal?`Add a timber grid to ${op.opening} on the ${wallSide(op.host)} wall.`:
+    const shiftDirection=groupProposal?(groupAxis==="x"?(op.delta_mm>0?"east":"west"):(op.delta_mm>0?"north":"south")):null;
+    $("instruction-preview-text").textContent=groupProposal?`Move both ${wallSide(op.host)}-wall windows ${briefFormat.format(Math.abs(op.delta_mm))} mm ${shiftDirection}.`:
+      courtFrameProposal?`Add a timber grid to ${op.opening} on the ${wallSide(op.host)} wall.`:
       windowProposal?`Cut aperture ${op.opening} in the ${wallSide(op.host)} exterior wall.`:
       entryProposal?`Close the ${op.from_side} entrance and open the ${op.to_side} entrance through ${result.preview.entry.room}.`:
       frameProposal?`Add a timber grid to ${op.openings.join(" and ")} on the ${op.wall} wall.`:
@@ -927,12 +954,13 @@ $("plan-form").addEventListener("submit",async e=>{
       }
       list.hidden=false;
     }
-    if(op.type==="window_group_shift"){
+    if(op.type==="window_group_shift"||groupProposal){
       const list=$("preview-members");
       list.replaceChildren(...op.members.map(member=>{
         const row=document.createElement("li"),mark=document.createElement("b"),distance=document.createElement("span");
         mark.textContent=member.opening;
-        distance.textContent=`${member.from_mm} → ${member.to_mm} mm`;
+        distance.textContent=groupProposal?`${briefFormat.format(member.from_mm)} → ${briefFormat.format(member.to_mm)} mm`:
+          `${member.from_mm} → ${member.to_mm} mm`;
         row.append(mark,distance);return row;
       }));
       list.hidden=false;
@@ -954,12 +982,14 @@ $("plan-form").addEventListener("submit",async e=>{
       $("partition-tools").open=false;
       setSectionOpen(false);
       closeMeasure();
-      if(viewerMode==="sheets")switchViewer(entryProposal||windowProposal?"plan":"model");
+      if(viewerMode==="sheets")switchViewer(entryProposal||windowProposal||groupProposal?"plan":"model");
       if(frameProposal)faceAssemblyWall(op.wall);
       if(courtFrameProposal){focusCourtyardFrame(frameHost);switchViewer("model");}
       if(windowProposal)faceAssemblyWall(wallSide(op.host));
+      if(groupProposal)faceAssemblyWall(wallSide(op.host));
       const affected=[...proposalMeshes(result.preview).keys()].map(layerLabel);
-      $("preview-change").textContent=courtFrameProposal?"Amber shows the new frame only. The aperture stays unchanged; no glazing.":
+      $("preview-change").textContent=groupProposal?`Centres measured ${groupAxis==="x"?"east":"north"} from the southwest corner. ${hasFrames()?"The timber grid moves with its window. ":""}Both opening sizes stay unchanged.`:
+        courtFrameProposal?"Amber shows the new frame only. The aperture stays unchanged; no glazing.":
         windowProposal?(project.model.windows?.length?"Only this wall changes; the existing aperture stays. No frame or glazing for the new aperture.":"Only this wall changes. No frame or glazing."):entryProposal?
         "Only these two exterior walls change. Room doors, canopy and court stay unchanged.":
       frameProposal?
@@ -969,11 +999,12 @@ $("plan-form").addEventListener("submit",async e=>{
       $("preview-change").hidden=false;
       showGeometryProposal(true);
     }
-    chatSay((entryProposal||windowProposal)&&Array.isArray(result.warnings)?result.warnings.join(" "):"");
+    chatSay((entryProposal||windowProposal||groupProposal)&&Array.isArray(result.warnings)?result.warnings.join(" "):"");
     status(op.type==="rules_update"?"Proposed: lock exterior. No change yet. Save to apply.":
       entryProposal?`Proposed entrance: ${op.from_side} → ${op.to_side}. No change yet. Save to apply.`:
       windowProposal?`Proposed aperture ${op.opening}. No change yet. Save to apply.`:
       courtFrameProposal?`Proposed timber grid for ${op.opening}. No change yet. Save to apply.`:
+      groupProposal?"Two-window move proposed. No change yet. Save to apply.":
       op.type==="window_group_shift"?`Proposed: ${op.members.length} windows on the ${op.wall} wall. No change yet. Save to apply.`:
       frameProposal?`Timber grid preview for ${op.openings.join(", ")}. No change yet. Save to apply.`:
       `Proposed: ${op.opening} ${op.from_mm} → ${op.to_mm} mm. No change yet. Save to apply.`);
@@ -990,10 +1021,12 @@ function paintCourtyardPlan(){
   const entry=showProposedGeometry?courtyardEntryReview():null;
   const window=showProposedGeometry?courtyardWindowReview():null;
   const frame=showProposedGeometry?courtyardFrameReview():null;
-  const graph=courtyardReview?.model||entry?.model||window?.model||frame?.model||courtyardGraph();
+  const group=showProposedGeometry?courtyardGroupReview():null;
+  const graph=courtyardReview?.model||entry?.model||window?.model||frame?.model||group?.model||courtyardGraph();
   const target=$("courtyard-plan-view");
-  try{renderCourtyardPlan(target,graph,{revision:project?.revision,proposed:Boolean(courtyardReview||entry||window||frame),
-    formerEntrance:entry?courtyardGraph():null,windowProposal:window?reviewedChat.operation.opening:null,frameProposal:Boolean(frame)});}
+  try{renderCourtyardPlan(target,graph,{revision:project?.revision,proposed:Boolean(courtyardReview||entry||window||frame||group),
+    formerEntrance:entry?courtyardGraph():null,windowProposal:window?reviewedChat.operation.opening:null,frameProposal:Boolean(frame),
+    groupWindows:group?reviewedChat.operation.members.map(m=>m.opening):[]});}
   catch(err){target.textContent=err.message;}
 }
 function switchViewer(which,inspectorChange=true){
@@ -1176,7 +1209,8 @@ function updateRules(){
       `For a second aperture, use a new W mark and a clear station on the ${wallSide(saved[0].host)} wall. Give width, height, and sill with units. `:
       "Try “Add window W01 to the east wall, station 3200 mm, width 1000 mm, height 900 mm, sill 1100 mm”"):"";
     const style=!lockedOrPast&&targets.length?`Try “Apply timber grid to ${targets[0].id}”${targets.length>1?` or name ${targets[1].id}.`:'.'}`:"";
-    $("composer-example").textContent=(tip+style).trim()||`Try “Move the entrance to the ${side} side”`;
+    const groupTip=!lockedOrPast&&canMoveCourtyardGroup()?`Try “Move both windows on the ${wallSide(saved[0].host)} wall 150 mm ${saved[0].axis==="x"?"east":"north"}”`:"";
+    $("composer-example").textContent=(tip+style).trim()||groupTip||`Try “Move the entrance to the ${side} side”`;
     $("rules-description").textContent=historical?"View rules for this saved revision. Return to latest to change them.":
       locked?"The exterior is locked. Unlock it here to change exterior openings.":"Lock the exterior to prevent changes to openings.";
     return;
@@ -1430,7 +1464,7 @@ const resumeProject=new URL(window.location.href).searchParams.get("project");
 if(resumeProject&&/^[a-f0-9]{32}$/.test(resumeProject))openSavedProject(resumeProject);
 
 /* Render the validated courtyard-ring-v1 graph in a common world-mm viewport. */
-function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEntrance=null,windowProposal=null,frameProposal=false}={}) {
+function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEntrance=null,windowProposal=null,frameProposal=false,groupWindows=[]}={}) {
   const doc=target.ownerDocument, ns='http://www.w3.org/2000/svg';
   const make=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;};
   const svg=(tag,attrs,text)=>{const n=doc.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text)n.textContent=text;return n;};
@@ -1440,7 +1474,8 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
   const rect=r=>Array.isArray(r)&&r.length===4&&r.every(Number.isFinite)&&r[0]<r[2]&&r[1]<r[3]&&r[0]>=0&&r[1]>=0&&r[2]<=L&&r[3]<=D;
   if(!rect(graph.court.rect_mm)||![...graph.rooms,...graph.walls,...graph.circulation.bands,...graph.panels].every(s=>rect(s.rect_mm)))throw Error('Invalid courtyard bounds.');
   const pad=Math.max(L,D)*.1, size=pad*.23, format=(n)=>new Intl.NumberFormat('en',{maximumFractionDigits:3}).format(n);
-  const label=frameProposal?`Proposed timber grid · based on revision ${revision} · not saved`:
+  const label=groupWindows.length?`Proposed two-window move · based on revision ${revision} · not saved`:
+    frameProposal?`Proposed timber grid · based on revision ${revision} · not saved`:
     windowProposal?`Proposed window aperture · based on revision ${revision} · not saved`:
     formerEntrance?`Proposed entrance move · based on revision ${revision} · not saved`:
     proposed?'Proposed courtyard plan (not saved)':`Courtyard plan · saved revision ${revision}`;
@@ -1488,7 +1523,7 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
     for(const [idx,mark] of marks.entries()){
       const w=hosted[idx];
       const side=wallSide(w.host), [x,y]=center(mark.footprint), [dx,dy]={north:[0,1],east:[1,0],south:[0,-1],west:[-1,0]}[side];
-      const physical=mark.kind==="cut", isProposal=mark.id===windowProposal;
+      const physical=mark.kind==="cut", isProposal=mark.id===windowProposal||groupWindows.includes(mark.id);
       const color=isProposal?"#9a3c08":physical?"#155b49":"#385a82";
       draw(annotation,mark.footprint,{fill:'none',stroke:color,'stroke-width':size/10,
         'stroke-dasharray':physical?'none':`${size*.30} ${size*.22}`,
@@ -1501,7 +1536,7 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
       windowNotes.push(make('p',`${mark.id}, ${side} wall: ${mode} · ${format(w.width_mm)} × ${format(w.height_mm)} mm · sill ${format(w.sill_mm)} mm above finished floor.`));
       if(frame){
         const pieces=timberGridAtPlanCut(r,w,frame);
-        for(const piece of pieces)draw(annotation,piece,{fill:frameProposal?'#ac570f':'#6e4428',
+        for(const piece of pieces)draw(annotation,piece,{fill:frameProposal||groupWindows.includes(mark.id)?'#ac570f':'#6e4428',
           'data-plan-frame':mark.id});
         windowNotes.push(make('p',`Timber grid ${mark.id}: ${pieces.length?"solid frame material shown where the cut intersects it":"outside the plan cut; see Model or the exterior elevation"}. No glazing.`));
       }

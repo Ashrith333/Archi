@@ -113,6 +113,14 @@ window and entrance. An existing frame stays attached to its named
 opening, even when the new mark sorts earlier. The plan and native
 handoff distinguish both actual voids from above-cut projections.
 
+With two reviewed windows on one wall, ask `Move both windows on the
+north wall 150 mm east` (use the actual host and an along-wall direction).
+The review names both marks and their old and new stations. A frame
+moves with its named window. If either new location violates clearances
+or the exterior is locked, neither moves. After saving, `Move them
+another 50 mm east` uses that same pair while the group move is the
+latest revision. Earlier revisions and their exports remain available.
+
 After saving that aperture, ask `Apply timber grid to W58`. The preview
 adds a separate inset frame with six open panes and does not resize the
 opening or alter its wall. Saving uses one revision and respects the

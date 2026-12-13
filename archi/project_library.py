@@ -197,6 +197,19 @@ def _operation(op,n):
         r=op.get("restored_from")
         if type(r) is int and 0<r<n:
             return {"type":"restore","restored_from":r}
+    if kind=="courtyard_window_group_move" and n>1:
+        host,delta,rows=(op.get(key) for key in ("host","delta_mm","members"))
+        if (host not in tuple("outside_"+side for side in COURTYARD_SIDES) or not _is_number(delta,30_000)
+                or not delta or not isinstance(rows,list) or len(rows)!=2 or op.get("origin")!="chat"):
+            raise _BadRecord("Invalid courtyard window group operation.")
+        members=[]
+        for row in rows:
+            if (not isinstance(row,dict) or row.keys()!={"opening","from_mm","to_mm"}
+                    or not isinstance(row["opening"],str) or not re.fullmatch(r"W[0-9]{1,4}",row["opening"])
+                    or not all(_is_number(row[k],30_000) and row[k]>0 for k in ("from_mm","to_mm"))):
+                raise _BadRecord("Invalid courtyard window group member.")
+            members.append(dict(row))
+        return {"type":kind,"host":host,"delta_mm":delta,"members":members,"origin":"chat"}
     if kind=="courtyard_window_frame_apply" and n>1:
         opening,host=op.get("opening"),op.get("host")
         if (not isinstance(opening,str) or not re.fullmatch(r"W[0-9]{1,4}",opening)
@@ -297,8 +310,10 @@ def _manifest(project, pid, n, *, include_provenance=False):
             validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
-        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_frame_apply"):
+        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_frame_apply","courtyard_window_group_move"):
             raise _BadRecord("This courtyard schema does not support the archived operation.")
+        if operation["type"]=="courtyard_window_group_move" and (not is_courtyard(model) or move_context(model,operation) is None):
+            raise _BadRecord("Courtyard window group disagrees with the saved current stations.")
         if operation["type"]=="courtyard_window_frame_apply":
             windows=model.get("windows",[])
             frames=model.get("window_assemblies",[])
@@ -320,7 +335,7 @@ def _manifest(project, pid, n, *, include_provenance=False):
             if not set(operation["openings"])<=wall_marks & frames:
                 raise _BadRecord("Window assembly operation disagrees with the saved geometry.")
         rule=policy_for(doc)
-        if operation["type"] in ("courtyard_entry_relocate","courtyard_window_add","courtyard_window_frame_apply") and rule["exterior_locked"]:
+        if operation["type"] in ("courtyard_entry_relocate","courtyard_window_add","courtyard_window_frame_apply","courtyard_window_group_move") and rule["exterior_locked"]:
             raise _BadRecord("A courtyard exterior change cannot occur while exterior is locked.")
         design=context_for(doc)
         if operation["type"]=="design_context_update" and "design_context" not in doc:
@@ -415,6 +430,8 @@ def _project_history(root,pid,*,chat=False):
                         row["exterior_locked"]=operation["exterior_locked"]
                     if operation["type"]=="courtyard_entry_relocate":
                         row.update(from_side=operation["from_side"],to_side=operation["to_side"])
+                    if operation["type"]=="courtyard_window_group_move":
+                        row.update(host=operation["host"],delta_mm=operation["delta_mm"],members=operation["members"])
                     if operation["type"] in ("courtyard_window_add","courtyard_window_frame_apply"):
                         row.update(opening=operation["opening"],host=operation["host"])
                     rows.append(row)
