@@ -159,22 +159,25 @@ function updateExports(){
   }
   if(courtyardGraph()){
     const nativeRhino=available.includes("3dm"), geometry=nativeRhino?"STEP, Rhino 3DM and GLB":"STEP and GLB";
-    const nativeIfc=available.includes("ifc"), sheetSet=courtyardHasSheets();
-    const whole=[...(nativeIfc?["IFC4"]:[]),...(sheetSet?["the PDF drawing set"]:[])];
+    const nativeIfc=available.includes("ifc"), nativeDxf=available.includes("dxf"), sheetSet=courtyardHasSheets();
+    const whole=[...(nativeIfc?["IFC4"]:[]),...(nativeDxf?["DXF plan"]:[]),...(sheetSet?["PDF drawing set"]:[])];
     $("export-ifc-summary").textContent="Named walls, slabs and hosted openings";
+    $("export-dxf-summary").textContent="Editable 2D plan · 1:1 in millimetres";
     const scope=scoped?(visible.length?`${geometry}: visible layers only.`:"No visible 3D layers. Show a layer or choose Entire model."):`${geometry}: all saved layers.`;
     $("export-details-text").textContent="STEP contains exact CAD solids. "+
       (nativeRhino?"Rhino 3DM contains selectable solids on named layers, not Archi’s parametric edit history. ":"")+
       "GLB is a triangulated viewer mesh."+
       (nativeIfc?" IFC4 includes named walls, slabs and hosted openings. Archi does not re-import courtyard IFC files.":"")+
+      (nativeDxf?" DXF is editable 2D plan linework at 1:1 in millimetres in model space, cut 1,000 mm above finished floor. It is not DWG, 3D geometry, or a courtyard DXF re-import file.":"")+
       (sheetSet?" The PDF drawing set shows dimensioned plan, sections and elevations.":"");
-    const wholeNote=whole.length?" Entire saved revision: "+whole.join(" and ")+".":"";
+    const wholeNote=whole.length?" Entire saved revision: "+new Intl.ListFormat("en").format(whole)+".":"";
     $("export-scope-note").textContent=scope+wholeNote+
       (sheetSet?"":" Printable sheets are not available for this concept.");
     return;
   }
   $("export-details-text").textContent=defaultExportDetails;
   $("export-ifc-summary").textContent="Typed walls, slab and hosted openings";
+  $("export-dxf-summary").textContent="Editable full plan and interior walls";
   if(framed){
     const scope=!scoped?"3D geometry: all saved layers.":visible.length?`3D geometry: ${visible.length} visible saved layer${visible.length===1?"":"s"}.`:
       "No visible layers. Show a layer or choose Entire model.";

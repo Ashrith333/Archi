@@ -117,7 +117,7 @@ partial fill of the existing window void, not a complete window or glazing.
 This is a single-storey concept, not a construction or accessibility
 design. It does not infer room programs, roof slopes, structure, surveyed
 site data, or building rules. Other courtyard structural edits, restore,
-the legacy two-sheet PDF, DXF and IFC re-import are gated. The older
+the legacy two-sheet PDF and courtyard DXF/IFC re-import are gated. The older
 rectangular models and their workflows remain available separately.
 
 Ask `Create dimensioned drawings` for pinned A3 vector sheets: C101 is a
@@ -126,6 +126,12 @@ exact orthogonal cuts through the open court; C401 shows the approach
 elevation and C402 shows the actual entry when it is on a different wall.
 They select a common physical 1:50, 1:100 or 1:200 scale that fits every
 view. Print at 100% or rely on the dimensions, not screen zoom.
+
+Use **DXF plan** for editable 1:1 millimetre model-space linework for
+one complete saved revision. Native dimensions show the actual extent
+and opening widths. Separate dashed layers show projections, not cut
+wall material. This file is a 2D concept plan; it is neither a DWG nor
+an Archi authoring/model re-import file.
 
 The same-project courtyard brief, entrance move, single real aperture,
 named timber grid and dimensioned sheet handoff form a bounded path.

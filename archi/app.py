@@ -61,7 +61,7 @@ def capabilities(revision):
     model=revision["model"]
     formats=export_formats(model)
     if is_courtyard(model):
-        formats.append("drawing-set")
+        formats.extend(("drawing-set","dxf"))
         if ifc_supported():
             formats.append("ifc")
     else:
@@ -96,7 +96,7 @@ def capabilities(revision):
 
 def require_frame_output(model, kind):
     if is_courtyard(model):
-        if kind not in ("step","glb","mesh","drawing-set","3dm","ifc"):
+        if kind not in ("step","glb","mesh","drawing-set","3dm","ifc","dxf"):
             raise InputError("This export is unsupported for courtyard concepts. Use a listed export format.")
     elif model.get("window_assemblies") and kind not in ("step","glb","mesh","drawing-set"):
         raise InputError("This output does not yet represent timber-grid frames. Use STEP, GLB or the dimensioned drawing set for this revision.")
@@ -912,7 +912,11 @@ class Handler(BaseHTTPRequestHandler):
                         if kind=="3dm":
                             export_rhino(model,layers or allowed,path,revision)
                         elif kind=="dxf":
-                            write_dxf_plan(model,path)
+                            if is_courtyard(model):
+                                from courtyard_dxf import write_courtyard_plan
+                                write_courtyard_plan(model,path,revision)
+                            else:
+                                write_dxf_plan(model,path)
                         elif kind=="dxf-model":
                             write_dxf_exchange(model,path)
                         elif kind=="ifc":
@@ -935,6 +939,8 @@ class Handler(BaseHTTPRequestHandler):
                     name=f"archi-drawing-set-r{revision}.pdf"
                 elif kind=="ifc":
                     name=f"archi-r{revision}.ifc"
+                elif kind=="dxf" and is_courtyard(model):
+                    name=f"archi-courtyard-plan-r{revision}.dxf"
                 elif kind=="dxf-model" and model.get("partitions"):
                     name="archi-envelope-v2.dxf"
                 extra={"Content-Disposition":f'attachment; filename="{name}"'} if kind!="mesh" else None
