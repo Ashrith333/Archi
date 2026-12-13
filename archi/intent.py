@@ -259,6 +259,11 @@ def is_courtyard_roof_request(instruction):
 
 
 def operation_summary(operation):
+    if operation.get("type")=="layer_lock_update":
+        from layer_locks import GROUPS
+        target=operation["target"]
+        label=GROUPS.get(target["id"],target["id"].replace("_"," ").title()) if target["kind"]=="group" else target["id"].replace("_"," ").title()
+        return f"{label} {'locked' if operation['locked'] else 'unlocked'}. Geometry unchanged."
     """Reconstruct a display message from safe typed data, never a raw input."""
     kind=operation["type"]
     if kind=="courtyard_room_roof_apply":

@@ -70,6 +70,16 @@ body[data-stage=start][data-plan-ready] .canvas-panel .model-info{display:none}
 #courtyard-plan-view ul{margin:0;padding-left:22px}
 #courtyard-plan-view label{width:max-content;max-width:100%;display:flex;align-items:center;gap:8px}
 #courtyard-plan-view input{width:auto}
+.layer-lock-settings{padding:8px 0;border-block:1px solid var(--line);margin-bottom:8px}
+.layer-lock-settings h3{font-size:12px;margin:0}
+.layer-lock-settings #layer-lock-help{margin:3px 0 5px}
+.layer-lock-group{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;padding:2px 0;font-size:11px}
+.layer-lock-settings #layer-lock-status:empty{display:none}
+#layer-lock-status[data-error=true]{color:#7e2419}
+.layer-row[data-lock-control]{grid-template-columns:minmax(0,1fr) auto 17px auto}
+.layer-lock-button{font-size:10px;white-space:nowrap;padding:4px 5px}
+.layer-lock-button[data-direct=true]{border-color:#9ab0c9;background:var(--tint)}
+.layer-lock-inherited{grid-column:1/-1;font-size:10px;overflow-wrap:anywhere;color:var(--muted);margin:0 2px 3px}
 .brief-example-buttons{display:flex;gap:6px;flex-wrap:wrap;margin:5px 0}
 #short-brief-review{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0}
 #short-brief-review h3{font-size:13px;margin:6px 0}

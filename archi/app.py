@@ -20,6 +20,7 @@ from partition import partition_layer_id, valid_partition_mark, valid_partition_
 from drawing_set import gallery, render_sheet_png, sheet_index
 from design_context import assumption_summary, context_for, open_checks, validate_context
 from window_assembly import PROFILE as FRAME_PROFILE, PRESET as FRAME_PRESET, layer_id as frame_layer_id, validated_window_assemblies
+import layer_locks
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
 from dxf_import import parse_dxf
 from dxf_export import write_dxf_plan, write_dxf_exchange
@@ -102,6 +103,11 @@ def capabilities(revision):
         response.update(project_features={"drawings":True,"structural_edit":False,"restore":False,
                                            "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_capacity":2,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
+    if is_courtyard(model):
+        response["policy"].setdefault("layer_locks",[])
+        response["project_features"]["layer_locks"]=True
+        response["layer_lock_targets"],response["layers"]=layer_locks.describe(
+            model,response["policy"]["layer_locks"],response["layers"])
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))
     if is_courtyard(model):
@@ -275,6 +281,24 @@ def read_rev(project,n):
 
 def commit(project,draft):
     n=draft["revision"]
+    if n>1 and is_courtyard(draft["model"]):
+        head=read_project_revision(project.parent,project.name)
+        old_active=policy_for(head).get("layer_locks",[])
+        new_active=policy_for(draft).get("layer_locks",[])
+        if head["revision"]!=n-1:
+            raise InputError("Cannot verify layer protection against the current revision.")
+        layer_locks.require_editable(head["model"],draft["model"],old_active)
+        if draft["operation"]["type"]=="layer_lock_update":
+            op=draft["operation"]
+            a={layer_locks.target(row) for row in old_active}
+            b={layer_locks.target(row) for row in new_active}
+            target=layer_locks.target(op["target"])
+            if (a^b!={target} or (target in b)!=op["locked"]
+                    or policy_for(head)["exterior_locked"]!=policy_for(draft)["exterior_locked"]
+                    or head["model"]!=draft["model"]):
+                raise InputError("A layer lock update can change only its one named lock.")
+        elif old_active!=new_active:
+            raise InputError("Change layer protection only through Layer locks.")
     with tempfile.TemporaryDirectory(prefix=".txn-",dir=project) as tmp:
         d=Path(tmp)/"build"; d.mkdir()
         draft["checks"]=export_all(draft["model"],d,n,design_context=draft.get("design_context"))
@@ -512,6 +536,7 @@ def courtyard_entry_clarification(head,pid):
             continue
         try:
             candidate,_=relocate_entry(model,side)
+            layer_locks.require_editable(model,candidate,policy_for(head).get("layer_locks",[]))
             # No candidate mesh, token or persisted proposal on a question.
             # Recheck the actual fixed native cuts without choosing a side.
             drawing_preflight(candidate,revision)
@@ -521,7 +546,7 @@ def courtyard_entry_clarification(head,pid):
         choices.append({"side":side,"label":f"{side.title()} wall into {room}",
                         "instruction":f"Move the entrance to the {side} side"})
     if not choices:
-        raise InputError("None of the other walls can accept this exterior entrance without a geometry conflict.")
+        raise InputError("None of the other walls can accept this exterior entrance without a geometry conflict or changing protected layers.")
     return {"kind":"courtyard_entry_clarification","id":pid,"revision":revision,"current_side":current,
             "summary":"Which wall should the exterior entrance move to? This moves only the opening. Rooms and the saved site approach stay unchanged.",
             "scope":{"changes":"exterior_entrance_only",
@@ -803,6 +828,7 @@ class Handler(BaseHTTPRequestHandler):
                     model,operation=opening_edit(head,name,delta)
                 else:
                     model,operation,_=partition_edit(head,f"partitions/{part}/doorway",{"revision":n,"delta_mm":delta})
+            layer_locks.require_editable(head["model"],model,active.get("layer_locks",[]))
             operation["origin"]="chat"
             token=chat_token(pid,n,instruction,operation,review_models=review_models)
             if apply and not hmac.compare_digest(supplied,token):
@@ -867,6 +893,34 @@ class Handler(BaseHTTPRequestHandler):
             result=commit(project,{**old,"model":head["model"],"revision":n+1,
                                    "operation":operation,"policy":active})
             self.json(capabilities(result),201)
+    def layer_lock_edit(self,pid,project):
+        body=self.get_json(unique_keys=True)
+        if body.keys()!={"revision","target","locked"} or type(body["locked"]) is not bool:
+            raise InputError("Supply the current revision, one typed layer lock target, and locked as a boolean.")
+        expected=integer(body["revision"],"revision")
+        key=layer_locks.target(body["target"])
+        with LOCK:
+            head=read_project_revision(self.server.data,pid)
+            n=head["revision"]
+            if expected!=n:
+                self.json({"error":"Current revision has changed. Reload before editing layer locks.","revision":n},409)
+                return
+            model=head["model"]
+            if key not in layer_locks.catalog(model):
+                raise InputError("Layer lock target is not active in this courtyard project.")
+            active=policy_for(head)
+            keys={layer_locks.target(row) for row in active.get("layer_locks",[])}
+            if (key in keys)==body["locked"]:
+                raise InputError("This direct layer lock is already set to that value.")
+            if body["locked"]:
+                keys.add(key)
+            else:
+                keys.remove(key)
+            active["layer_locks"]=[{"kind":k,"id":i} for k,i in sorted(keys)]
+            old=read_rev(project,n)
+            draft={**old,"revision":n+1,"model":model,"policy":active,
+                   "operation":{"type":"layer_lock_update","target":body["target"],"locked":body["locked"]}}
+            self.json(capabilities(commit(project,draft)),201)
     def context_edit(self, pid, project):
         body=self.get_json(unique_keys=True)
         if body.keys()!={"revision","context"}:
@@ -949,7 +1003,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|context|drawings(?:/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403)))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|layer-locks|context|drawings(?:/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403)))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -1097,6 +1151,9 @@ class Handler(BaseHTTPRequestHandler):
         if method=="POST" and action=="context":
             if u.query: raise InputError("Use JSON fields for project context, not query options.")
             self.context_edit(pid,project); return
+        if method=="POST" and action=="layer-locks":
+            if u.query: raise InputError("Use JSON fields for layer locks, not query options.")
+            self.layer_lock_edit(pid,project); return
         if method=="POST" and action=="rules":
             if u.query: raise InputError("Use JSON fields for project rules, not query options.")
             self.rules_edit(pid,project); return

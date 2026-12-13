@@ -12,6 +12,7 @@ from model import InputError, is_courtyard, validate
 from courtyard_ring import SIDES as COURTYARD_SIDES, METHOD as COURTYARD_METHOD, SOLID_CAP as COURTYARD_SOLIDS, validate_graph as courtyard_validate
 from intent import move_context, operation_summary
 from rules import policy_for
+from layer_locks import target as layer_lock_target, catalog as layer_lock_catalog
 from short_courtyard_brief import METHOD as SHORT_COURTYARD_METHOD, validate_saved_review
 from window_assembly import PROFILE, MARK as WINDOW_MARK
 from design_context import context_for
@@ -195,6 +196,9 @@ def _operation(op,n):
         if op.get("origin")=="chat":
             result["origin"]="chat"
         return result
+    if kind=="layer_lock_update" and n>1 and type(op.get("locked")) is bool:
+        k,i=layer_lock_target(op.get("target"))
+        return {"type":kind,"target":{"kind":k,"id":i},"locked":op["locked"]}
     if kind=="restore":
         r=op.get("restored_from")
         if type(r) is int and 0<r<n:
@@ -326,7 +330,7 @@ def _manifest(project, pid, n, *, include_provenance=False):
             validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
-        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply"):
+        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply"):
             raise _BadRecord("This courtyard schema does not support the archived operation.")
         if operation["type"]=="courtyard_room_roof_apply" and (not is_courtyard(model) or not model.get("room_roof")):
             raise _BadRecord("Courtyard roof operation disagrees with the saved graph.")
@@ -358,6 +362,11 @@ def _manifest(project, pid, n, *, include_provenance=False):
         rule=policy_for(doc)
         if operation["type"] in ("courtyard_entry_relocate","courtyard_window_add","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply") and rule["exterior_locked"]:
             raise _BadRecord("A courtyard exterior change cannot occur while exterior is locked.")
+        if operation["type"]=="layer_lock_update":
+            key=layer_lock_target(operation["target"])
+            if (key not in layer_lock_catalog(model) or "layer_locks" not in rule
+                    or (operation["target"] in rule["layer_locks"])!=operation["locked"]):
+                raise _BadRecord("Saved layer lock operation and policy disagree.")
         design=context_for(doc)
         if operation["type"]=="design_context_update" and "design_context" not in doc:
             raise _BadRecord("Context operation lacks saved design context.")
@@ -447,6 +456,8 @@ def _project_history(root,pid,*,chat=False):
                         row["restored_from"]=operation["restored_from"]
                     if "partition_id" in operation:
                         row["partition_id"]=operation["partition_id"]
+                    if operation["type"]=="layer_lock_update":
+                        row.update(target=operation["target"],locked=operation["locked"])
                     if operation["type"]=="rules_update":
                         row["exterior_locked"]=operation["exterior_locked"]
                     if operation["type"]=="courtyard_entry_relocate":

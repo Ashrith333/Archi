@@ -5,9 +5,16 @@ from intake import InputError
 def policy_for(doc):
     """Legacy revisions had no rule; malformed stored rules are not unlocked."""
     active=doc.get("policy",{"exterior_locked":False})
-    if not isinstance(active,dict) or active.keys()!={"exterior_locked"} or type(active["exterior_locked"]) is not bool:
+    if not isinstance(active,dict) or set(active) not in ({"exterior_locked"},{"exterior_locked","layer_locks"}) or type(active["exterior_locked"]) is not bool:
         raise InputError("The saved project rule is invalid.")
-    return {"exterior_locked":active["exterior_locked"]}
+    result={"exterior_locked":active["exterior_locked"]}
+    if "layer_locks" in active:
+        from layer_locks import normalized
+        from model import is_courtyard
+        if not is_courtyard(doc.get("model")):
+            raise InputError("Saved layer locks require the courtyard profile.")
+        result["layer_locks"]=normalized(doc["model"],active["layer_locks"])
+    return result
 
 
 def require_exterior_editable(active):
@@ -20,7 +27,7 @@ def changed_exterior_rules(active,desired):
         raise InputError("exterior_locked must be true or false.")
     if desired is active["exterior_locked"]:
         raise InputError("The exterior rule is already set to that value.")
-    result={"exterior_locked":desired}
+    result={**active,"exterior_locked":desired}
     return result,{"type":"rules_update","exterior_locked":desired}
 
 

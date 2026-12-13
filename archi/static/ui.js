@@ -35,6 +35,7 @@ function courtyardFrameTargets(view=project){return view?.project_features?.cour
 function canMoveCourtyardGroup(view=project){return Boolean(courtyardGraph(view)&&view.project_features?.courtyard_window_group_move&&view.model?.windows?.length===2);}
 function courtyardGlazingTarget(view=project){return view?.project_features?.courtyard_window_glaze&&!view.model?.glazing?.length?view.model?.window_assemblies?.[0]?.opening:null;}
 function canApplyRoomRoof(view=project){return Boolean(courtyardGraph(view)&&view.project_features?.courtyard_room_roof_apply&&!view.model.room_roof);}
+function hasCourtyardLayerLocks(view=project){return Boolean(courtyardGraph(view)&&view.project_features?.layer_locks&&Array.isArray(view.layer_lock_targets));}
 function wallSide(id){return /^outside_(north|east|south|west)$/.exec(id)?.[1];}
 function modelDimensions(m){const d=m.input?.dimensions_mm;return m.schema==="courtyard-ring-v1"?{length:d.length,depth:d.depth,height:d.wall_height,slab:d.slab}:m;}
 function layerLabel(id){return layerData.find(l=>l.id===id)?.label||(isPartitionLayer(id)?"Partition "+id.slice(10).toUpperCase():
@@ -71,7 +72,7 @@ function setupLayers(metadata,reset){
   const ids=[...new Set(meshes.map(layerId))];
   layerData=ids.map(id=>({id,label:supplied.get(id)?.label||({
     north:"North wall",east:"East wall",south:"South wall",west:"West wall",slab:"Floor slab"
-  })[id]||layerLabel(id)}));
+  })[id]||layerLabel(id), protection:supplied.get(id)?.protection}));
   if(reset){
     visibility=new Map(); selectedLayer=null; isolatedLayer=null; preIsolate=null;
     exportScope.value="all";
@@ -84,6 +85,22 @@ function setupLayers(metadata,reset){
   if(!visibility.has(selectedLayer)) selectedLayer=null;
   const wrapper=$("layer-list");
   wrapper.replaceChildren();
+  const lockable=hasCourtyardLayerLocks(), targets=lockable?project.layer_lock_targets:[];
+  const groupControls=$("layer-lock-groups");
+  groupControls.replaceChildren();
+  $("layer-locks").hidden=!lockable;
+  $("layer-lock-help").textContent=isHistorical(project)?
+    "Saved locks for this revision. Return to latest to change them. Visibility is separate.":
+    "Locks protect geometry, not visibility. Layers can inherit protection from a group or an owning layer.";
+  if(lockable){
+    for(const target of targets.filter(row=>row.kind==="group")){
+      const row=document.createElement("div"), title=document.createElement("span");
+      row.className="layer-lock-group";title.textContent=target.label;
+      if(target.id==="enclosure")title.title="Exterior walls and their attached timber frames and glazing.";
+      if(target.id==="walk")title.title="Walk walls and canopy; the floor and room roof are separate.";
+      row.append(title,makeLayerLockButton(target));groupControls.append(row);
+    }
+  }
   layerElements=new Map();
   const groups=courtyardGraph()?[
     ["EXTERIOR WALLS",layerData.filter(l=>l.id.startsWith("outside_"))],
@@ -122,12 +139,63 @@ function setupLayers(metadata,reset){
       const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.id="layer-visible-"+item.id;
       checkbox.setAttribute("aria-label","Show "+item.label);
       checkbox.addEventListener("change",()=>{isolatedLayer=null;preIsolate=null;visibility.set(item.id,checkbox.checked);updateLayers();});
-      row.append(select,solo,checkbox);group.append(row);
+      row.append(select,solo,checkbox);
+      const target=targets.find(t=>t.kind==="layer"&&t.id===item.id);
+      if(target){
+        const inherited=Array.isArray(item.protection?.inherited)?item.protection.inherited:[];
+        row.dataset.lockControl="";
+        row.dataset.lockDirect=String(target.locked);
+        row.dataset.lockInherited=String(inherited.length>0);
+        const lock=makeLayerLockButton(target);
+        row.append(lock);
+        if(inherited.length){
+          const message=document.createElement("span");
+          message.className="layer-lock-inherited";message.id="layer-lock-inherited-"+item.id;
+          message.textContent=(target.locked?"Also locked by: ":"Locked by: ")+inherited.map(p=>p.label).join(", ");
+          lock.setAttribute("aria-describedby",message.id);
+          row.append(message);
+        }
+      }
+      group.append(row);
       layerElements.set(item.id,{row,select,solo,checkbox});
     }
     wrapper.append(group);
   }
   updateLayers();
+}
+function makeLayerLockButton(target){
+  const {kind,id,label,locked}=target, button=document.createElement("button");
+  button.id=`layer-lock-${kind}-${id}`;
+  button.type="button";button.className="layer-lock-button";button.dataset.direct=String(locked);
+  button.textContent=locked?"Unlock":"Lock";
+  button.setAttribute("aria-label",`${locked?"Unlock":"Lock"} ${label} ${kind}`);
+  button.title=kind==="layer"?(locked?"Remove this direct lock; any inherited protection remains.":"Add a direct layer lock."):"Change this group lock for all member layers.";
+  button.disabled=busy||isHistorical(project);
+  button.addEventListener("click",()=>saveLayerLock(target));
+  return button;
+}
+function layerLockSay(message,error=false){
+  const box=$("layer-lock-status");box.textContent=message;box.dataset.error=String(error);
+}
+async function saveLayerLock(target){
+  if(busy||isHistorical(project)||!hasCourtyardLayerLocks())return;
+  const {kind,id,label,locked}=target, revision=project.revision, pid=project.id;
+  clearChatProposal();
+  setBusy(true);layerLockSay("Saving this lock change…");
+  try{
+    const next=await send(route("/layer-locks"),{revision,target:{kind,id},locked:!locked});
+    if(next.id!==pid||next.revision!==revision+1||
+      !next.layer_lock_targets?.some(t=>t.kind===kind&&t.id===id&&t.locked===!locked))
+      throw Error("Could not verify this saved lock. Reopen the project.");
+    await load(next);
+    const inherited=kind==="layer"&&next.layers?.find(l=>l.id===id)?.protection?.inherited?.length;
+    layerLockSay(locked&&inherited?`Direct lock removed from ${label}. Inherited protection remains. Saved revision ${next.revision}.`:
+      `${locked?"Unlocked":"Locked"} ${label}. Saved revision ${next.revision}. Visibility unchanged.`);
+  }catch(err){layerLockSay(err.message,true);}
+  finally{
+    setBusy(false);
+    document.getElementById(`layer-lock-${kind}-${id}`)?.focus({preventScroll:true});
+  }
 }
 function updateLayers(){
   const visible=shownLayers(), count=visible.length;
@@ -281,6 +349,7 @@ function setBusy(v){
   const courtyard=Boolean(courtyardGraph());
   $("partition-controls").disabled=v||!project||historical;
   $("chat-save").disabled=v||!reviewedChat||historical;
+  for(const button of $("layer-panel").querySelectorAll(".layer-lock-button"))button.disabled=v||historical;
   for(const button of $("entry-clarification-options").querySelectorAll("button"))button.disabled=v||historical;
   $("rule-lock-action").disabled=v||!project||historical;
   $("context-controls").disabled=v||!project||historical;
@@ -449,7 +518,7 @@ async function refreshHistory(){
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
       const change={import:"Created",opening_center_shift:"Opening moved",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
-        partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",design_context_update:"Project brief updated",restore:"Restored"}[row.operation];
+        partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",layer_lock_update:"Geometry protection changed",design_context_update:"Project brief updated",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
       sub.textContent=savedChangeSummaries.get(row.revision)||change||"Saved revision";
@@ -517,6 +586,7 @@ async function load(data){
   const reset=project?.id!==data.id;
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
   project=data;
+  layerLockSay("");
   courtyardReview=null;
   const courtyard=Boolean(courtyardGraph(data));
   for(const id of ["exact-edit-panel","partition-tools","restore-tools"])$(id).hidden=courtyard;
@@ -609,6 +679,7 @@ async function load(data){
     op.type==="window_assembly_apply"?`Timber grid saved for ${op.openings.join(", ")}. Opening dimensions unchanged.`:
     op.type==="restore"?`Restored revision ${op.restored_from} as revision ${data.revision}.`:
     op.type==="rules_update"?(op.exterior_locked?"Exterior locked. Geometry unchanged.":"Exterior unlocked. Geometry unchanged.") :
+    op.type==="layer_lock_update"?"Layer protection updated. Geometry unchanged.":
     op.type==="design_context_update"?"Project brief saved. Geometry unchanged.":
     ["partition_add","partition_doorway_move","partition_remove"].includes(op.type)?
       "Interior change validated. Exterior unchanged.":

@@ -223,6 +223,12 @@
     <div class="sidebar-head"><h2 id="inspector-title">Layers</h2></div>
     <section id="layer-panel" class="sidebar-section layer-panel" aria-label="Layer controls">
       <div class="layer-toolbar"><span id="layer-count">No layers yet</span><button id="layers-show-all" type="button" disabled>Show all</button></div>
+      <div id="layer-locks" class="layer-lock-settings" hidden>
+        <h3>Protect geometry</h3>
+        <p id="layer-lock-help" class="subtle">Locks block geometry changes, not visibility.</p>
+        <div id="layer-lock-groups"></div>
+        <p id="layer-lock-status" class="subtle" role="status" aria-live="polite"></p>
+      </div>
       <div id="layer-list"><p class="subtle">Layers appear after a model is built.</p></div>
       <p id="layer-focus" class="subtle" aria-live="polite">Select a layer to highlight it.</p>
     </section>

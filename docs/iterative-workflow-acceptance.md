@@ -155,6 +155,17 @@ or waterproofing. Native room-roof solids are separate and named. The low
 plan cut has no roof material; its overhead roof outline, both true room-roof
 sections and the cardinal silhouettes have distinct representations.
 
+In the courtyard **Layers** panel, lock a named physical layer, all
+exterior walls through **Enclosure**, or **Walk walls & canopy**. These
+are saved project rules, not visibility controls. An exterior host lock
+covers its attached frame and glazing, including future attachments. An
+individual frame lock covers its own panes. Other protection continues
+to apply when a direct lock is removed. The whole-exterior lock is
+separate. Each edit verifies its actual changed layers before it can be
+approved; an unchanged layer does not block an unrelated edit. Use the
+latest revision to change these rules. Legacy rectangular projects do
+not yet support these layer locks.
+
 This is a single-storey concept, not a construction or accessibility
 design. It does not infer room programs or roof slopes from a brief, structure, surveyed
 site data, or building rules. Other courtyard structural edits, restore,
@@ -174,7 +185,8 @@ and opening widths. Separate dashed layers show projections, not cut
 wall material. This file is a 2D concept plan; it is neither a DWG nor
 an Archi authoring/model re-import file.
 
-The same-project courtyard brief, entrance move, real apertures,
-named timber grid, explicit pane glazing and dimensioned sheet handoff form a bounded path.
-General restyling from ambiguous language, broad DWG workflows and head-to-head cross-tool validation
-are still missing. Do not describe the complete benchmark as released.
+The same-project courtyard brief, entrance move, native apertures, timber
+grid, glazing, room roof, layer locks, and dimensioned handoff are a
+bounded path. They do not establish general design parity. Wider briefs
+and ambiguous edits, native DWG authoring, broad cross-tool validation,
+and hosted owner acceptance are separate release gates.
