@@ -27,7 +27,9 @@ python -m unittest discover -s tests -v
 
 ## Scope
 
-- Editable walls, slab, and rectangular openings in constrained drawing profiles.
+- Editable walls, slab, and rectangular openings in a constrained one-storey envelope.
+  See the [drawing intake envelope](docs/drawing-intake.md) for evidence, units,
+  and rejection behavior.
 - Exact, revision-checked opening moves. A bounded local parser previews a single
   plain-English move; it does not guess units or directions, use a model, or commit
   changes itself.

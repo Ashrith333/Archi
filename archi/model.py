@@ -1,5 +1,5 @@
 """Source extraction and exact millimetre authoring geometry."""
-import json, math, os, re, shutil, struct, subprocess, urllib.request
+import json, math, os, shutil, struct, subprocess, urllib.request
 from pathlib import Path
 import cadquery as cq
 import fitz
@@ -10,10 +10,8 @@ try:
 except ImportError:
     rhino3dm = None
 
-class InputError(ValueError):
-    pass
+from intake import InputError, parse_drawing
 
-NUM = r"(\d+(?:\.\d+)?)"
 WALLS = ("north", "south", "east", "west")
 LAYER_LABELS = {
     "south": "South wall", "north": "North wall", "east": "East wall",
@@ -30,7 +28,9 @@ def extract_pdf(data):
     with fitz.open(stream=data, filetype="pdf") as doc:
         if doc.is_encrypted or not 1 <= len(doc) <= 20:
             raise InputError("Use an unlocked PDF with 1–20 pages.")
-        pages = [p.get_text()[:25000] for p in doc]
+        pages = [p.get_text() for p in doc]
+        if any(len(t)>25000 for t in pages) or sum(map(len,pages))>120000:
+            raise InputError("Drawing text exceeds the local intake limit; split the PDF without omitting relevant notes.")
         ocr = False
         for i,text in enumerate(pages):
             if len(text.strip()) >= 20:
@@ -45,85 +45,13 @@ def extract_pdf(data):
             try:
                 pix=page.get_pixmap(dpi=250, colorspace=fitz.csGRAY, alpha=False)
                 result=subprocess.run(["tesseract","stdin","stdout","--psm","11"],input=pix.tobytes("png"),capture_output=True,timeout=20,check=True)
-                pages[i]=result.stdout.decode()[:25000]
+                pages[i]=result.stdout.decode()
+                if len(pages[i])>25000 or sum(map(len,pages))>120000:
+                    raise InputError("OCR drawing text exceeds the local intake limit.")
             except (subprocess.SubprocessError, RuntimeError, UnicodeError):
                 raise InputError("Local OCR could not read this scan.") from None
             ocr = True
     return pages, ocr
-
-def parse_vector(pages):
-    plan = next((s for s in pages if re.search(r"OVERALL E-W", s, re.I)), "")
-    elev = next((s for s in pages if re.search(r"WALL HEIGHT", s, re.I)), "")
-    def grab(pattern, s, label):
-        m = re.search(pattern, s, re.I | re.M)
-        if not m:
-            raise InputError("Missing written dimension: " + label)
-        return float(m[1])
-    if not re.search(r"dimensions in mm", plan, re.I):
-        raise InputError("The local parser requires an explicit millimetre dimension note.")
-    if not re.search(r"SW corner is local \(0,\s*0\)", plan, re.I):
-        raise InputError("The local parser requires a declared exterior southwest origin.")
-    if not re.search(r"finished floor\s*=\s*0", plan, re.I):
-        raise InputError("The local parser requires a finished-floor datum of zero.")
-    m = dict(
-        length=grab(NUM+r"\s+OVERALL E-W", plan, "east–west length"),
-        depth=grab(NUM+r"\s+OVERALL N-S", plan, "north–south depth"),
-        thickness=grab(r"EXTERIOR WALLS:\s*"+NUM+r"\s+thick", plan, "wall thickness"),
-        height=grab(NUM+r"\s+wall height", elev, "wall height"),
-        slab=grab(r"\bSL\d+\s*\|\s*"+NUM+r"\s+thick", elev, "slab thickness"),
-        openings=[]
-    )
-    for match in re.finditer(r"^([DW]\d+)\s*\|\s*(North|South|East|West) wall\s*\|\s*"+NUM+r"\s+W\s*x\s*"+NUM+r"\s+H\s*\|\s*([^\n]+)", elev,re.M|re.I):
-        label, wall, width, height, note = match.groups()
-        label = label.upper()
-        base = 0.0 if re.search(r"\bno threshold\b",note,re.I) else grab(r"\bsill\s+"+NUM,note,label+" sill")
-        center = grab(r"\b"+label+r"\s+C/L\s+"+NUM,plan,label+" centreline")
-        plan_width = grab(r"^"+label+r"\s+"+NUM+r"\s*$",plan,label+" plan width") if re.search(r"(?:^|\n)"+label+r"\s+"+NUM+r"\s*(?:\n|$)",plan,re.I) else None
-        if plan_width is not None and abs(plan_width-float(width))>2:
-            raise InputError(f"Dimension conflict: {label} width is {plan_width:g} mm in plan and {float(width):g} mm in schedule. Resolve before generating geometry.")
-        m["openings"].append(dict(id=label,wall=wall.lower(),width=float(width),height=float(height),base=base,center=center))
-    ids = set(re.findall(r"^([DW]\d+)\s*\|",elev,re.M|re.I))
-    if not ids or len(ids)!=len(m["openings"]):
-        raise InputError("An opening schedule is missing or unsupported.")
-    return m
-
-def parse_mixed_scan(pages, width_source):
-    """Narrow explicit-notation metric plan + imperial schedule profile."""
-    scan=[re.sub(r"\b([DW])(?:O0|O)1\b", r"\g<1>01", p, flags=re.I) for p in pages]
-    plan=next((p for p in scan if re.search(r"\bA101\b",p,re.I)),"")
-    elev=next((p for p in scan if re.search(r"\bA201\s*\|",p,re.I) and re.search(r"opening schedule",p,re.I)),"")
-    if not re.search(r"local origin is outside southwest corner",plan,re.I) or not re.search(r"floor and slab top at 0",elev,re.I):
-        raise InputError("Scan profile requires declared southwest origin and zero floor/slab datum.")
-    def grab(pattern,src,label):
-        match=re.search(pattern,src,re.I|re.M)
-        if not match: raise InputError("OCR could not verify "+label+".")
-        return match
-    def number(pattern,src,label): return float(grab(pattern,src,label)[1])
-    def width(label,text):
-        value=grab(r"^"+label+r"\s*\|\s*CLEAR WIDTH:\s*"+NUM+r"\s*(ft|in)(?:\s+"+NUM+r"\s*in)?",text,label+" schedule width")
-        if value[2].lower()=="ft": return (float(value[1])*12+float(value[3] or 0))*25.4
-        if value[3]: raise InputError("Unsupported imperial width notation.")
-        return float(value[1])*25.4
-    m=dict(length=number(NUM+r"\s*mm exterior E-W",plan,"east–west length"),
-           depth=number(NUM+r"\s*mm exterior N-S",plan,"north–south depth"),
-           thickness=number(r"wall thickness:\s*"+NUM+r"\s*mm",plan,"wall thickness"),
-           height=number(r"WALL TOP:\s*"+NUM+r"\s*in\b",elev,"wall height")*25.4,
-           slab=number(r"SLAB:\s*"+NUM+r"\s*in\b",elev,"slab thickness")*25.4, openings=[])
-    source_width=number(r"^D01:\s*"+NUM+r"\s*mm clear width",plan,"D01 plan width")
-    schedule_width=width("D01",elev)
-    conflict=abs(schedule_width-source_width)>2
-    if conflict and width_source not in ("A101","A201"):
-        raise InputError(f"Dimension conflict: D01 width is {source_width:g} mm in A101 and {schedule_width:g} mm in A201 ({abs(schedule_width-source_width):g} mm difference). Choose A101 or A201 before generating geometry.")
-    for label in ("D01","W01"):
-        wall=grab(r"^"+label+r" centerline:[^\n]*?\bis in (north|south|east|west) wall",plan,label+" wall")[1].lower()
-        center=number(r"^"+label+r" centerline:\s*"+NUM+r"\s*mm",plan,label+" centerline")
-        row=grab(r"^"+label+r"\s*\|[^\n]+",elev,label+" schedule row")[0]
-        h=number(r"HEIGHT:\s*"+NUM+r"\s*in\b",row,label+" clear height")*25.4
-        b=0.0 if re.search(r"threshold-free",row,re.I) else number(r"SILL:\s*"+NUM+r"\s*in\b",row,label+" sill")*25.4
-        w=(source_width if width_source=="A101" else schedule_width) if label=="D01" else width(label,elev)
-        m["openings"].append(dict(id=label,wall=wall,width=w,height=h,base=b,center=center))
-    detail=[f"D01 discrepancy documented: A101 {source_width:g} mm vs A201 {schedule_width:g} mm. {width_source} selected for this import."] if conflict else []
-    return m,detail
 
 MODEL_SCHEMA = {
     "type":"object","additionalProperties":False,
@@ -136,10 +64,8 @@ MODEL_SCHEMA = {
 
 def parse(data, width_source=None):
     pages, ocr = extract_pdf(data)
-    # The first slice accepts a deliberately narrow and fully checkable source profile.
-    # The optional model is an independent extraction cross-check, not geometry authority.
-    model,details = parse_mixed_scan(pages,width_source) if ocr else (parse_vector(pages),[])
-    planner = "Local Tesseract OCR + deterministic mixed-unit parser" if ocr else "Deterministic vector parser"
+    model,details = parse_drawing(pages,ocr,width_source)
+    planner = "Local Tesseract OCR + written-dimension parser" if ocr else "Deterministic vector parser"
     warnings = ["Exterior southwest origin; finish floor is zero.", "Elevation wall height applied to all four exterior walls.", "Wall centerline dimensions run east from the west end or north from the south end."]
     warnings.extend(details)
     if os.environ.get("STUDIO_ASTRA_VERIFY") == "1" and not ocr:
