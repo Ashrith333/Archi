@@ -116,12 +116,10 @@ function updateExports(){
   }
   const lockedFormats=Boolean(project.model.partitions?.length);
   if(lockedFormats){
-    const unavailable=[["ifc","IFC"]]
-      .filter(([id])=>!available.includes(id)).map(([,name])=>name);
+    const bim=available.includes("ifc")?" IFC includes typed walls and openings; Archi’s IFC import is shell-only.":" IFC export requires the optional IFC backend.";
     const geometry=!scoped?"3D geometry: all layers.":visible.length?`3D geometry: ${visible.length} visible layer${visible.length===1?"":"s"}.`:
       "No visible 3D layers. Show a layer or choose Entire model.";
-    $("export-scope-note").textContent=geometry+" PDF and both DXF exports include all partitions."+
-      (unavailable.length?" "+unavailable.join(" and ")+" cannot export partitions yet.":"");
+    $("export-scope-note").textContent=geometry+" PDF and both DXF exports include all partitions."+bim;
     return;
   }
   $("export-scope-note").textContent=!scoped?"Geometry: all layers. PDF, IFC, and DXF: entire model.":

@@ -48,8 +48,8 @@ python -m unittest discover -s tests -v
   gaps. PDF is A3 at 1:50; the section shows the marked A–A cut.
 - DXF for re-import preserves an editable snapshot of walls and doorways,
   including interior partitions in Envelope V2. It starts a new project
-  without the old revision history. IFC4 is still shell-only; it never
-  silently omits partitions.
+  without the old revision history. IFC4 export represents partitions as
+  typed BIM walls with hosted doorway voids. IFC4 import stays shell-only.
 - Exact STEP solids are re-openable in compatible CAD tools. The 3DM adapter
   writes valid closed B-reps on named layers in millimetres. It does not carry
   a Grasshopper feature graph or Archi's parametric edit history. GLB is a mesh

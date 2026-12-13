@@ -30,7 +30,6 @@ BRIEF=("Rectangular shell 8.325 m by 5.465 m; walls 215 mm thick and 3.18 m high
        "door D08 on south wall, center 1850 mm, width 945 mm, height 2055 mm, sill 0 mm; "
        "window W11 on east wall, center 3125 mm, width 1315 mm, height 1150 mm, sill 820 mm")
 SHELL_IDS={"south","north","east","west","slab"}
-AFFECTED_EXPORTS={"ifc"}
 
 
 def extent(part):
@@ -286,7 +285,7 @@ class PartitionQA(unittest.TestCase):
         before=self.snapshot()
         formats=set(project["export_formats"])
         self.assertTrue({"step","glb","pdf","dxf","dxf-model"}<=formats)
-        self.assertFalse(AFFECTED_EXPORTS&formats)
+        self.assertEqual("ifc" in formats,"ifc" in self.baseline["export_formats"])
         full=self.glb_vertices(self.request(self.at+"/export/glb?revision=4")[1])
         self.assertEqual(set(full),SHELL_IDS|{"partition_p37","partition_p48"})
         self.verify_partition_glb(full["partition_p37"],one)
@@ -322,11 +321,11 @@ class PartitionQA(unittest.TestCase):
                     self.assertTrue({(x,y,z) for x in (x0,x1) for y in (y0,y1) for z in (z0,z1)}<=vertices)
         else:
             self.refuses(self.at+"/export/3dm?revision=4",codes=(404,422))
-        for fmt in sorted(AFFECTED_EXPORTS):
-            with self.subTest(unsupported_export=fmt):
-                self.refuses(self.at+"/export/"+fmt+"?revision=4",codes=(404,422))
-                if fmt in self.baseline["export_formats"]:
-                    self.assertEqual(self.request(self.at+"/export/"+fmt+"?revision=1")[0],200)
+        if "ifc" in formats:
+            self.assertEqual(self.request(self.at+"/export/ifc?revision=4")[0],200)
+            self.assertEqual(self.request(self.at+"/export/ifc?revision=1")[0],200)
+        else:
+            self.refuses(self.at+"/export/ifc?revision=4",codes=(404,422))
         self.refuses(self.at+"/export/step?revision=1&layers=partition_p37",codes=(404,422))
         self.assertEqual(self.snapshot(),before)
 

@@ -1,4 +1,4 @@
-"""Optional semantic IFC4 export for Archi's supported rectangular envelope.
+"""Optional semantic IFC4 export for Archi's supported envelope and partitions.
 
 Exports native SweptSolid walls/slab and hosted opening voids, not editable
 families, native RVT, or a claim of certified IFC Model View Definition.
@@ -7,6 +7,7 @@ import math
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from model import InputError, validate
+from partition import partition_footprint
 
 try:
     import ifcopenshell
@@ -23,17 +24,18 @@ def build_ifc(model, *, project_id=None):
     if not ifc_available():
         raise InputError("IFC export requires the optional IfcOpenShell package.")
     validate(model)
-    if model.get("partitions"):
-        raise InputError("IFC4 export is not available for revisions with interior partitions.")
     f = ifcopenshell.file(schema="IFC4")
     f.header.file_description.description = ("Archi IFC4 semantic envelope",)
     f.header.file_name.originating_system = "Archi"
     namespace = uuid5(NAMESPACE_URL, "archi-ifc-project:" + str(project_id)) if project_id is not None else uuid4()
     e = f.create_entity
 
-    def root(kind, *, name, **fields):
+    def root(kind, *, name, identity=None, **fields):
         # Same project + semantic role yields the same ID on later revisions.
-        guid = ifcopenshell.guid.compress(uuid5(namespace, f"{kind}:{name}").hex)
+        # Repeated standard display names (e.g. Pset_WallCommon) use a
+        # per-element identity without changing the IFC standard name.
+        key = name if identity is None else identity
+        guid = ifcopenshell.guid.compress(uuid5(namespace, f"{kind}:{key}").hex)
         return e(kind, GlobalId=guid, Name=name, **fields)
 
     def point(coords):
@@ -98,8 +100,42 @@ def build_ifc(model, *, project_id=None):
     slab = root("IfcSlab", name="Floor slab", PredefinedType="FLOOR",
                 ObjectPlacement=place(storey.ObjectPlacement, (0,0,-slab_thickness)),
                 Representation=representation(length,depth,slab_thickness))
+    partitions=[]
+    for part in sorted(model.get("partitions",[]),key=lambda spec:spec["id"]):
+        label=part["id"]
+        x0,y0,x1,y1=partition_footprint(part)
+        host=root("IfcWall",name=f"Partition {label}",Tag=label,PredefinedType="PARTITIONING",
+                  ObjectPlacement=place(storey.ObjectPlacement,(x0,y0,0)),
+                  Representation=representation(x1-x0,y1-y0,part["height"]))
+        partitions.append(host)
+        properties=[e("IfcPropertySingleValue",Name=key,NominalValue=e("IfcBoolean",False))
+                    for key in ("IsExternal","LoadBearing")]
+        pset=root("IfcPropertySet",name="Pset_WallCommon",identity=f"{label}:Pset_WallCommon",
+                  HasProperties=properties)
+        root("IfcRelDefinesByProperties",name=f"Partition {label} wall properties",
+             RelatedObjects=[host],RelatingPropertyDefinition=pset)
+        door=part.get("doorway")
+        if door is None:
+            continue
+        mark=door["id"]
+        clear_width,clear_height=door["width"],door["height"]
+        lo=door["center"]-clear_width/2
+        # Door void exactly spans both host thickness faces at floor level;
+        # no opening cutter crosses into another partition or the slab.
+        if part["axis"]=="x":
+            pos,size=(lo-x0,0,0),(clear_width,y1-y0,clear_height)
+        else:
+            pos,size=(0,lo-y0,0),(x1-x0,clear_width,clear_height)
+        opening=root("IfcOpeningElement",name=mark,Tag=mark,ObjectType="Door void",
+                     PredefinedType="OPENING",ObjectPlacement=place(host.ObjectPlacement,pos),
+                     Representation=representation(*size))
+        root("IfcRelVoidsElement",name=mark+" void",RelatingBuildingElement=host,RelatedOpeningElement=opening)
+    if partitions:
+        wall_type=root("IfcWallType",name="Freestanding interior partition",PredefinedType="PARTITIONING")
+        root("IfcRelDefinesByType",name="Interior partition type assignment",
+             RelatedObjects=partitions,RelatingType=wall_type)
     root("IfcRelContainedInSpatialStructure", name="Ground-floor elements",
-         RelatedElements=[*walls.values(), slab], RelatingStructure=storey)
+         RelatedElements=[*walls.values(), slab, *partitions], RelatingStructure=storey)
 
     for op in model["openings"]:
         side, label = op["wall"], op["id"]

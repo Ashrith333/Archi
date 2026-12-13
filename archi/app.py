@@ -41,14 +41,14 @@ def import_formats():
 def capabilities(revision):
     model=revision["model"]
     formats=[*export_formats(model),"dxf","dxf-model"]
-    if not model.get("partitions") and ifc_supported():
+    if ifc_supported():
         formats.append("ifc")
     latest=revision.get("current_revision",revision["revision"])
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),
               "import_formats":import_formats(),"export_formats":formats}
     if model.get("partitions"):
         response["warnings"]=[w for w in revision.get("warnings",[]) if w!=BRIEF_WARNINGS[1]]
-        response["warnings"].append("Interior partitions are isolated, nonstructural geometry. IFC export is unavailable for this revision.")
+        response["warnings"].append("Interior partitions are isolated, nonstructural geometry. Archi’s current IFC importer accepts shell-only models.")
     return response
 
 def export_query(raw, current_revision, kind):
@@ -449,8 +449,6 @@ class Handler(BaseHTTPRequestHandler):
                 kind=action.split("/")[1]
                 revision,layers=export_query(u.query,n,kind)
                 model=saved_model(revision)
-                if model.get("partitions") and kind=="ifc":
-                    raise InputError("IFC export is not available for revisions with interior partitions. Use STEP, PDF, DXF, GLB, or available Rhino 3DM.")
                 allowed=tuple(item["id"] for item in layer_catalog(model))
                 if layers is not None:
                     if not set(layers)<=set(allowed):

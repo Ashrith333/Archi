@@ -279,7 +279,6 @@ class DxfPartitionExchangeQA(unittest.TestCase):
         at="/api/projects/"+project["id"]
         self.verified_graph(project["model"],[P16,P27])
         self.assertTrue({"step","dxf-model","dxf","pdf"}<=set(project["export_formats"]))
-        self.assertNotIn("ifc",project["export_formats"])
         self.check_provenance(project,original,"cm",2)
         self.check_provenance(self.req(at)[1],original,"cm",2)
         self.assertTrue(any("from cm to mm" in x for x in project["warnings"]))

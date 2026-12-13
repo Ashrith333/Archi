@@ -4,8 +4,8 @@ For BIM software that reads IFC, use the **IFC4** export. It represents the
 accepted revision as a project, site, building and storey, with typed wall and
 slab elements and semantic openings attached to their host walls. The file
 uses millimetres. It is a whole-model export, not affected by viewer layer
-visibility. The current implementation covers Archi's supported single-storey
-rectangular model.
+visibility. The exporter covers Archi's supported single-storey
+rectangular model, including freestanding interior partitions.
 
 To enable the optional local exporter on an environment with an
 IfcOpenShell wheel:
@@ -19,8 +19,13 @@ clients can upload the file in multipart field `ifc` to `POST /api/projects`.
 Clients may download a specific version from
 `GET /api/projects/{id}/export/ifc?revision=N`.
 
-Openings are voids in their hosts. The exporter does not invent door leaves,
-window frames, materials, structural properties or manufacturer objects.
+Exterior and interior openings are voids in their exact hosts. A partition
+is a contained native swept-solid `IfcWall` of type `PARTITIONING`, with
+its Archi mark as the tag, non-exterior and non-load-bearing. The exterior
+walls' load-bearing status is not inferred. Each interior doorway is an
+`IfcOpeningElement` linked to the partition by `IfcRelVoidsElement`.
+The exporter does not invent door leaves, window frames, materials or
+manufacturer objects.
 The IFC workflow does not read or write native Revit RVT files or Grasshopper
 graphs. It is not a
 claim of compatibility with every BIM authoring tool. It is an interchange
@@ -37,13 +42,18 @@ and slab bodies as valid solids after subtracting the openings. Independent
 analytic comparison matched the expected occupied geometry within the
 1 mm³ test tolerance. A separate browser run downloaded both the original and
 edited IFC revision; product GlobalIds stayed stable throughout the edit.
-These were synthetic models; no testing inside Revit Desktop was performed.
+A separate partition revision proof re-opened walls along both axes and
+checked real IFC types, storey containment, hosted doorway cuts and stable
+identifiers after a doorway move. These were synthetic models; no testing
+inside Revit Desktop was performed.
 
 ## Supported IFC4 intake
 
 The deliberately narrow reader accepts a single-storey rectangular envelope
 with one slab, four straight typed walls, and rectangular opening voids
-attached to their exact wall hosts. It validates explicit length units and
+attached to their exact wall hosts. It does not yet import additional
+partition walls: use DXF for re-import for an editable Archi partition
+snapshot. The IFC reader validates explicit length units and
 enforces the supported placement/body relationship before modeling. Unsupported
 geometry, missing opening links, extra spatial scope, and inconsistent extents
 must be simplified by the author in a copy before upload.

@@ -76,6 +76,7 @@ model without changing the revision.
 Use **DXF for re-import** to preserve the editable model snapshot
 including partitions, via [Archi Envelope V2](dxf-handoff.md#input-contract-archi-envelope-v2).
 It creates a new project on upload; it does not copy revision history or
-reserve marks from removed objects. IFC4 is not offered for revisions with
-active partitions rather than silently dropping them. Shell-only
-historical and restored revisions retain their usual formats.
+reserve marks from removed objects. [IFC4 export](ifc-handoff.md) writes
+typed partition walls with hosted rectangular doorway voids. Archi's IFC
+import still expects a shell, so use DXF for re-import to bring the
+partition model back as an editable Archi project.

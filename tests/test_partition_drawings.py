@@ -9,7 +9,6 @@ import threading
 import unittest
 from copy import deepcopy
 from pathlib import Path
-from urllib.error import HTTPError
 from urllib.request import Request,urlopen
 
 import ezdxf
@@ -293,7 +292,6 @@ class PartitionDrawingQA(unittest.TestCase):
         self.add(P61,1)
         with_both=self.add(P72,2)
         self.assertTrue({"pdf","dxf","dxf-model"}<=set(with_both["export_formats"]))
-        self.assertNotIn("ifc",with_both["export_formats"])
         old_pdf=self.download("pdf",3)
         self.verify_pdf(old_pdf,D21,[P61,P72])
         self.verify_native_dxf(self.download("dxf",3),D21,[P61,P72])
@@ -336,8 +334,5 @@ class PartitionDrawingQA(unittest.TestCase):
         self.verify_pdf(rediscovered,D21,[P61,P72])
         self.verify_native_dxf(self.download("dxf",3),D21,[P61,P72])
         self.assertFalse(old_cached.exists())
-        with self.assertRaises(HTTPError) as e:
-            self.download("ifc",3)
-        self.assertEqual(e.exception.code,422)
         self.assertEqual(self.req(self.at)[1]["revision"],8)
         self.assertEqual(snapshot,self.snapshot())
