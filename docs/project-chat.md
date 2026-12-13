@@ -14,6 +14,11 @@ opening. Name a different opening when changing focus. If the context is
 not clear, Archi requires an explicit target. This includes after a restore,
 partition addition, or removal that changes the context.
 
+You can also ask **Could you move the door D01 300 mm to the east?**.
+Keep the opening mark, distance, unit, and compass direction explicit.
+If you name a type as well as a mark, they must agree: for example,
+the app rejects “doorway W26” rather than silently choosing a window.
+
 Chat currently supports one exact, along-wall door or window move at a time
 with a dimension and direction, including doorways in supported interior
 partitions. It is deterministic, not a general design assistant. It does not

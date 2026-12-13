@@ -6,6 +6,14 @@ by only one revision at a time using exact CAD solids, separately by layer.
 The browser shows added and removed volumes in cubic metres and lists only
 layers that changed.
 
+Choose **Download geometry report** after a successful comparison to save a
+JSON record of the verified pair. It includes all measured layers, totals,
+and CAD tolerances in cubic millimetres (`mm3`), including unchanged layers.
+The filename names both revisions; choosing a different pair clears the
+previous download until that pair is compared. It excludes the project ID,
+brief, chat, model, and courtyard schedule. This is not a CAD or quantity
+takeoff file, and downloading it does not save a project revision.
+
 A 300 mm move of a 2100 mm-high door through a 200 mm wall can add and remove
 exactly 0.126 m³ of wall material even though the total volume does not change.
 The comparison detects this; it does not simply subtract total volumes.
@@ -40,4 +48,4 @@ version governs the next edit. Source context distinguishes the original
 measured authoring profile and its declared height annotations from figures
 derived from the saved revision. Neither a schedule nor native differences
 verify occupants, ventilation, code, accessibility, egress, or site survey.
-Nothing is written, exported or applied by this view.
+The schedule itself is not exported or applied by this view.

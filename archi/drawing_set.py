@@ -11,8 +11,10 @@ FRAME_STROKE = (.38,.23,.14)
 FRAME_FILL = (.78,.59,.40)
 
 
-def sheet_index(model, design):
+def sheet_index(model, design, *, orthogonal=False):
     if model.get("schema")=="courtyard-ring-v1":
+        if orthogonal:
+            raise InputError("Courtyard drawing sets already include two sections.")
         from courtyard_sheets import catalogue
         return catalogue(model,design)
     approach = design["approach_side"] or "south"
@@ -21,6 +23,8 @@ def sheet_index(model, design):
     items = [(sid, name or f"{approach.title()} elevation") for sid,name in _SHEETS]
     if side is not None and side != approach:
         items.append(("A402",f"{side.title()} framed-wall elevation"))
+    if orthogonal:
+        items.append(("A302", "East–west section"))
     return items
 
 
@@ -91,19 +95,21 @@ def frame_section(frames, cut):
 
 
 
-def gallery(pid, revision, model, design):
+def gallery(pid, revision, model, design, *, orthogonal=False):
     base = f"/api/projects/{pid}"
     suffix = f"?revision={revision}"
     scale=SCALE
     if model.get("schema")=="courtyard-ring-v1":
         from courtyard_sheets import denominator
         scale=f"1:{denominator(model)}"
+    drawing_path="drawings/orthogonal" if orthogonal else "drawings"
+    format_name="drawing-set-orthogonal" if orthogonal else "drawing-set"
     return {"id": pid, "revision": revision, "scale": scale, "paper": PAPER,
             "dpi": PREVIEW_DPI,
             "sheets": [{"id": sid, "title": title,
-                        "preview_url": f"{base}/drawings/{sid}{suffix}"}
-                       for sid, title in sheet_index(model,design)],
-            "download_url": f"{base}/export/drawing-set{suffix}"}
+                        "preview_url": f"{base}/{drawing_path}/{sid}{suffix}"}
+                       for sid, title in sheet_index(model,design,orthogonal=orthogonal)],
+            "download_url": f"{base}/export/{format_name}{suffix}"}
 
 
 def render_sheet_png(pdf_bytes, sheet_id, sheet_items):
@@ -212,3 +218,54 @@ def draw_approach(c, m, design, *, k, title, body, dim, sheet_id="A401", framed_
         c.drawString(lx,ly,f'{o["id"]} / station {center:g}')
         c.setFont("Helvetica",7)
         c.drawString(lx,ly-8,f'{o["width"]:g} W x {o["height"]:g} H / sill {o["base"]:g}')
+
+
+def orthogonal_station(shapes, depth, thickness):
+    """Choose a central Y station that does not coincide with a native face."""
+    preferred=depth/2
+    faces={thickness, depth-thickness}
+    for shape in shapes.values():
+        for face in shape.Faces():
+            bounds=face.BoundingBox()
+            if (face.geomType()=="PLANE" and bounds.ymax-bounds.ymin<=2e-6
+                    and thickness<bounds.ymin<depth-thickness):
+                faces.add((bounds.ymin+bounds.ymax)/2)
+    if all(abs(preferred-edge)>4e-6 for edge in faces):
+        return preferred
+    boundaries=sorted(faces)
+    # Keep the station legible and use its exact printed millimetre value.
+    choices=(round((a+b)/2,6) for a,b in zip(boundaries,boundaries[1:]) if b-a>1e-5)
+    safe=[value for value in choices if all(abs(value-edge)>4e-6 for edge in faces)]
+    if not safe:
+        raise InputError("No reliable east–west cutting station fits this envelope.")
+    return min(safe,key=lambda value:(abs(value-preferred),value))
+
+
+def draw_orthogonal_section(c, section, length, height, slab, *, k, title, dim):
+    """Render actual X–Z cut material. Group nested loops, preserving voids."""
+    station=section["plane"]["coordinate_mm"]
+    title("A302  East–west section",
+          f"Cut B–B at Y = {station:.12g} mm from outside SW corner. West to east; X increases right.")
+    x,y=125,250
+    contours={}
+    for path in section["paths"]:
+        contours.setdefault((path["layer"],path["region"]),[]).append(path["points_mm"])
+    for (layer,_),rings in contours.items():
+        path=c.beginPath()
+        for ring in rings:
+            u,z=ring[0]
+            path.moveTo(x+u*k,y+z*k)
+            for u,z in ring[1:]:
+                path.lineTo(x+u*k,y+z*k)
+            path.close()
+        fill=FRAME_FILL if layer.startswith("assembly_") else (
+            (.64,.75,.80) if layer.startswith("partition_") else (.79,.84,.84))
+        c.setFillColorRGB(*fill)
+        c.drawPath(path,stroke=1,fill=1,fillMode=0)
+    c.setFillColorRGB(.13,.23,.25)
+    dim(x,y-55,x+length*k,y-55,f"{length:g} E–W")
+    right=x+length*k+24
+    c.setFont("Helvetica",10)
+    c.drawString(right,y,"FFL 0")
+    c.drawString(right,y+height*k,f"Top +{height:g}")
+    c.drawString(right,y-slab*k-12,f"Underside -{slab:g}")

@@ -36,13 +36,16 @@ def parse_move(instruction, model):
         raise InputError("Enter a positive move within the model editing range.")
     return name,float(amount if direction==along[0] else -amount)
 
-_CHAT_VALUE = (
+_CHAT_AMOUNT = (
     r"([0-9]{1,6}(?:\.[0-9]{1,6})?)\s*"
-    r"(mm|millimeters?|millimetres?|cm|centimeters?|centimetres?|inches|inch|in|m|meters?|metres?)\s+"
-    r"(east|west|north|south)\s*\.?\s*"
+    r"(mm|millimeters?|millimetres?|cm|centimeters?|centimetres?|inches|inch|in|m|meters?|metres?)"
 )
+_CHAT_DIRECTION = r"(east|west|north|south)"
+_CHAT_VALUE = _CHAT_AMOUNT + r"\s+" + _CHAT_DIRECTION + r"\s*\.?\s*"
 _CHAT_EXPLICIT = re.compile(
-    r"(?:please\s+)?(?:move|shift)\s+(?:(?:opening|doorway)\s+)?([DW][0-9]{1,4})\s+" + _CHAT_VALUE,
+    r"(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?(?:move|shift)\s+"
+    r"(?:(?:the\s+)?(opening|doorway|door|window)\s+)?([DW][0-9]{1,4})\s+"
+    + _CHAT_AMOUNT + r"\s+(?:to\s+the\s+)?" + _CHAT_DIRECTION + r"\s*[.?]?\s*",
     re.I,
 )
 _CHAT_FOLLOW_UP = re.compile(
@@ -151,8 +154,12 @@ def parse_chat_move(instruction, model, previous_operation):
     text=instruction.strip()
     m=_CHAT_EXPLICIT.fullmatch(text)
     if m:
-        name,value,unit,direction=m.groups()
+        noun,name,value,unit,direction=m.groups()
         name=name.upper()
+        if noun and noun.lower() in ("door","doorway","window"):
+            same_type=name.startswith("W" if noun.lower()=="window" else "D")
+            if not same_type:
+                raise InputError(f"{name} does not match the stated opening type ({noun.lower()}). Confirm the opening mark.")
     elif m:=_CHAT_FOLLOW_UP.fullmatch(text):
         context=move_context(model,previous_operation)
         if context is None or "opening" not in context:
@@ -168,7 +175,10 @@ def parse_chat_move(instruction, model, previous_operation):
     direction=direction.lower()
     if direction not in along:
         raise InputError(f"{name} must move along its host: {along[0]} or {along[1]}.")
-    amount=Decimal(value)*_UNIT[unit.lower()]
+    multiplier=_UNIT.get(unit.lower())
+    if multiplier is None:
+        raise InputError("Use a supported distance unit, such as mm, cm, m, or inches.")
+    amount=Decimal(value)*multiplier
     if not 0<amount<1_000_000:
         raise InputError("Enter a positive move within the model editing range.")
     return name,float(amount if direction==along[0] else -amount),part

@@ -63,7 +63,7 @@ BRIEF_WARNINGS=(
     "Geometry uses millimetres, the exterior southwest corner as origin, and finished floor at Z=0.",
     "This model contains only the specified single-storey perimeter walls, slab and hosted opening voids.",
 )
-EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","application/pdf"),"drawing-set":("archi-drawing-set.pdf","application/pdf"),"glb":("model.glb","model/gltf-binary"),"mesh":("mesh.json","application/json"),"3dm":("model.3dm","application/octet-stream"),"dxf":("archi-plan.dxf","application/dxf"),"dxf-model":("archi-envelope-v1.dxf","application/dxf"),"ifc":("model.ifc","application/octet-stream")}
+EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","application/pdf"),"drawing-set":("archi-drawing-set.pdf","application/pdf"),"drawing-set-orthogonal":("archi-drawing-set-orthogonal.pdf","application/pdf"),"glb":("model.glb","model/gltf-binary"),"mesh":("mesh.json","application/json"),"3dm":("model.3dm","application/octet-stream"),"dxf":("archi-plan.dxf","application/dxf"),"dxf-model":("archi-envelope-v1.dxf","application/dxf"),"ifc":("model.ifc","application/octet-stream")}
 
 def ifc_supported():
     return ifc_export is not None and ifc_export.ifc_available()
@@ -252,14 +252,17 @@ def courtyard_review_signature(pid, digest, model, evidence=None):
     return hmac.new(COURTYARD_REVIEW_KEY,message,hashlib.sha256).hexdigest()
 
 
-def drawing_set_bytes(item):
+def drawing_set_bytes(item, *, orthogonal=False):
     require_frame_output(item["model"],"drawing-set")
     with LOCK, io.BytesIO() as buffer:
         if is_courtyard(item["model"]):
+            if orthogonal:
+                raise InputError("Courtyard drawing sets already include two sections.")
             from courtyard_sheets import render
             render(item["model"],context_for(item),buffer,item["revision"])
         else:
-            sheets(item["model"],buffer,item["revision"],design_context=context_for(item),drawing_set=True)
+            sheets(item["model"],buffer,item["revision"],design_context=context_for(item),
+                   drawing_set=True,orthogonal=orthogonal)
         return buffer.getvalue()
 
 
@@ -1566,7 +1569,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare|rules|layer-locks|underlay/(?:propose|apply)|context|drawings(?:/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare|rules|layer-locks|underlay/(?:propose|apply)|context|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -1584,15 +1587,16 @@ class Handler(BaseHTTPRequestHandler):
                 self.no_get_body()
                 item=read_project_revision(self.server.data,pid,open_revision_query(u.query))
                 require_frame_output(item["model"],"drawing-set")
-                if action=="drawings":
-                    self.json(gallery(pid,item["revision"],item["model"],context_for(item)))
+                orthogonal=action.startswith("drawings/orthogonal")
+                if action in ("drawings","drawings/orthogonal"):
+                    self.json(gallery(pid,item["revision"],item["model"],context_for(item),orthogonal=orthogonal))
                 else:
                     with LOCK:
-                        sheet_id=action.split("/")[1]
-                        items=sheet_index(item["model"],context_for(item))
+                        sheet_id=action.rsplit("/",1)[1]
+                        items=sheet_index(item["model"],context_for(item),orthogonal=orthogonal)
                         if sheet_id not in dict(items):
                             raise FileNotFoundError("Drawing sheet not found.")
-                        image=render_sheet_png(drawing_set_bytes(item),sheet_id,items)
+                        image=render_sheet_png(drawing_set_bytes(item,orthogonal=orthogonal),sheet_id,items)
                     self.send_bytes(image,"image/png")
                 return
             if action=="context":
@@ -1653,7 +1657,7 @@ class Handler(BaseHTTPRequestHandler):
                 revision,layers=export_query(u.query,n,kind)
                 item=head if revision==n else read_project_revision(self.server.data,pid,revision)
                 model=item["model"]
-                require_frame_output(model,kind)
+                require_frame_output(model,"drawing-set" if kind=="drawing-set-orthogonal" else kind)
                 allowed=tuple(item["id"] for item in layer_catalog(model))
                 if layers is not None:
                     groups={row["id"]:tuple(row["layer_ids"]) for row in courtyard_layer_groups(model)} if is_courtyard(model) else {}
@@ -1666,8 +1670,8 @@ class Handler(BaseHTTPRequestHandler):
                 name,mime=EXPORTS[kind]
                 if kind=="ifc" and not ifc_supported():
                     raise InputError("IFC export is unavailable because the optional IfcOpenShell backend is not available.")
-                if kind=="drawing-set":
-                    body=drawing_set_bytes(item)
+                if kind in ("drawing-set","drawing-set-orthogonal"):
+                    body=drawing_set_bytes(item,orthogonal=kind=="drawing-set-orthogonal")
                 elif kind=="pdf" and model.get("partitions"):
                     # Replay the validated typed graph even for revisions from
                     # before partition sheets existed. Never edit the snapshot
@@ -1704,8 +1708,8 @@ class Handler(BaseHTTPRequestHandler):
                     body=read_project_asset(self.server.data,pid,revision,name)
                 if layers is not None:
                     name=f'archi-r{revision}-{"-".join(layers)}.{kind}'
-                elif kind=="drawing-set":
-                    name=f"archi-drawing-set-r{revision}.pdf"
+                elif kind in ("drawing-set","drawing-set-orthogonal"):
+                    name=f"archi-{kind}-r{revision}.pdf"
                 elif kind=="ifc":
                     name=f"archi-r{revision}.ifc"
                 elif kind=="dxf" and is_courtyard(model):

@@ -31,3 +31,28 @@ and its separate sill/lintel regions, through the slab, and across a wall
 containing an enclosed window hole. The browser rendered the exact loops,
 and a fixed cut changed by the expected 0.42 m² when a door moved past it.
 Reopening the historical cut kept the current model revision unchanged.
+
+## East–west drawing sheet
+
+For a rectangular envelope, open **Sheets** and turn on **Include east–west
+section**. A302 shows the native cross-cut, including walls, slab, and any
+modeled partition or frame crossing that plane. West is left. The drawing
+states the actual Y station and the expanded A101 plan marks it B–B. The
+station is normally the depth midpoint; if it lands on a solid face, the
+drawing uses a nearby stable station instead. It does not show objects behind
+the cut or unmodeled construction.
+
+**Download vector PDF** in this view includes the additional 1:50 A3 sheet
+after the standard pages. Toggle off to return to the standard sheet set.
+The choice is local to the open project and does not create a revision. The
+viewer and download follow the selected saved revision, including History.
+The courtyard drawing set already includes both orientations (C301/C302).
+
+The original drawing catalogue and PDF APIs remain unchanged. The expanded
+rectangular catalogue, preview, and download are available at:
+
+```text
+GET /api/projects/{id}/drawings/orthogonal?revision=2
+GET /api/projects/{id}/drawings/orthogonal/A302?revision=2
+GET /api/projects/{id}/export/drawing-set-orthogonal?revision=2
+```

@@ -345,21 +345,30 @@ def validate_sheet_window(m):
     if L>13500 or D>8500 or H+S>7500:
         raise InputError("Footprint or height exceeds the printable 1:50 sheet window.")
 
-def sheets(m,path,revision,*,design_context=None,drawing_set=False):
+def sheets(m,path,revision,*,design_context=None,drawing_set=False,orthogonal=False):
     # Two A3 landscape vector sheets. Never scale to fit: choose 1:50 or warn.
     if is_courtyard(m):
         raise InputError("Printable drawing sheets are not supported for this courtyard schema.")
     if m.get("window_assemblies") and not drawing_set:
         raise InputError("Use the dimensioned drawing set for timber-grid frames.")
+    if orthogonal and not drawing_set:
+        raise InputError("The additional section requires the dimensioned drawing set.")
     validate_sheet_window(m)
     pt=72/25.4
     k=pt/50
     cw,ch=420*pt,297*pt
     L,D,T,H,S=(m[k] for k in ("length","depth","thickness","height","slab"))
     parts=m.get("partitions",[])
-    from drawing_set import draw_approach, draw_plan_frames, frame_section, material_path, sheet_index
+    from drawing_set import (draw_approach, draw_plan_frames, frame_section, material_path,
+                             sheet_index, orthogonal_station, draw_orthogonal_section)
     from design_context import context_for
     frames=validated_window_assemblies(m) if drawing_set else []
+    orthogonal_cut=None
+    if orthogonal:
+        from section_view import cut_section
+        material=solids(m)
+        orthogonal_cut=cut_section(material,axis="y",
+                                   coordinate_mm=orthogonal_station(material,D,T),revision=revision)
     invariant={"invariant":1} if parts or drawing_set else {}
     c=canvas.Canvas(os.fspath(path) if isinstance(path, os.PathLike) else path, pagesize=(cw,ch), **invariant)
     c.setTitle("Archi | Dimensioned drawing set" if drawing_set else "Archi | Coordinated drawings")
@@ -456,6 +465,9 @@ def sheets(m,path,revision,*,design_context=None,drawing_set=False):
                 display_parts.append((x0,y0,x1,y1))
         xc=x+cut*k
         forbidden=display_parts+[(xc-4,y,xc+4,y+D*k)]
+        if orthogonal_cut:
+            yc=y+orthogonal_cut["plane"]["coordinate_mm"]*k
+            forbidden.append((x,yc-4,x+L*k,yc+4))
         limits=(x+T*k+2,y+T*k+2,x+(L-T)*k-2,y+(D-T)*k-2)
         rows=[]
         for part in parts:
@@ -483,6 +495,12 @@ def sheets(m,path,revision,*,design_context=None,drawing_set=False):
     if parts:
         c.setFont("Helvetica-Bold",8)
         c.drawString(xc+4,y-34,"A")
+    if orthogonal_cut:
+        yc=y+orthogonal_cut["plane"]["coordinate_mm"]*k
+        c.setDash(5,3); c.line(x-7,yc,x+L*k+7,yc); c.setDash()
+        c.setFont("Helvetica-Bold",8)
+        # Keep the section key off the east/west opening annotation columns.
+        c.drawString(52,ch-118,"B–B / A302: dashed east–west cut")
     c.showPage()
     orientation="Y increases right." if parts or frames else "Looking east."
     section_regions,on_face=frame_section(frames,cut)
@@ -581,6 +599,9 @@ def sheets(m,path,revision,*,design_context=None,drawing_set=False):
         if len(sheet_index(m,design))==4:
             draw_approach(c,m,design,k=k,title=title,body=body,dim=dim,
                           sheet_id="A402",framed_side=frames[0][1]["wall"],frames=frames)
+            c.showPage()
+        if orthogonal_cut:
+            draw_orthogonal_section(c,orthogonal_cut,L,H,S,k=k,title=title,dim=dim)
             c.showPage()
     c.save()
 

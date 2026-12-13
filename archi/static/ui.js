@@ -14,7 +14,7 @@ let snapshotReview=null,snapshotEpoch=0,separateSourceMode="snapshot";
 let underlayReview=null,underlayEpoch=0;
 let restoreReview=null,restoreEpoch=0;
 let chatProposalSerial=0,entryClarification=null,courtOptions=null,roomLinkChoice=null;
-let viewerMode="model", sheetCatalog=[], activeSheet="A101", sheetSeq=0, sheetZoom=100, returnInspector="layers";
+let viewerMode="model", sheetCatalog=[], activeSheet="A101", sheetSeq=0, sheetZoom=100, orthogonalProject=null, returnInspector="layers";
 const exportScope=$("export-scope");
 const defaultExportDetails=$("export-details-text").textContent;
 function layerId(mesh){return mesh.layer||mesh.name;}
@@ -339,7 +339,7 @@ request("/api/health").then(health=>{
 function showInspector(which,pinnedComparison=null){
   if(which!=="history"){
     historyToken++;
-    compareToken++;
+    clearCompare();
   }
   workspace.dataset.inspector=which;
   inspector.hidden=which==="closed";
@@ -786,13 +786,16 @@ $("return-latest").addEventListener("click",()=>{if(project)openSavedProject(pro
 const compareFrom=$("compare-from"), compareTo=$("compare-to"), compareRun=$("compare-run");
 const compareStatus=$("compare-status"), compareLayers=$("compare-layers");
 const compareSchedule=$("compare-schedule");
+const compareDownload=$("compare-download");
 let compareLatest=null;
 let compareToken=0;
+let comparisonReport=null;
 function compareNote(message,error=false){
   compareStatus.textContent=message;compareStatus.dataset.error=String(error);
 }
 function clearCompare(){
   compareToken++;
+  comparisonReport=null;compareDownload.hidden=true;
   compareLayers.replaceChildren();compareLayers.hidden=true;
   compareSchedule.replaceChildren();compareSchedule.hidden=true;
   delete compareStatus.dataset.addedMm3;delete compareStatus.dataset.removedMm3;
@@ -811,6 +814,16 @@ function syncCompareRevisions(rows,pinnedComparison=null){
   clearCompare();
 }
 for(const sel of [compareFrom,compareTo])sel.addEventListener("change",clearCompare);
+compareDownload.addEventListener("click",()=>{
+  const report=comparisonReport;
+  if(compareDownload.hidden||!report||report.id!==project?.id||
+    report.doc.from_revision!==Number(compareFrom.value)||report.doc.to_revision!==Number(compareTo.value))return;
+  const content=new Blob([JSON.stringify(report.doc,null,2)+"\n"],{type:"application/json"});
+  const url=URL.createObjectURL(content), link=document.createElement("a");
+  link.href=url;link.download=`archi-geometry-r${report.doc.from_revision}-to-r${report.doc.to_revision}.json`;
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+});
 function renderCompareSchedule(schedule, earlier, later){
   const make=(tag,value)=>{const node=document.createElement(tag);if(value!==undefined)node.textContent=value;return node;};
   const number=new Intl.NumberFormat("en",{maximumFractionDigits:8});
@@ -917,13 +930,21 @@ $("compare-form").addEventListener("submit",async event=>{
     }));
     compareLayers.hidden=!changed.length;
     if(courtyardGraph())renderCompareSchedule(data.schedule,earlier,later);
+    if(data.from_revision===earlier&&data.to_revision===later&&data.units==="mm3"&&
+      data.method==="occt_symmetric_boolean_difference"){
+      comparisonReport={id:pid,doc:{schema:"archi.revision-geometry-report.v1",from_revision:earlier,to_revision:later,
+        units:data.units,method:data.method,totals,layers:rows}};
+      compareDownload.hidden=false;
+    }
   }catch(error){if(token===compareToken)compareNote(error.message,true);}
   finally{if(token===compareToken)compareRun.disabled=!compareFrom.value||!compareTo.value||compareFrom.value===compareTo.value;}
 });
 async function load(data){
   clearChatCompareAnswer();
+  clearCompare();
   const reset=project?.id!==data.id;
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
+  if(reset)orthogonalProject=null;
   project=data;
   clearUnderlayReview(false);
   $("underlay-file").value="";
@@ -2345,7 +2366,12 @@ async function loadSheets(view){
   $("sheet-list").replaceChildren();
   $("sheet-download").removeAttribute("href");
   $("sheet-download").hidden=true;
+  const isCourt=Boolean(courtyardGraph(view));
+  const orthogonal=!isCourt&&orthogonalProject===view.id;
+  const toggle=$("sheet-orthogonal");
   const frameWithoutSheets=hasFrames(view)&&!view.export_formats?.includes("drawing-set");
+  toggle.hidden=isCourt||frameWithoutSheets;
+  toggle.setAttribute("aria-pressed",String(orthogonal));
   $("sheet-fit").disabled=frameWithoutSheets;
   if(frameWithoutSheets){
     $("sheets-note").textContent="";
@@ -2357,22 +2383,23 @@ async function loadSheets(view){
   $("sheet-load").textContent="Loading saved sheet list…";
   sheetSize();
   try{
-    const url=route("/drawings"),suffix="?revision="+view.revision;
+    const url=route(orthogonal?"/drawings/orthogonal":"/drawings"),suffix="?revision="+view.revision;
+    const download=route(orthogonal?"/export/drawing-set-orthogonal":"/export/drawing-set")+suffix;
     const response=await request(url+suffix);
     if(serial!==sheetSeq||project?.id!==view.id||project?.revision!==view.revision||viewerMode!=="sheets")return;
     if(response.id!==view.id||response.revision!==view.revision||!Array.isArray(response.sheets))
       throw Error("This sheet list does not match the selected revision.");
-    const isCourt=Boolean(courtyardGraph(view));
-    const sheetIds=isCourt?["C101","C301","C302","C401","C402","C403","C411","C412","C413","C414"]:["A101","A301","A401","A402"];
+    const sheetIds=isCourt?["C101","C301","C302","C401","C402","C403","C411","C412","C413","C414"]:["A101","A301","A401","A402",...(orthogonal?["A302"]:[])];
     sheetCatalog=sheetIds.map(id=>response.sheets.find(item=>item?.id===id&&typeof item.title==="string"&&item.title&&item.preview_url===url+"/"+id+suffix)).filter(Boolean);
     if(!sheetCatalog.length)throw Error("No saved drawing sheets found.");
-    if(isCourt&&(!sheetIds.slice(0,4).every(id=>sheetCatalog.some(item=>item.id===id))||
-      sheetCatalog.length!==response.sheets.length||response.download_url!==route("/export/drawing-set")+suffix))
+    const required=isCourt?sheetIds.slice(0,4):orthogonal?["A101","A301","A401","A302"]:[];
+    if((isCourt||orthogonal)&&(!required.every(id=>sheetCatalog.some(item=>item.id===id))||
+      sheetCatalog.length!==response.sheets.length||response.download_url!==download))
       throw Error("The drawing set could not be verified for this saved revision.");
     const count=sheetCatalog.length;
     if(isCourt)$("active-sheet-meta").textContent=`Saved revision ${view.revision} · ${response.paper} at ${response.scale}`;
     $("sheets-note").textContent=`Saved revision ${view.revision} · ${count} sheet${count===1?"":"s"} · ${response.paper} · ${response.scale}`;
-    if(response.download_url===route("/export/drawing-set")+suffix){
+    if(response.download_url===download){
       $("sheet-download").href=response.download_url;$("sheet-download").hidden=false;
     }
     for(const sheet of sheetCatalog){
@@ -2394,6 +2421,13 @@ $("sheet-image").addEventListener("load",()=>{
 $("sheet-image").addEventListener("error",()=>{
   if(viewerMode==="sheets"&&$("sheet-image").getAttribute("src"))
     $("sheet-load").textContent="This sheet preview could not load. The vector PDF download is still available.";
+});
+$("sheet-orthogonal").addEventListener("click",()=>{
+  if(!project||courtyardGraph(project)||viewerMode!=="sheets")return;
+  const enabled=orthogonalProject!==project.id;
+  orthogonalProject=enabled?project.id:null;
+  if(enabled)activeSheet="A302";
+  loadSheets(project);
 });
 $("sheet-minus").addEventListener("click",()=>{sheetZoom=Math.max(75,sheetZoom-25);sheetSize();});
 $("sheet-plus").addEventListener("click",()=>{sheetZoom=Math.min(225,sheetZoom+25);sheetSize();});

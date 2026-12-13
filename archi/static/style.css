@@ -191,3 +191,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 .chat-compare-answer p{margin:5px 0;font-size:11px;overflow-wrap:anywhere}
 .chat-compare-answer #chat-compare-feedback{color:#7e2419}
+
+#sheet-orthogonal{margin:7px 0 3px;font-size:12px}#sheet-orthogonal[aria-pressed=true]{background:var(--tint);border-color:#a6b3c9;color:var(--accent-deep)}
