@@ -34,7 +34,7 @@ from rules import changed_exterior_rules, policy_for, require_exterior_editable,
 from dxf_import import parse_dxf
 from dxf_export import write_dxf_plan, write_dxf_exchange
 from ifc_import import ifc_intake_available, read_ifc
-from project_library import list_projects, project_chat, project_history, read_project_revision, read_project_asset
+from project_library import IFC_PARTITION_MAP_KEYS, list_projects, project_chat, project_history, read_project_revision, read_project_asset
 
 try:
     import ifc_export
@@ -377,6 +377,12 @@ def read_rev(project,n):
 
 def commit(project,draft):
     n=draft["revision"]
+    if n>1 and draft.get("source",{}).get("kind")=="ifc":
+        prior=read_rev(project,n-1)["source"]
+        source=draft["source"]
+        if (IFC_PARTITION_MAP_KEYS & (prior.get("ifc",{}).keys() | source.get("ifc",{}).keys())
+                and prior!=source):
+            raise InputError("An edit or restore cannot change the imported IFC source identities.")
     if n>1 and is_courtyard(draft["model"]):
         head=read_project_revision(project.parent,project.name)
         reference=head.get("underlay")
@@ -788,7 +794,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 draft={"id":pid,"revision":1,"model":model,"warnings":warnings,"planner":planner,
                        "source":source,"operation":{"type":"import"}}
-                if source.get("kind")=="dxf" and source.get("dxf",{}).get("profile") in ("ARCHI ENVELOPE V3","ARCHI ENVELOPE V4"):
+                if (source.get("kind")=="dxf" and source.get("dxf",{}).get("profile") in ("ARCHI ENVELOPE V3","ARCHI ENVELOPE V4")
+                        or source.get("kind")=="ifc" and IFC_PARTITION_MAP_KEYS<=source.get("ifc",{}).keys()):
                     draft["policy"]={"exterior_locked":True}
                 if reviewed_data is not None:
                     draft["courtyard_review"]=reviewed_data
@@ -1489,6 +1496,8 @@ class Handler(BaseHTTPRequestHandler):
                 "Coordinates were normalized to local southwest origin and slab-top finished floor. A source world origin is recorded for reference, not preserved as georeferencing.",
                 "Source IDs are recorded for reference. Materials, property sets, fills, and native authoring history are not reconstructed.",
             ]
+            if model.get("partitions"):
+                warnings.append("One explicitly non-load-bearing freestanding partition and its exact hosted floor-level doorway were reconstructed. The exterior starts locked.")
             planner="Deterministic IFC4 envelope intake"
             validate(model)
         elif kind=="dxf":

@@ -289,7 +289,7 @@ function updateExports(){
   }
   const lockedFormats=Boolean(project.model.partitions?.length);
   if(lockedFormats){
-    const bim=available.includes("ifc")?" IFC includes typed walls and openings; Archi’s IFC import is shell-only.":" IFC export requires the optional IFC backend.";
+    const bim=available.includes("ifc")?" IFC includes typed walls and openings. Archi can re-import an eligible shell and one freestanding partition with a doorway.":" IFC export requires the optional IFC backend.";
     const geometry=!scoped?"3D geometry: all layers.":visible.length?`3D geometry: ${visible.length} visible layer${visible.length===1?"":"s"}.`:
       "No visible 3D layers. Show a layer or choose Entire model.";
     $("export-scope-note").textContent=geometry+" PDF and both DXF exports include all partitions."+bim;
@@ -1003,7 +1003,7 @@ async function load(data){
     else if(reset||viewerMode!=="model")switchViewer("plan");
   }else if(viewerMode==="plan")switchViewer("model");
   else if(viewerMode==="sheets")loadSheets(data);
-  status(isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${op.from_mm} → ${op.to_mm} mm. Revision validated.`:
+  status(isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${editMmFormat.format(op.from_mm)} → ${editMmFormat.format(op.to_mm)} mm. Revision validated.`:
     op.type==="courtyard_entry_relocate"?`Entrance moved from ${op.from_side} to ${op.to_side}. Rooms and canopy unchanged.`:
     op.type==="courtyard_window_add"?`Aperture ${op.opening} saved on the ${wallSide(op.host)} wall. No frame or glazing.`:
     op.type==="courtyard_window_frame_apply"?`Timber grid saved for ${op.opening}. Aperture unchanged; no glazing.`:
@@ -1203,6 +1203,7 @@ const shortGroups={"Footprint, court and walk":["length","depth","court_length",
 const shortSource={user_supplied:"From your brief",review_override:"Your review changes",
   concept_preset:"Assumed for this concept",preset_constrained_by_plot:"Assumed for this concept"};
 const briefFormat=new Intl.NumberFormat("en",{maximumFractionDigits:7});
+const editMmFormat=new Intl.NumberFormat("en",{maximumFractionDigits:7,useGrouping:false});
 function showShortSummary(target,data){
   target.replaceChildren();
   if(!Array.isArray(data?.choices))return;
@@ -2002,7 +2003,7 @@ $("plan-form").addEventListener("submit",async e=>{
       windowProposal?`Cut aperture ${op.opening} in the ${wallSide(op.host)} exterior wall.`:
       entryProposal?`Close the ${op.from_side} entrance and open the ${op.to_side} entrance through ${result.preview.entry.room}.`:
       frameProposal?`Add a timber grid to ${op.openings.join(" and ")} on the ${op.wall} wall.`:
-      result.summary||`${op.opening} centerline: ${op.from_mm} → ${op.to_mm} mm.`;
+      result.summary||`${op.opening} centerline: ${editMmFormat.format(op.from_mm)} → ${editMmFormat.format(op.to_mm)} mm.`;
     $("instruction-preview").hidden=false;
     if(screenAdd||screenMove){
       const s=proposedScreen, d=s.passage, mm=n=>briefFormat.format(n)+" mm";
@@ -2151,7 +2152,7 @@ $("plan-form").addEventListener("submit",async e=>{
       screenAdd||screenMove?"Interior change proposed. No change yet. Save to apply.":
       op.type==="window_group_shift"?`Proposed: ${op.members.length} windows on the ${op.wall} wall. No change yet. Save to apply.`:
       frameProposal?`Timber grid preview for ${op.openings.join(", ")}. No change yet. Save to apply.`:
-      `Proposed: ${op.opening} ${op.from_mm} → ${op.to_mm} mm. No change yet. Save to apply.`);
+      `Proposed: ${op.opening} ${editMmFormat.format(op.from_mm)} → ${editMmFormat.format(op.to_mm)} mm. No change yet. Save to apply.`);
   }catch(e){if(requestId===chatProposalSerial){chatSay(e.message,true);status(e.message,true);}}
   finally{
     setBusy(false);

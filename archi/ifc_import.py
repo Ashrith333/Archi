@@ -24,6 +24,8 @@ DIR_EPS = 1e-9
 MAX_FILE_BYTES = 8 * 1024**2
 MAX_ENTITY_COUNT = 50_000
 OPENING_MARK = re.compile(r"[DW][0-9]{1,4}", re.I)
+PARTITION_MARK = re.compile(r"P[0-9]{1,4}", re.I)
+PARTITION_DOOR_MARK = re.compile(r"D[0-9]{1,4}", re.I)
 IDENTITY = np.eye(4) if np is not None else None
 LENGTH_SI = {None: 1000.0, "MILLI": 1.0, "CENTI": 10.0}
 LENGTH_CONVERSION = {"foot": 304.8, "feet": 304.8, "inch": 25.4, "inches": 25.4}
@@ -178,6 +180,87 @@ def local_bounds(world, origin):
     return np.array([value-origin[i%3] for i,value in enumerate(world)])
 
 
+
+def tagged_mark(item,pattern,label):
+    tag=item.Tag.strip() if isinstance(item.Tag,str) else ""
+    name=item.Name.strip() if isinstance(item.Name,str) else ""
+    other=PARTITION_MARK if pattern is PARTITION_MARK else OPENING_MARK
+    need(pattern.fullmatch(tag) and (not other.fullmatch(name) or name.upper()==tag.upper()),
+         f"{label} requires an explicit, unambiguous source Tag.")
+    return tag.upper()
+
+
+def opening_mark(item):
+    return one({v.strip().upper() for v in (item.Name,item.Tag)
+                if v and OPENING_MARK.fullmatch(v.strip())},
+               "Opening names/tags must provide one unambiguous mark of the form D01 or W01.")
+
+
+def partition_semantics(wall,f):
+    """Require declared occurrence properties; do not guess architectural role."""
+    need(wall.is_a()=="IfcWall" and wall.PredefinedType=="PARTITIONING",
+         "The fifth wall must be one explicitly PARTITIONING IfcWall.")
+    known={"IsExternal","LoadBearing"}
+    def properties(sets,required):
+        found={}
+        for pset in sets:
+            if not pset.is_a("IfcPropertySet") or pset.Name!="Pset_WallCommon":
+                continue
+            for prop in pset.HasProperties:
+                if prop.Name not in known:
+                    continue
+                need(prop.Name not in found and prop.is_a()=="IfcPropertySingleValue"
+                     and prop.Unit is None and prop.NominalValue is not None
+                     and prop.NominalValue.is_a()=="IfcBoolean" and prop.NominalValue.wrappedValue is False,
+                     "Partition must explicitly be nonexternal and non-load-bearing in Pset_WallCommon.")
+                found[prop.Name]=True
+        if required:
+            need(set(found)==known,
+                 "Partition must explicitly declare IsExternal=false and LoadBearing=false in Pset_WallCommon.")
+    direct=[rel.RelatingPropertyDefinition for rel in f.by_type("IfcRelDefinesByProperties")
+            if any(obj.id()==wall.id() for obj in rel.RelatedObjects)]
+    need(all(hasattr(pset,"is_a") and pset.is_a("IfcPropertySetDefinition") for pset in direct),
+         "Partition properties must be direct typed definitions, not grouped property aliases.")
+    common=[pset for pset in direct if pset.is_a("IfcPropertySet") and pset.Name=="Pset_WallCommon"]
+    need(len(common)==1,"Partition requires one directly assigned Pset_WallCommon.")
+    properties(common,True)
+    types=[rel.RelatingType for rel in f.by_type("IfcRelDefinesByType")
+           if any(obj.id()==wall.id() for obj in rel.RelatedObjects)]
+    need(len(types)<=1 and all(item.is_a()=="IfcWallType" and item.PredefinedType=="PARTITIONING" for item in types),
+         "A declared partition type must be one unambiguous PARTITIONING IfcWallType.")
+    properties([pset for item in types for pset in (item.HasPropertySets or ())],False)
+    need(not any(wall.id() in (rel.RelatingElement.id(),rel.RelatedElement.id())
+                 for rel in f.by_type("IfcRelConnectsElements")),
+         "Joined or connected IFC interior partitions are outside this freestanding profile.")
+
+
+def partition_graph(wall,item,wall_box,opening_box,t,length,depth,height):
+    mark=tagged_mark(wall,PARTITION_MARK,"Partition")
+    door=tagged_mark(item,PARTITION_DOOR_MARK,"Partition doorway")
+    x0,y0,z0,x1,y1,z1=wall_box
+    need(t+EPS<x0<x1<length-t-EPS and t+EPS<y0<y1<depth-t-EPS
+         and close(z0,0) and EPS<z1<=height+EPS,
+         "The partition must be freestanding, floor-based, clear of all exterior walls, and not above them.")
+    cut_low,cut_high=opening_box[:3],opening_box[3:]
+    need(close(cut_low[2],0) and EPS<cut_high[2]<z1-EPS,
+         "The partition doorway must start at finished floor and leave a solid lintel.")
+    start,stop=wall_box[:3],wall_box[3:]
+    axes=[]
+    for axis in (0,1):
+        across=1-axis
+        if (close(cut_low[across],start[across]) and close(cut_high[across],stop[across])
+                and start[axis]+EPS<cut_low[axis]<cut_high[axis]<stop[axis]-EPS
+                and cut_high[axis]-cut_low[axis]>EPS):
+            axes.append(axis)
+    axis=one(axes,"The partition doorway must prove one edit axis: exact full thickness and solid jambs on both sides.")
+    across=1-axis
+    return dict(id=mark,axis="xy"[axis],start=float(start[axis]),end=float(stop[axis]),
+                centerline=float((start[across]+stop[across])/2),
+                thickness=float(stop[across]-start[across]),height=float(height if close(z1,height) else z1),
+                doorway=dict(id=door,center=float((cut_low[axis]+cut_high[axis])/2),
+                             width=float(cut_high[axis]-cut_low[axis]),height=float(cut_high[2])))
+
+
 def graph_from_ifc(f):
     need(f.schema=="IFC4", "Only IFC4 STEP is supported (not IFC2X3 or IFC4X3).")
     need("Archi IFC4 semantic courtyard" not in f.header.file_description.description,
@@ -194,21 +277,27 @@ def graph_from_ifc(f):
     expected_edges=Counter([(project.id(),site.id()),(site.id(),building.id()),(building.id(),storey.id())])
     edges=Counter((r.RelatingObject.id(),ch.id()) for r in f.by_type("IfcRelAggregates") for ch in r.RelatedObjects)
     need(edges==expected_edges,"IFC spatial structure must be one Project → Site → Building → Storey.")
-    walls=list(f.by_type("IfcWall"))
-    need(len(walls)==4 and all(w.is_a() in ("IfcWall","IfcWallStandardCase") for w in walls),"Require exactly four supported IfcWall products.")
+    all_walls=list(f.by_type("IfcWall"))
+    shell=[w for w in all_walls if w.PredefinedType in (None,"NOTDEFINED","STANDARD")]
+    partitions=[w for w in all_walls if w.PredefinedType=="PARTITIONING"]
+    need(len(shell)==4 and len(partitions)<=1 and len(shell)+len(partitions)==len(all_walls)
+         and all(w.is_a() in ("IfcWall","IfcWallStandardCase") for w in shell),
+         "Require exactly four supported IfcWall products and at most one explicit freestanding partition.")
+    partition=partitions[0] if partitions else None
+    if partition is not None:
+        partition_semantics(partition,f)
     slab=one(f.by_type("IfcSlab"),"Require exactly one IfcSlab.")
     need(slab.is_a()=="IfcSlab" and slab.PredefinedType in (None,"NOTDEFINED","FLOOR"), "Only a single floor slab is supported.")
-    need(all(w.PredefinedType in (None,"NOTDEFINED","STANDARD") for w in walls), "Unsupported IFC wall subtype.")
     openings=list(f.by_type("IfcOpeningElement"))
-    need(len(openings)<=60 and all(o.is_a()=="IfcOpeningElement" and o.PredefinedType in (None,"NOTDEFINED","OPENING") for o in openings),
+    need(len(openings)<=60+len(partitions) and all(o.is_a()=="IfcOpeningElement" and o.PredefinedType in (None,"NOTDEFINED","OPENING") for o in openings),
          "Too many IFC openings or unsupported opening subtype (e.g. recess).")
-    supported={o.id() for o in (site,building,storey,slab,*walls,*openings)}
+    supported={o.id() for o in (site,building,storey,slab,*all_walls,*openings)}
     need({o.id() for o in f.by_type("IfcProduct")}==supported,
          "Unsupported IFC products present (such as interiors, stairs, roofs, MEP, door/window fills, or unmodelled spaces).")
     need(not f.by_type("IfcRelFillsElement"),"Filled IFC door/window products cannot be silently dropped.")
     need(not f.by_type("IfcRelNests"),"Nested IFC products cannot be silently flattened.")
     containment=Counter((r.RelatingStructure.id(),o.id()) for r in f.by_type("IfcRelContainedInSpatialStructure") for o in r.RelatedElements)
-    need(containment==Counter((storey.id(),v.id()) for v in (*walls,slab)),
+    need(containment==Counter((storey.id(),v.id()) for v in (*all_walls,slab)),
          "The sole storey must directly contain each wall and slab exactly once.")
     need(storey.ObjectPlacement is not None,"The sole storey requires an explicit local placement.")
     # Require official storey + slab top consistency, not just convenient min-Z geometry.
@@ -223,7 +312,7 @@ def graph_from_ifc(f):
         need(close(float(storey.Elevation)*factor,expected), "The storey's declared elevation conflicts with its placement.")
     origin=np.array([slab_bbox[0],slab_bbox[1],ffl])
     length,depth,thickness_z=slab_bbox[3:]-slab_bbox[:3]
-    wall_boxes={wall.id():local_bounds(rectangular_body(wall,factor),origin) for wall in walls}
+    wall_boxes={wall.id():local_bounds(rectangular_body(wall,factor),origin) for wall in shell}
     south=one((bbox for bbox in wall_boxes.values() if close(bbox[0],0) and close(bbox[1],0) and close(bbox[3],length)),
               "Wall footprints are not the canonical single rectangular shell (south wall missing or ambiguous).")
     t,h=south[4],south[5]
@@ -243,15 +332,24 @@ def graph_from_ifc(f):
     need(len(set(host_by_source.values()))==4, "Walls overlap or a cardinal side is missing.")
     voids=list(f.by_type("IfcRelVoidsElement"))
     by_opening={r.RelatedOpeningElement.id():r.RelatingBuildingElement.id() for r in voids}
+    permitted_hosts=set(host_by_source)|{p.id() for p in partitions}
     need(len(voids)==len(by_opening)==len(openings) and by_opening.keys()=={o.id() for o in openings}
-         and set(by_opening.values())<=host_by_source.keys(),
+         and set(by_opening.values())<=permitted_hosts,
          "Every opening requires exactly one typed wall-to-opening IfcRelVoidsElement.")
-    marks=set(); result_openings=[]
-    for item in openings:
-        marks_found={v.strip().upper() for v in (item.Name,item.Tag) if v and OPENING_MARK.fullmatch(v.strip())}
-        mark=one(marks_found,"Opening names/tags must provide one unambiguous mark of the form D01 or W01.")
+    partition_record=None
+    if partition is not None:
+        door=one((item for item in openings if by_opening[item.id()]==partition.id()),
+                 "The freestanding partition must host exactly one rectangular doorway void.")
+        partition_record=partition_graph(partition,door,local_bounds(rectangular_body(partition,factor),origin),
+                                         local_bounds(rectangular_body(door,factor),origin),t,length,depth,h)
+    marks={partition_record["doorway"]["id"]} if partition_record is not None else set()
+    result_openings=[]; opening_gids={}
+    shell_openings=[item for item in openings if by_opening[item.id()] in host_by_source]
+    need(len(shell_openings)<=60,"Too many exterior IFC openings.")
+    for item in shell_openings:
+        mark=opening_mark(item)
         need(mark not in marks,"Duplicate IFC opening mark.")
-        marks.add(mark)
+        marks.add(mark); opening_gids[mark]=item.GlobalId
         side=host_by_source[by_opening[item.id()]]
         x0,y0,z0,x1,y1,z1=local_bounds(rectangular_body(item,factor),origin)
         if side in ("south","north"):
@@ -280,9 +378,15 @@ def graph_from_ifc(f):
     provenance={
         "schema":f.schema,"source_length_unit":unit_name,"mm_per_source_unit":factor,
         "source_wcs_southwest_ffl_mm":[float(v) for v in origin],
-        "wall_global_ids":{host_by_source[w.id()]:w.GlobalId for w in walls},
-        "opening_global_ids":{one({v.strip().upper() for v in (o.Name,o.Tag) if v and OPENING_MARK.fullmatch(v.strip())},"Invalid opening mark."):o.GlobalId for o in openings}
+        "wall_global_ids":{host_by_source[w.id()]:w.GlobalId for w in shell},
+        "opening_global_ids":opening_gids
     }
+    if partition_record is not None:
+        from partition import validate_partitions
+        model["partitions"]=[partition_record]
+        validate_partitions(model)
+        provenance["partition_global_ids"]={partition_record["id"]:partition.GlobalId}
+        provenance["partition_opening_global_ids"]={partition_record["doorway"]["id"]:door.GlobalId}
     return {"model":model,"provenance":provenance}
 
 
@@ -300,7 +404,7 @@ def read_ifc(data):
         f=ifcopenshell.file.from_string(value)
         need(sum(1 for _ in f)<=MAX_ENTITY_COUNT,"Too many IFC entities.")
         return graph_from_ifc(f)
-    except ImportRefused:
+    except InputError:
         raise
     except (AttributeError, TypeError, RuntimeError, ValueError, IndexError, OverflowError):
         raise ImportRefused("Unable to read this IFC4 or a required entity or relationship is invalid.") from None

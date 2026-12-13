@@ -51,21 +51,34 @@ inside Revit Desktop was performed.
 
 The deliberately narrow reader accepts a single-storey rectangular envelope
 with one slab, four straight typed walls, and rectangular opening voids
-attached to their exact wall hosts. It does not yet import additional
-partition walls: use DXF for re-import for an editable Archi partition
-snapshot. The IFC reader validates explicit length units and
-enforces the supported placement/body relationship before modeling. Unsupported
-geometry, missing opening links, extra spatial scope, and inconsistent extents
-must be simplified by the author in a copy before upload.
+attached to their exact wall hosts. It validates explicit length units and
+placement/body relationships before modeling.
+
+The same uploader can also recover **one freestanding interior partition
+with one threshold-free doorway**. The source must identify a rectangular
+`PARTITIONING` wall with a `P` mark and explicit non-exterior,
+non-load-bearing properties, plus one rectangular `D`-marked void attached
+to that wall. The floor-level void must cross the exact wall thickness and
+leave room at both ends and above it. Its geometry must identify one
+unambiguous direction for moving the opening. The exterior starts locked;
+you can preview and save interior doorway moves in the same project.
+
+This is not support for arbitrary interiors. An attached divider, more
+walls or voids, a recess, a door-leaf or window-fill object, or contradictory
+relationships are not silently approximated. Use the documented [DXF handoff
+profile](dxf-handoff.md) for supported attached dividers or multiple isolated
+partitions. Unsupported geometry needs a simplified, separately saved copy
+before upload.
 
 The old world coordinates are not the new project coordinates. Archi converts
 the accepted model to millimetres, puts the slab's outside southwest corner
 at (0,0), and puts its finished-floor surface at Z=0. Accepted source placement
-and element identifiers are recorded as provenance. The resulting model does
+and element identifiers are recorded as provenance, including the original
+partition and hosted void identifiers when imported. The resulting model does
 not retain arbitrary BIM properties, arbitrary georeferencing, native families,
 doors/windows as separate fills, or the original application's feature history.
-Stable export identifiers apply to edits within the new Archi project, not to
-the source file's project identity.
+Stable export identifiers apply to edits within the new Archi project. Re-import
+starts a new project, not a continuation of the IFC source's revision history.
 
 In an independently authored native metre model, the verifier read and
 normalized nested, rotated placements and a nonzero world elevation.
@@ -73,3 +86,8 @@ The reopened STEP matched the original source solids after translating the
 origin; a separate browser export/re-import produced the same occupied
 geometry. Multi-storey input, wrong hosted openings, missing dimensions or
 markings, and incompatible shell/FFL cases did not save a project.
+
+For the independent partition fixture, the reopened STEP and IFC solids agree
+before and after moving the doorway 125 mm. Only its host wall changes;
+the exterior and slab stay unchanged. The native IFC export opens as a new
+editable Archi project, without transferring the original revision history.

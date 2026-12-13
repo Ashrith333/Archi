@@ -41,6 +41,7 @@ _IFC_SCALES = {"mm": 1, "cm": 10, "m": 1000, "inch": 25.4, "inches": 25.4,
                "foot": 304.8, "feet": 304.8}
 _DXF_SCALES = {"mm": 1, "cm": 10, "m": 1000, "in": 25.4, "ft": 304.8}
 _DXF_PROFILES = ("ARCHI ENVELOPE V1", "ARCHI ENVELOPE V2", "ARCHI ENVELOPE V3", "ARCHI ENVELOPE V4")
+IFC_PARTITION_MAP_KEYS={"partition_global_ids","partition_opening_global_ids"}
 _WALL_IDS = {"south", "north", "west", "east"}
 _ASSET_LIMITS = {"mesh.json": 16*1024**2, "model.step": 64*1024**2,
                  "sheets.pdf": 16*1024**2, "model.glb": 32*1024**2}
@@ -186,10 +187,20 @@ def _source(raw, model, *, include_provenance=False):
             or not isinstance(openings,dict) or openings.keys()!={o["id"] for o in model["openings"]}):
         return src
     gids=[*walls.values(),*openings.values()]
+    extra={}
+    if IFC_PARTITION_MAP_KEYS & info.keys():
+        parts,doors=info.get("partition_global_ids"),info.get("partition_opening_global_ids")
+        if (not isinstance(parts,dict) or len(parts)!=1 or not all(valid_partition_mark(k) for k in parts)
+                or not isinstance(doors,dict) or len(doors)!=1 or not all(valid_partition_door_mark(k) for k in doors)
+                or openings.keys() & doors.keys()):
+            return src
+        gids+=list(parts.values())+list(doors.values())
+        extra={"partition_global_ids":parts,"partition_opening_global_ids":doors}
     if not all(isinstance(g,str) and _GUID.fullmatch(g) for g in gids) or len(set(gids))!=len(gids):
         return src
     src["ifc"]={"schema":"IFC4","source_length_unit":unit,"mm_per_source_unit":scale,
-                "source_wcs_southwest_ffl_mm":origin,"wall_global_ids":walls,"opening_global_ids":openings}
+                "source_wcs_southwest_ffl_mm":origin,"wall_global_ids":walls,"opening_global_ids":openings,
+                **extra}
     return src
 
 
@@ -404,6 +415,18 @@ def _manifest(project, pid, n, *, include_provenance=False):
                 raise _BadRecord("Width adjudication requires matching vector PDF model evidence.")
             vector_width.provenance(doc["source"]["pdf_width_review"],model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
+        raw_ifc=doc["source"].get("ifc")
+        declared_partition=(isinstance(raw_ifc,dict) and bool(IFC_PARTITION_MAP_KEYS & raw_ifc.keys()))
+        if declared_partition or (_source_kind(doc["source"])=="ifc" and n==1 and model.get("partitions")):
+            proof=_source(doc["source"],model,include_provenance=True).get("ifc",{})
+            if not IFC_PARTITION_MAP_KEYS<=proof.keys():
+                raise _BadRecord("Imported IFC partition provenance is incomplete or malformed.")
+            if n==1:
+                parts=model.get("partitions",[])
+                if (len(parts)!=1 or "doorway" not in parts[0] or "topology" in parts[0]
+                        or set(proof["partition_global_ids"])!={parts[0]["id"]}
+                        or set(proof["partition_opening_global_ids"])!={parts[0]["doorway"]["id"]}):
+                    raise _BadRecord("Imported IFC partition source identities disagree with the first authored model.")
         operation=_operation(doc["operation"],n)
         if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore","courtyard_underlay_add",court_resize.TYPE,room_link.TYPE,atomic.TYPE):
             raise _BadRecord("This courtyard schema does not support the archived operation.")
