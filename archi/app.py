@@ -174,7 +174,7 @@ def capabilities(revision):
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
-        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"courtyard_room_link":True,"courtyard_court_resize":revision["source"]["kind"]==authoring.SOURCE and not model.get("room_roof") and not model.get("room_link") and not offcenter,"courtyard_underlay":True,"courtyard_snapshot":True,"structural_edit":False,"restore":True,"courtyard_restore":True,
+        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"courtyard_room_link":True,"courtyard_room_link_clarification":True,"courtyard_court_resize":revision["source"]["kind"]==authoring.SOURCE and not model.get("room_roof") and not model.get("room_link") and not offcenter,"courtyard_underlay":True,"courtyard_snapshot":True,"structural_edit":False,"restore":True,"courtyard_restore":True,
                                            "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_width":True,"courtyard_window_capacity":WINDOW_CAP,"courtyard_window_per_host_capacity":WINDOW_HOST_CAP,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":not offcenter,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     if is_courtyard(model):
@@ -979,6 +979,31 @@ class Handler(BaseHTTPRequestHandler):
                     "Choose an available option to request its separate native preview and signed approval.",
                    ]})
 
+    def clarify_named_room_link(self,pid,head,pair):
+        model=head["model"]
+        if model.get("room_link"):
+            raise InputError("This courtyard already has its one internal room-to-room passage.")
+        host="room_divider_"+pair[0]
+        reservation=head.get("room_link_host_reservation")
+        if reservation and reservation!=host:
+            raise InputError("This project has reserved its room-passage identity on another divider.")
+        protected=[]
+        catalog=layer_locks.catalog(model)
+        for key in map(layer_locks.target,policy_for(head).get("layer_locks",[])):
+            if host in layer_locks.coverage(model,key):
+                protected.append(catalog[key])
+        if protected:
+            raise InputError("The internal divider is protected by "+", ".join(protected)+". Unlock the controlling layer or group to review this passage.")
+        native=solids(model)[host]
+        review=room_link.named_limits(model,pair,native)
+        self.json({"kind":"courtyard_room_link_clarification","id":pid,"revision":head["revision"],"committed":False,
+                   **review,"summary":"These two saved rooms share an internal divider. What station, clear width and clear height should the passage use?",
+                   "notes":[
+                    "Station is the center of the proposed opening along local X from the southwest datum, not a distance from the divider end.",
+                    "The two jamb edges must fall inside the shown interval. The width and height limits are necessary bounds, not a cleared location.",
+                    "The exact native preview still checks both room approaches, screens and cuts. No door leaf or code/accessibility claim is inferred.",
+                   ]})
+
     def chat_edit(self, pid, project, action):
         body=self.get_json(unique_keys=True)
         apply=action=="chat/apply"
@@ -1019,6 +1044,11 @@ class Handler(BaseHTTPRequestHandler):
                 if apply:
                     raise InputError("A clarification cannot be applied. Choose an exterior wall and review the resulting proposal first.")
                 self.json(courtyard_entry_clarification(head,pid))
+                return
+            if named_pair:=room_link.named_request(head["model"],instruction):
+                if apply:
+                    raise InputError("A clarification cannot be applied. Supply station, width and height for the separate native passage review.")
+                self.clarify_named_room_link(pid,head,named_pair)
                 return
             if apply:
                 supplied=body["proposal_token"]

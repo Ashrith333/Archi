@@ -137,3 +137,77 @@ def preview(before,after,op,revision):
     mesh,=mesh_data({host:b[host]})
     return {"model":after,"room_link":link,"layer_id":host,"mesh":mesh,"meshes":[mesh],
             "change":{**cut,"method":result["method"]},"base_revision":revision,"units":"mm"}
+
+
+_NAMED_PREFIX=re.compile(r"(?:please\s+)?(?:add|create)\s+(?:an?\s+)?(?:open\s+)?passage\s+between\s+",re.I)
+
+
+def named_request(model,instruction):
+    """Resolve complete saved names only, never select a room by substring."""
+    import unicodedata
+    if not isinstance(instruction,str) or len(instruction)>220 or recognize(instruction) is not None:
+        return None
+    normalized=" ".join(unicodedata.normalize("NFC",instruction).strip().split())
+    match=_NAMED_PREFIX.match(normalized)
+    if not match:
+        return None
+    if not isinstance(model,dict) or model.get("schema")!="courtyard-ring-v1":
+        raise InputError("Named room passages require a saved courtyard project.")
+    tail=normalized[match.end():].removesuffix(".").rstrip().casefold()
+    found=set()
+    rooms=model["rooms"]
+    for a in rooms:
+        n=a["name"].casefold()
+        for b in rooms:
+            m=b["name"].casefold()
+            if any(tail==f"{p} and {q}" for p in (n,f'"{n}"',f"'{n}'") for q in (m,f'"{m}"',f"'{m}'")):
+                found.add((a["id"],b["id"]))
+    if len(found)!=1:
+        if found:
+            raise InputError("Those names can be read more than one way. Quote each complete saved room name.")
+        raise InputError("Use two exact saved room names and no other request, for example: Add a passage between \"Gallery\" and \"Library\".")
+    a,b=next(iter(found))
+    if a==b:
+        raise InputError("Choose two different saved rooms that share an internal divider.")
+    pair=_PAIRS.get(frozenset((a.removeprefix("room_"),b.removeprefix("room_"))))
+    if pair is None:
+        raise InputError("Those saved rooms are not adjacent through a supported internal divider.")
+    return pair
+
+
+def named_limits(model,pair,native):
+    """Report measured host dimensions and necessary bounds, not a valid proposal."""
+    host,one,two=pair
+    name="room_divider_"+host
+    divider=next(r["rect_mm"] for r in model["walls"] if r["id"]==name)
+    dx,dy,DX,DY=divider
+    h=model["input"]["dimensions_mm"]["wall_height"]
+    box=native.BoundingBox()
+    actual=(box.xmin,box.ymin,box.xmax,box.ymax,box.zmin,box.zmax)
+    if (not native.isValid() or len(native.Solids())!=1
+            or any(abs(a-b)>1e-5 for a,b in zip(actual,(*divider,0,h)))):
+        raise InputError("The saved divider could not be verified against its exact native solid.")
+    rooms={room["id"]:room for room in model["rooms"]}
+    sides=(one,two)
+    nodes=[rooms["room_"+side] for side in sides]
+    faces=[]
+    for r in nodes:
+        _,y,_,Y=r["rect_mm"]
+        face=-1 if Y==dy else 1 if y==DY else 0
+        if not face or Y-y<900:
+            raise InputError("Could not verify the required 900 mm room approaches on each divider face.")
+        faces.append(face)
+    if set(faces)!={-1,1}:
+        raise InputError("The saved rooms do not share opposite faces of this divider.")
+    lo=max(dx,*[r["rect_mm"][0] for r in nodes])+150
+    hi=min(DX,*[r["rect_mm"][2] for r in nodes])-150
+    if hi-lo<600 or h-100<1800:
+        raise InputError("This divider cannot fit the bounded concept passage with the required jambs and lintel.")
+    return {
+        "rooms":[{"id":r["id"],"name":r["name"],"side":side} for r,side in zip(nodes,sides)],
+        "host":{"id":name,"axis":"x","span_mm":[dx,DX],"thickness_mm":DY-dy,
+                "clear_edges_mm":[lo,hi],"width_mm":{"min":600,"max":hi-lo},
+                "height_mm":{"min":1800,"max":h-100},"approach_depth_mm":900},
+        "required":["station_mm","width_mm","height_mm"],
+        "command_prefix":f"Add a passage between the {one} and {two} rooms",
+    }

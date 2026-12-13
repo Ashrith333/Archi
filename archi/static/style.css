@@ -132,6 +132,10 @@ body[data-stage=start][data-plan-ready] .canvas-panel .model-info{display:none}
 #court-alternative-options h4,#court-alternative-options p{margin:2px 0 5px}
 #court-alternative-options ul{margin:4px 0;padding-left:16px}
 #court-alternative-options button{max-width:100%;white-space:normal}
+#room-link-choice-form{display:grid;gap:4px;min-width:0}
+#room-link-choice-form input{width:100%;min-width:0}
+#room-link-choice-form label:not(:first-child){margin-top:4px}
+#room-link-choice-status[data-error=true]{color:#7e2419}
 
 #partition-controls{margin:6px 0 0;padding:0;border:0;min-width:0}.partition-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}.partition-check{display:flex;align-items:center;gap:6px;margin-top:12px}.partition-check input{width:auto;accent-color:var(--accent)}.partition-note{margin:6px 0 2px}.partition-note[data-error=true]{color:#a1382a}
 

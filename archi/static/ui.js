@@ -11,7 +11,7 @@ let courtyardReview=null;
 let snapshotReview=null,snapshotEpoch=0,separateSourceMode="snapshot";
 let underlayReview=null,underlayEpoch=0;
 let restoreReview=null,restoreEpoch=0;
-let chatProposalSerial=0,entryClarification=null,courtOptions=null;
+let chatProposalSerial=0,entryClarification=null,courtOptions=null,roomLinkChoice=null;
 let viewerMode="model", sheetCatalog=[], activeSheet="A101", sheetSeq=0, sheetZoom=100, returnInspector="layers";
 const exportScope=$("export-scope");
 const defaultExportDetails=$("export-details-text").textContent;
@@ -348,7 +348,7 @@ function showInspector(which){
   if(which==="history")refreshHistory();
 }
 function inspectFromHeader(which){
-  if(courtOptions&&(which==="context"||which==="history"))clearEntryClarification();
+  if((courtOptions||roomLinkChoice)&&(which==="context"||which==="history"))clearEntryClarification();
   const next=workspace.dataset.inspector===which?"closed":which;
   showInspector(next);
   if(next!=="closed"&&window.matchMedia("(max-width: 1020px)").matches){
@@ -404,6 +404,7 @@ function setBusy(v){
   updateScreenPassage();
   for(const button of $("entry-clarification-options").querySelectorAll("button"))button.disabled=v||historical;
   for(const button of $("court-alternative-options").querySelectorAll("button"))button.disabled=v||historical||separatePreview;
+  for(const field of $("room-link-choice-form").querySelectorAll("input,button"))field.disabled=v||historical||separatePreview;
   $("rule-lock-action").disabled=v||!project||historical||separatePreview;
   $("context-controls").disabled=v||!project||historical||separatePreview;
   $("ask-assumptions").disabled=v||!project||historical||separatePreview;
@@ -1440,7 +1441,51 @@ function clearEntryClarification(){
   $("entry-clarification-options").replaceChildren();
   $("court-alternatives").hidden=true;
   $("court-alternative-options").replaceChildren();
+  roomLinkChoice=null;
+  $("room-link-choice").hidden=true;
+  $("room-link-choice-form").reset();
+  $("room-link-choice-status").textContent="";
+  $("room-link-choice-status").dataset.error="false";
 }
+function showRoomLinkChoice(result,requestId){
+  const {id,revision,rooms,host,required,command_prefix}=result, model=courtyardGraph();
+  const order=["north","east","south","west"];
+  const finitePair=row=>Array.isArray(row)&&row.length===2&&row.every(Number.isFinite)&&row[0]<row[1];
+  const limits=row=>row&&[row.min,row.max].every(Number.isFinite)&&row.min>0&&row.min<=row.max;
+  const wall=model?.walls.find(w=>w.id===host?.id);
+  if(!model||model.room_link||!project.project_features?.courtyard_room_link||result.committed!==false||
+    id!==project.id||revision!==project.revision||!Array.isArray(rooms)||rooms.length!==2||
+    !rooms.every(r=>order.includes(r.side)&&r.id===`room_${r.side}`&&model.rooms.some(local=>local.id===r.id&&local.name===r.name))||
+    rooms[0].id===rooms[1].id||!wall||!host.id.startsWith("room_divider_")||host.axis!=="x"||
+    !finitePair(host.span_mm)||host.span_mm[0]!==wall.rect_mm[0]||host.span_mm[1]!==wall.rect_mm[2]||
+    !finitePair(host.clear_edges_mm)||host.clear_edges_mm[0]<host.span_mm[0]||host.clear_edges_mm[1]>host.span_mm[1]||
+    !limits(host.width_mm)||!limits(host.height_mm)||
+    JSON.stringify(required)!==JSON.stringify(["station_mm","width_mm","height_mm"])||
+    ![rooms,[...rooms].reverse()].some(pair=>command_prefix===`Add a passage between the ${pair[0].side} and ${pair[1].side} rooms`))
+    throw Error("The room-passage details could not be matched to this saved revision.");
+  const fmt=n=>briefFormat.format(n);
+  const span=host.span_mm.map(fmt).join("–"), clear=host.clear_edges_mm.map(fmt).join("–");
+  $("room-link-choice-title").textContent=`Passage between ${rooms.map(r=>r.name).join(" and ")}`;
+  $("room-link-choice-bounds").textContent=`Shared divider: ${span} mm east of the southwest corner. Between the reserved jambs: ${clear} mm. Nominal width ${fmt(host.width_mm.min)}–${fmt(host.width_mm.max)} mm, height ${fmt(host.height_mm.min)}–${fmt(host.height_mm.max)} mm. Not every combination fits; Preview checks the opening and both approaches.`;
+  roomLinkChoice={id,revision,requestId,command_prefix};
+  $("room-link-choice").hidden=false;
+}
+$("room-link-choice-cancel").addEventListener("click",()=>{
+  clearEntryClarification();$("instruction").focus({preventScroll:true});
+});
+$("room-link-choice-form").addEventListener("submit",event=>{
+  event.preventDefault();
+  if(busy||!roomLinkChoice||snapshotReview||isHistorical(project)||roomLinkChoice.id!==project?.id||roomLinkChoice.revision!==project.revision)return;
+  const dimensions=["station","width","height"].map(key=>$("room-link-choice-"+key).value);
+  if(dimensions.some(value=>!/^\d{1,5}(?:\.\d{1,4})?$/.test(value)||!(Number(value)>0))){
+    const message=$("room-link-choice-status");
+    message.textContent="Enter three positive millimetre values, with up to four decimal places.";
+    message.dataset.error="true";return;
+  }
+  const [station,width,height]=dimensions;
+  $("instruction").value=`${roomLinkChoice.command_prefix}, station ${station} mm, width ${width} mm, height ${height} mm`;
+  $("plan-form").requestSubmit();
+});
 function showCourtOptions(result,requestId){
   const {id,revision,options}=result, model=courtyardGraph();
   if(!model||!project.project_features?.courtyard_court_alternatives||result.committed!==false||
@@ -1610,6 +1655,11 @@ $("plan-form").addEventListener("submit",async e=>{
     if(result.kind==="court_alternatives"){
       showCourtOptions(result,requestId);chatSay("");
       status("Court-width options are unsaved. Choose one to preview; nothing has changed.");
+      return;
+    }
+    if(result.kind==="courtyard_room_link_clarification"){
+      showRoomLinkChoice(result,requestId);chatSay("");
+      status("Add the passage dimensions to preview it. Nothing has changed.");
       return;
     }
     if(result.kind==="context_answer"){
@@ -1925,6 +1975,7 @@ $("plan-form").addEventListener("submit",async e=>{
     setBusy(false);
     if(entryClarification?.requestId===requestId)$("entry-clarification-options").querySelector("button")?.focus();
     if(courtOptions?.requestId===requestId)$("court-alternative-options").querySelector("button")?.focus();
+    if(roomLinkChoice?.requestId===requestId)$("room-link-choice-station").focus({preventScroll:true});
     if(requestId===chatProposalSerial&&(courtyardWidthReview()||courtyardScreenReview()||courtyardRoomLinkReview())&&window.matchMedia("(max-width: 700px)").matches)
       $("instruction-preview").scrollIntoView({block:"nearest"});
   }
@@ -2139,7 +2190,9 @@ function updateRules(){
   const resizeHelp=$("court-resize-help"), authored=project?.source?.kind==="courtyard_dxf";
   const roomLinkHelp=$("court-room-link-help");
   roomLinkHelp.hidden=historical||!project?.project_features?.courtyard_room_link||Boolean(project?.model?.room_link);
-  roomLinkHelp.textContent="For a room-to-room passage, name the sides of two adjacent rooms and give its centre measured east of the southwest corner (station), clear width and height with units. The exterior can stay locked.";
+  roomLinkHelp.textContent=project?.project_features?.courtyard_room_link_clarification?
+    "Name two adjacent rooms as labelled to find their shared divider before entering the passage dimensions. The exterior can stay locked.":
+    "For a room-to-room passage, name the sides of two adjacent rooms and give its centre measured east of the southwest corner (station), clear width and height with units. The exterior can stay locked.";
   const canResize=Boolean(project?.project_features?.courtyard_court_resize);
   const offset=measuredCourtPosition(project?.model);
   resizeHelp.hidden=historical||(!offset&&(!authored||(!canResize&&!project?.model?.room_roof)));

@@ -121,6 +121,23 @@
         <p id="court-alternatives-scope" class="subtle">The exterior footprint and north–south court depth stay fixed. This is not a comparison of saved revisions. Choose an available option to inspect its native Plan before deciding whether to save.</p>
         <div id="court-alternative-options"></div>
       </section>
+      <section id="room-link-choice" class="entry-clarification" aria-labelledby="room-link-choice-title" aria-describedby="room-link-choice-bounds" hidden>
+        <strong id="room-link-choice-title">Passage dimensions needed</strong>
+        <p id="room-link-choice-bounds" class="subtle"></p>
+        <form id="room-link-choice-form">
+          <label for="room-link-choice-station">Centre station (mm east of southwest)</label>
+          <input id="room-link-choice-station" type="number" inputmode="decimal" step="any" required>
+          <label for="room-link-choice-width">Clear width (mm)</label>
+          <input id="room-link-choice-width" type="number" inputmode="decimal" step="any" required>
+          <label for="room-link-choice-height">Clear height (mm)</label>
+          <input id="room-link-choice-height" type="number" inputmode="decimal" step="any" required>
+          <div class="chat-review">
+            <button id="room-link-choice-preview" type="submit" disabled>Preview passage</button>
+            <button id="room-link-choice-cancel" type="button">Cancel</button>
+          </div>
+        </form>
+        <p id="room-link-choice-status" class="subtle" role="status" aria-live="polite"></p>
+      </section>
       <div id="chat-drawing-actions" class="chat-review" hidden><button id="chat-open-drawings" type="button">Open sheets</button>
         <a id="chat-drawing-set" class="chat-download"></a></div>
       <button id="chat-latest" type="button" hidden>Load latest saved version</button>

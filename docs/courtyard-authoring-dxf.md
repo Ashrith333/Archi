@@ -87,3 +87,12 @@ The comparison itself does not save. Selecting an available width opens
 the usual native single-edit preview. Only the subsequent signed Save
 creates one revision. Existing exterior and layer protection, roof
 limitations, physical fit and archive rules apply as before.
+
+You can start more simply with two exact saved room names:
+`Add a passage between North Studio and Dining Workshop`.
+Quote a name that includes “and” if that makes the pair ambiguous.
+Archi checks named adjacency and shows the shared divider's measured
+span, then asks for station, width, and height without filling them in.
+Those measured limits are not a fit guarantee. Enter your dimensions to
+request the ordinary exact native preview; only its approved Save edits
+the model. Unknown or nonadjacent rooms and protected dividers are refused.
