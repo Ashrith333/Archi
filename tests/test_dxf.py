@@ -275,7 +275,7 @@ class DxfWorkflow(unittest.TestCase):
         p=self.upload(("dxf",original_dxf(5)))
         self.assertEqual(p["source"]["kind"],"dxf")
         self.assertIn("DXF",p["planner"])
-        self.assertTrue(any("centimetres to mm" in w for w in p["warnings"]))
+        self.assertTrue(any("from cm to mm" in w for w in p["warnings"]))
         self.verify_model(p,OPENINGS)
         at="/api/projects/"+p["id"]
         self.verify_step(self.req(at+"/export/step")[0],OPENINGS)
@@ -287,7 +287,7 @@ class DxfWorkflow(unittest.TestCase):
         self.verify_step(self.req("/api/projects/"+empty["id"]+"/export/step")[0],{})
 
     def test_all_declared_dxf_unit_codes_normalize_to_same_cad_model(self):
-        labels={1:"inches",2:"feet",4:"millimetres",5:"centimetres",6:"metres"}
+        labels={1:"in",2:"ft",4:"mm",5:"cm",6:"m"}
         for units,label in labels.items():
             with self.subTest(units=units):
                 project=self.upload(("dxf",original_dxf(units)))
