@@ -64,8 +64,17 @@ STEP and Rhino 3DM contain native solids; GLB is the display mesh. STEP,
 GLB and Rhino 3DM accept existing visible-layer export scope, including
 individual partition layers relative to the requested revision.
 
-PDF sheets, both DXF formats and IFC4 are deliberately **not offered for a
-revision with an active partition**. A shell-only historical revision or a
-restored shell retains its usual formats. Supported files therefore never
-silently omit a partition. Written briefs and drawing import are unchanged;
-build partitions explicitly after creating or importing the shell.
+PDF sheets and editable DXF plans include every partition in the selected
+revision, regardless of viewport visibility. Plan views show the projected
+doorway gap and do not imply a door leaf or swing. The A3 PDF prints at
+1:50 at 100% size; its section shows the marked north–south cut through
+the exterior door center (or the model midpoint when no suitable exterior
+door exists). A partition outside the cut still appears in the plan, not
+in the section. A historical partition PDF is regenerated from the saved
+model without changing the revision.
+
+DXF for re-import (Envelope V1) and IFC4 are deliberately **not offered
+for revisions with an active partition**, rather than silently dropping
+it. Shell-only historical and restored revisions retain their usual
+formats. Written briefs and drawing import are unchanged; build partitions
+explicitly after creating or importing the shell.

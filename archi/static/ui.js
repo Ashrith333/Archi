@@ -116,11 +116,12 @@ function updateExports(){
   }
   const lockedFormats=Boolean(project.model.partitions?.length);
   if(lockedFormats){
-    const allowedFull=[["pdf","PDF"],["ifc","IFC"],["dxf","DXF plan"],["dxf-model","DXF for re-import"]]
+    const unavailable=[["ifc","IFC"],["dxf-model","DXF for re-import"]]
       .filter(([id])=>!available.includes(id)).map(([,name])=>name);
-    const geometry=!scoped?"Geometry: all layers.":visible.length?`Geometry: ${visible.length} visible layer${visible.length===1?"":"s"}.`:
-      "No visible layers. Show a layer or choose Entire model.";
-    $("export-scope-note").textContent=geometry+(allowedFull.length?" "+allowedFull.join(", ")+" cannot export partitions in this revision.":"");
+    const geometry=!scoped?"3D geometry: all layers.":visible.length?`3D geometry: ${visible.length} visible layer${visible.length===1?"":"s"}.`:
+      "No visible 3D layers. Show a layer or choose Entire model.";
+    $("export-scope-note").textContent=geometry+" PDF and DXF plan include all partitions."+
+      (unavailable.length?" "+unavailable.join(" and ")+" cannot export partitions yet.":"");
     return;
   }
   $("export-scope-note").textContent=!scoped?"Geometry: all layers. PDF, IFC, and DXF: entire model.":

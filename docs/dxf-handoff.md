@@ -4,12 +4,14 @@ Archi has two full-revision DXF exports. Layer visibility affects the 3D
 viewport and scoped solid exports, not these DXFs.
 
 - **DXF plan**: native layered 2D drawing linework for other CAD programs.
-  The wall geometry shows the opening gaps. It is not a 3D B-rep or a
-  parametric feature graph, and is not an Archi import file.
+  Exterior walls and freestanding interior partitions show their opening
+  gaps. Partition lines stay separately editable on named layers. This file
+  is not a 3D B-rep, parametric feature graph or Archi import file.
 - **DXF for re-import**: an editable DXF envelope with a footprint,
   geometric opening markers, and written height/slab data. Upload this
-  file to rebuild the editable Archi model. For full 3D geometry in a
-  general CAD program, choose STEP or Rhino 3DM instead.
+  file to rebuild an eligible shell model. Envelope V1 has no partitions,
+  so Archi disables this export on revisions with active partitions instead
+  of omitting them. For 3D geometry choose STEP or Rhino 3DM instead.
 
 ## Input contract: Archi Envelope V1
 

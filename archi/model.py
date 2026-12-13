@@ -12,6 +12,7 @@ except ImportError:
 
 from intake import InputError, parse_drawing
 from partition import add_partition_solids, partition_footprint, partition_layer_id, validate_partitions
+from drawing_projection import partition_plan_rectangles, partition_plan_marks, partition_section_yz
 
 WALLS = ("north", "south", "east", "west")
 LAYER_LABELS = {
@@ -26,8 +27,7 @@ def layer_catalog(model=None):
     return layers
 
 def export_formats(model=None):
-    formats=["step","glb"]
-    if not (model or {}).get("partitions"): formats.append("pdf")
+    formats=["step","glb","pdf"]
     if rhino3dm is not None: formats.append("3dm")
     return formats
 
@@ -296,15 +296,15 @@ def validate_sheet_window(m):
         raise InputError("Footprint or height exceeds the printable 1:50 sheet window.")
 
 def sheets(m,path,revision):
-    if m.get("partitions"):
-        raise InputError("PDF sheets are not available for revisions with interior partitions.")
     # Two A3 landscape vector sheets. Never scale to fit: choose 1:50 or warn.
     validate_sheet_window(m)
     pt=72/25.4
     k=pt/50
     cw,ch=420*pt,297*pt
     L,D,T,H,S=(m[k] for k in ("length","depth","thickness","height","slab"))
-    c=canvas.Canvas(str(path), pagesize=(cw,ch))
+    parts=m.get("partitions",[])
+    invariant={"invariant":1} if parts else {}
+    c=canvas.Canvas(os.fspath(path) if isinstance(path, os.PathLike) else path, pagesize=(cw,ch), **invariant)
     c.setTitle("Archi | Coordinated drawings")
     def title(name, sub):
         c.setStrokeColorRGB(0.13,0.23,0.25); c.setFillColorRGB(0.13,0.23,0.25)
@@ -323,6 +323,41 @@ def sheets(m,path,revision):
         c.setFont("Helvetica",9); c.line(xa,ya,xb,yb)
         for x,y in ((xa,ya),(xb,yb)): c.line(x-3,y-3,x+3,y+3)
         c.drawCentredString((xa+xb)/2,(ya+yb)/2+6,label)
+    partition_fill=(0.64,0.75,0.80)
+    def polygon(pts, fill):
+        path=c.beginPath()
+        path.moveTo(*pts[0])
+        for point in pts[1:]:
+            path.lineTo(*point)
+        path.close()
+        c.setFillColorRGB(*fill)
+        c.drawPath(path,stroke=1,fill=1)
+        c.setFillColorRGB(0.13,0.23,0.25)
+    def overlaps(a,b):
+        return a[0]<b[2] and b[0]<a[2] and a[1]<b[3] and b[1]<a[3]
+    def local_mark(mark,candidates,limit,forbidden):
+        # Compact site labels are placed after checking both geometry and text.
+        # If the area is too crowded, the deterministic mark list still prints.
+        width=c.stringWidth(mark,"Helvetica-Bold",7)
+        for ax,ay in candidates:
+            box=(ax-width/2-2,ay-2,ax+width/2+2,ay+8)
+            if (box[0]<limit[0] or box[1]<limit[1] or box[2]>limit[2] or box[3]>limit[3]
+                    or any(overlaps(box,b) for b in forbidden)):
+                continue
+            c.setFont("Helvetica-Bold",7)
+            c.drawCentredString(ax,ay,mark)
+            return box
+        return None
+    def mark_list(label,rows,top):
+        if not rows:
+            return
+        c.setFont("Helvetica-Bold",8)
+        c.drawString(52,top,label)
+        c.setFont("Helvetica",7)
+        cols=6 if label.startswith("Interior") else 4
+        cell=(cw-104)/cols
+        for n,text in enumerate(rows):
+            c.drawString(52+(n%cols)*cell,top-11-(n//cols)*9,text)
     main_door = next((o for o in m["openings"] if o["id"].startswith("D") and o["wall"] in ("south","north")),None)
     cut = main_door["center"] if main_door else L/2
     label = main_door["id"] if main_door else "midspan"
@@ -343,16 +378,48 @@ def sheets(m,path,revision):
             if eastwest: c.drawCentredString(x+o["center"]*k,y+(D*k+22 if wall=="north" else -18),f'{o["id"]} / {o["width"]:g} clear')
             else: c.drawString(x+(L*k+12 if wall=="east" else -100),y+o["center"]*k,f'{o["id"]} / {o["width"]:g} clear')
         seg(start,end)
+    if parts:
+        display_parts=[]
+        for part in parts:
+            for u0,v0,u1,v1 in partition_plan_rectangles(part):
+                x0,y0,x1,y1=x+u0*k,y+v0*k,x+u1*k,y+v1*k
+                body(x0,y0,x1-x0,y1-y0,partition_fill)
+                display_parts.append((x0,y0,x1,y1))
+        xc=x+cut*k
+        forbidden=display_parts+[(xc-4,y,xc+4,y+D*k)]
+        limits=(x+T*k+2,y+T*k+2,x+(L-T)*k-2,y+(D-T)*k-2)
+        rows=[]
+        for part in parts:
+            door=part.get("doorway")
+            rows.append(part["id"]+(f' / {door["id"]} {door["width"]:g} clear' if door else " / solid"))
+            half=part["thickness"]*k/2
+            for mark,(u,v) in partition_plan_marks(part):
+                sx,sy=x+u*k,y+v*k
+                if part["axis"]=="x":
+                    candidates=[(sx+t,sy+n) for t in (0,-22,22,-44,44)
+                                for n in (half+6,-half-13,half+16,-half-23)]
+                else:
+                    candidates=[(sx+n,sy+t) for t in (0,-13,13,-26,26)
+                                for n in (half+17,-half-17,half+28,-half-28)]
+                placed=local_mark(mark,candidates,limits,forbidden)
+                if placed is not None:
+                    forbidden.append(placed)
+        mark_list("Interior partition marks (plan)",rows,146)
     dim(x,y+D*k+48,x+L*k,y+D*k+48,f"{L:g} overall E–W")
     dim(x-50,y,x-50,y+D*k,f"{D:g} N–S")
     dim(x,y-44,x+cut*k,y-44,f"{cut:g} from SW")
     xc=x+cut*k
     c.setDash(5,3); c.line(xc,y-30,xc,y+D*k+37); c.setDash()
     c.setFont("Helvetica-Bold",10); c.drawString(xc+5,y+D*k+27,"A / A301")
+    if parts:
+        c.setFont("Helvetica-Bold",8)
+        c.drawString(xc+4,y-34,"A")
     c.showPage()
-    title("A301  North–south section",f"Cut A–A through {label}, X = {cut:g} mm from outside SW corner. Looking east.")
+    orientation="Y increases right." if parts else "Looking east."
+    title("A301  North–south section",f"Cut A–A through {label}, X = {cut:g} mm from outside SW corner. {orientation}")
     x,y=125,250
     body(x,y-S*k,D*k,S*k)
+    exterior_marks=[]
     for wall,pos in (("south",0),("north",D-T)):
         holes=[]
         for o in m["openings"]:
@@ -361,9 +428,70 @@ def sheets(m,path,revision):
         bottom=0
         for z1,z2,o in sorted(holes,key=lambda v:v[0]):
             if z1>bottom: body(x+pos*k,y+bottom*k,T*k,(z1-bottom)*k)
-            c.setFont("Helvetica",10); c.drawString(x+pos*k+T*k+12,y+(z1+z2)/2*k,f'{o["id"]} clear height {o["height"]:g}')
+            if parts:
+                exterior_marks.append((wall,o,y+(z1+z2)/2*k))
+            else:
+                c.setFont("Helvetica",10); c.drawString(x+pos*k+T*k+12,y+(z1+z2)/2*k,f'{o["id"]} clear height {o["height"]:g}')
             bottom=z2
         if bottom<H: body(x+pos*k,y+bottom*k,T*k,(H-bottom)*k)
+    if parts:
+        cut_parts=[(part,item) for part in parts if (item:=partition_section_yz(part,cut)) is not None]
+        geometry_boxes=[]
+        for part,item in cut_parts:
+            points=[(x+u*k,y+z*k) for u,z in item["outline_yz"]]
+            a,b,d,e=min(p[0] for p in points),min(p[1] for p in points),max(p[0] for p in points),max(p[1] for p in points)
+            if len(points)==4:
+                body(a,b,d-a,e-b,partition_fill)
+            else:
+                polygon(points,partition_fill)
+            # Limit other partition labels above this region; the matched
+            # doorway mark can live in its depicted void below the lintel.
+            geometry_boxes.append((a,b,d,e))
+        row=[]
+        label_boxes=[]
+        limit=(x-75,y-27,x+D*k+15,min(ch-107,y+H*k+34))
+        for index,(part,item) in enumerate(cut_parts):
+            part_id,(u,z)=item["mark"]
+            door_mark=item["door_mark"]
+            lo,hi=item["y_bounds"]
+            row.append(f"{part_id}: Y {lo:g}-{hi:g}"+(f' / {door_mark[0]} {part["doorway"]["height"]:g} clear' if door_mark else ""))
+            sx,sz=x+u*k,y+z*k
+            candidates=[(sx+move,sz+level) for level in (7,17,27) for move in (0,-17,17,-30,30)]
+            placed=local_mark(part_id,candidates,limit,geometry_boxes+label_boxes)
+            if placed is not None:
+                label_boxes.append(placed)
+            if door_mark:
+                name,(du,dz)=door_mark
+                dx,dy=x+du*k,y+dz*k
+                # A longitudinal notch has room for the mark by its own gap,
+                # while a transverse void can be thinner than the text width.
+                if part["axis"]=="y":
+                    width=part["doorway"]["width"]*k
+                    top=y+part["doorway"]["height"]*k
+                    door_limits=(max(limit[0],dx-width/2+2),limit[1],min(limit[2],dx+width/2-2),min(limit[3],top))
+                    other_geometry=geometry_boxes[:index]+geometry_boxes[index+1:]
+                    placed=local_mark(name,[(dx,dy),(dx,dy-8)],door_limits,other_geometry+label_boxes)
+                else:
+                    placed=local_mark(name,[(dx,dy),(dx-18,dy),(dx+18,dy)],limit,geometry_boxes+label_boxes)
+                if placed is not None:
+                    label_boxes.append(placed)
+        mark_list("Cut partitions (south-to-north stations, mm)",row,180)
+        if exterior_marks:
+            # Keep exterior height notes off the cut: the older shell-only
+            # annotation location may be occupied by an interior partition.
+            note_title="Exterior cut opening heights"
+            if len(exterior_marks)>4:
+                note_title+=" (first four shown; all marks appear on plan)"
+            info=[f'{o["id"]} clear height {o["height"]:g} / {wall}'
+                  for wall,o,_ in exterior_marks[:4]]
+            mark_list(note_title,info,126)
+            outside=(x-74,y+2,min(cw-53,x+D*k+55),y+H*k+4)
+            for wall,o,at in exterior_marks:
+                station=x-18 if wall=="south" else x+D*k+18
+                placed=local_mark(o["id"],[(station,at+dy) for dy in (0,10,-10,20,-20)],
+                                  outside,label_boxes)
+                if placed is not None:
+                    label_boxes.append(placed)
     dim(x,y-55,x+D*k,y-55,f"{D:g} N–S")
     c.setFont("Helvetica",10); c.drawString(x+D*k+24,y,"FFL 0")
     c.drawString(x+D*k+24,y+H*k,f"Top +{H:g}")

@@ -44,9 +44,11 @@ python -m unittest discover -s tests -v
   These are inspection controls; hiding a layer does not edit model geometry.
 - STEP, Rhino 3DM, and GLB support **Entire model** or **Visible layers**,
   including active partitions. Rhino 3DM requires the Rhino dependency.
-- PDF sheets, both DXF formats, and IFC4 are unavailable for revisions with
-  partitions: Archi never silently drops the interior from an export.
-  Shell-only revisions retain their coordinated sheets and CAD/BIM formats.
+- PDF sheets and editable DXF plans include all partitions and their doorway
+  gaps. PDF is A3 at 1:50; the section shows the marked A–A cut.
+- DXF for re-import (Envelope V1) and IFC4 remain unavailable for revisions
+  with partitions rather than silently dropping interior geometry.
+  Shell-only revisions retain all usual formats.
 - Exact STEP solids are re-openable in compatible CAD tools. The 3DM adapter
   writes valid closed B-reps on named layers in millimetres. It does not carry
   a Grasshopper feature graph or Archi's parametric edit history. GLB is a mesh

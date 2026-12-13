@@ -1,12 +1,12 @@
 """Local-only Studio CAD service. Run python app.py --help."""
-import argparse, copy, hashlib, json, re, shutil, tempfile, threading, uuid
+import argparse, copy, hashlib, io, json, re, shutil, tempfile, threading, uuid
 from email import policy
 from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
-                   export_step, glb, layer_catalog, parse, solids, validate, validate_sheet_window)
+                   export_step, glb, layer_catalog, parse, sheets, solids, validate, validate_sheet_window)
 from intent import parse_move
 from partition import valid_partition_mark, valid_partition_door_mark
 from dxf_import import parse_dxf
@@ -40,9 +40,9 @@ def import_formats():
 
 def capabilities(revision):
     model=revision["model"]
-    formats=export_formats(model)
+    formats=[*export_formats(model),"dxf"]
     if not model.get("partitions"):
-        formats.extend(("dxf","dxf-model"))
+        formats.append("dxf-model")
         if ifc_supported():
             formats.append("ifc")
     latest=revision.get("current_revision",revision["revision"])
@@ -50,7 +50,7 @@ def capabilities(revision):
               "import_formats":import_formats(),"export_formats":formats}
     if model.get("partitions"):
         response["warnings"]=[w for w in revision.get("warnings",[]) if w!=BRIEF_WARNINGS[1]]
-        response["warnings"].append("Interior partitions are isolated, nonstructural geometry. PDF, DXF and IFC exports are unavailable for this revision.")
+        response["warnings"].append("Interior partitions are isolated, nonstructural geometry. IFC and DXF for re-import are unavailable for this revision.")
     return response
 
 def export_query(raw, current_revision, kind):
@@ -450,8 +450,8 @@ class Handler(BaseHTTPRequestHandler):
                 kind=action.split("/")[1]
                 revision,layers=export_query(u.query,n,kind)
                 model=saved_model(revision)
-                if model.get("partitions") and kind in ("pdf","dxf","dxf-model","ifc"):
-                    raise InputError(f"{kind.upper()} export is not available for revisions with interior partitions. Use STEP, GLB, or available Rhino 3DM.")
+                if model.get("partitions") and kind in ("dxf-model","ifc"):
+                    raise InputError(f"{kind.upper()} export is not available for revisions with interior partitions. Use STEP, PDF, DXF plan, GLB, or available Rhino 3DM.")
                 allowed=tuple(item["id"] for item in layer_catalog(model))
                 if layers is not None:
                     if not set(layers)<=set(allowed):
@@ -460,7 +460,14 @@ class Handler(BaseHTTPRequestHandler):
                 name,mime=EXPORTS[kind]
                 if kind=="ifc" and not ifc_supported():
                     raise InputError("IFC export is unavailable because the optional IfcOpenShell backend is not available.")
-                if kind in ("3dm","dxf","dxf-model","ifc") or kind=="step" and layers is not None:
+                if kind=="pdf" and model.get("partitions"):
+                    # Replay the validated typed graph even for revisions from
+                    # before partition sheets existed. Never edit the snapshot
+                    # or follow a missing/untrusted legacy asset path.
+                    with LOCK, io.BytesIO() as buffer:
+                        sheets(model,buffer,revision)
+                        body=buffer.getvalue()
+                elif kind in ("3dm","dxf","dxf-model","ifc") or kind=="step" and layers is not None:
                     with LOCK, tempfile.TemporaryDirectory(prefix="archi-export-") as tmp:
                         path=Path(tmp)/name
                         if kind=="3dm":

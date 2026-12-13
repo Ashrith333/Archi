@@ -7,6 +7,7 @@ import ezdxf
 from ezdxf import units
 from ezdxf.enums import TextEntityAlignment
 from intake import InputError
+from drawing_projection import partition_plan_rectangles, partition_plan_marks
 
 WALLS = ("north", "south", "east", "west")
 
@@ -41,8 +42,6 @@ def _gaps(model, wall):
 
 def write_dxf_plan(model, path):
     """Write editable model-space XY geometry in mm, with projected opening gaps."""
-    if model.get("partitions"):
-        raise InputError("DXF plan export is not available for revisions with interior partitions.")
     doc, msp = _new_drawing(setup=True)
     length, depth, thickness = (model[k] for k in ("length", "depth", "thickness"))
     for wall in WALLS:
@@ -81,6 +80,22 @@ def write_dxf_plan(model, path):
         msp.add_text(
             opening["id"], height=height, dxfattribs={"layer": "ARCHI_OPENING_LABELS"}
         ).set_placement(point, align=TextEntityAlignment.MIDDLE_CENTER)
+
+    parts=model.get("partitions",[])
+    if parts:
+        label_layer="ARCHI_PARTITION_LABELS"
+        doc.layers.new(label_layer,dxfattribs={"color":4})
+        for part in parts:
+            layer="ARCHI_PARTITION_"+part["id"]
+            doc.layers.new(layer,dxfattribs={"color":4,"lineweight":25})
+            for bounds in partition_plan_rectangles(part):
+                _rectangle(msp,layer,*bounds)
+            rotation=90 if part["axis"]=="y" else 0
+            part_label_height=min(height,max(1.0,part["thickness"]*0.65))
+            for mark,point in partition_plan_marks(part):
+                msp.add_text(mark,height=part_label_height,
+                             dxfattribs={"layer":label_layer,"rotation":rotation}).set_placement(
+                    point,align=TextEntityAlignment.MIDDLE_CENTER)
 
     # Fit enough space to show projected opening labels outside the plan.
     doc.set_modelspace_vport(height=depth + max(8*height, depth*0.15),
