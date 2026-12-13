@@ -253,6 +253,8 @@ def is_unspecified_courtyard_entry(instruction):
 def operation_summary(operation):
     """Reconstruct a display message from safe typed data, never a raw input."""
     kind=operation["type"]
+    if kind=="courtyard_window_glaze":
+        return f"Added six inset glazing sheets to {operation['opening']}. The aperture and timber frame stay unchanged."
     if kind=="courtyard_window_group_move":
         wall=operation["host"].removeprefix("outside_")
         delta=operation["delta_mm"]

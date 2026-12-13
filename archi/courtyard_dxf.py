@@ -55,7 +55,7 @@ def write_courtyard_plan(model,path,revision):
         # closed exteriors. Never flatten an unsupported inner opening.
         if path_row["role"]!="outer":
             raise InputError("The courtyard plan contains an unsupported inner cut contour.")
-        name=layer(PREFIX+"CUT_"+path_row["layer"].upper(),color=34 if path_row["layer"].startswith("assembly_") else 7,
+        name=layer(PREFIX+"CUT_"+path_row["layer"].upper(),color=4 if path_row["layer"].startswith("glazing_") else 34 if path_row["layer"].startswith("assembly_") else 7,
                    weight=35)
         polygon(path_row["points_mm"][:-1],name)
 
@@ -130,8 +130,14 @@ def write_courtyard_plan(model,path,revision):
             status=f"{offset}-CUT PROJECTION; NO FRAME MATERIAL CUT"
         else:
             status="TRUE CUT MATERIAL"
-        text(f"{frame['opening']} TIMBER-GRID FRAME | {status} | NO GLAZING",(0,D+(13 if len(g.get("windows",[]))==1 else 15)*text_height),notes)
-    doc.set_modelspace_vport(height=D+18*text_height,center=(L/2,D/2+4*text_height))
+        text(f"{frame['opening']} TIMBER-GRID FRAME | {status} | "+("SEPARATE GLAZING SHEETS" if g.get("glazing") else "NO GLAZING"),
+             (0,D+(13 if len(g.get("windows",[]))==1 else 15)*text_height),notes)
+        if g.get("glazing"):
+            count=sum(layer.startswith("glazing_") for layer in cut["layer_area_mm2"])
+            text(f"{frame['opening']} GLAZING | {count} OF 6 PANES SHOWN WHERE CUT; NO SEALS OR RATINGS",
+                 (0,D+(15 if len(g.get("windows",[]))==1 else 17)*text_height),notes)
+    doc.set_modelspace_vport(height=D+(26 if g.get("glazing") else 18)*text_height,
+                            center=(L/2,D/2+(6 if g.get("glazing") else 4)*text_height))
     doc.saveas(path,fmt="asc")
     verify_courtyard_plan(path,expected_dims)
 

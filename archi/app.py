@@ -10,6 +10,7 @@ from model import (InputError, export_all, export_formats, export_rhino,
 from courtyard_ring import METHOD as COURTYARD_METHOD, SIDES as COURTYARD_SIDES, parse_brief as parse_courtyard_brief, relocate_entry
 from courtyard_window import apply_window as add_courtyard_window, parse_instruction as parse_courtyard_window
 from courtyard_frame import apply_frame as fit_courtyard_frame, parse_style as parse_courtyard_style, validated_frames
+from courtyard_glazing import apply_glazing, parse_glazing, layer_groups as glazing_layer_groups
 from courtyard_group_shift import is_group_request, prepare_group as prepare_courtyard_group, preview_group as preview_courtyard_group
 from short_courtyard_brief import (METHOD as SHORT_COURTYARD_METHOD, apply_review_overrides,
                                    initial_review_record, is_short_request, normalized_overrides)
@@ -77,11 +78,14 @@ def capabilities(revision):
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
         response.update(project_features={"drawings":True,"structural_edit":False,"restore":False,
-                                           "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_capacity":2,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"exterior_rules":True},
+                                           "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_capacity":2,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))
     if is_courtyard(model):
+        groups=glazing_layer_groups(model)
+        if groups:
+            response["layer_groups"]=groups
         response["warnings"]+=entry_approach_warning(model,design)
         if "ifc" in formats:
             response["warnings"].append("Courtyard IFC4 is export only. This courtyard profile cannot be re-imported into Archi.")
@@ -90,7 +94,10 @@ def capabilities(revision):
         response["warnings"].append("Interior partitions are isolated, nonstructural geometry. Archi’s current IFC importer accepts shell-only models.")
     if model.get("window_assemblies"):
         if is_courtyard(model):
-            response["warnings"].append("Timber grid models one inset frame with six open panes and no glazing.")
+            if model.get("glazing"):
+                response["warnings"].append("Six 6 mm inset glazing sheets; conceptual geometry only, with no seals or performance rating.")
+            else:
+                response["warnings"].append("Timber grid models one inset frame with six open panes and no glazing.")
         else:
             response["warnings"]=[*response.get("warnings",[]),"Timber grid is frame only, with no glazing. This revision supports STEP, GLB and the dimensioned drawing set; legacy PDF and BIM outputs are unavailable."]
     return response
@@ -145,7 +152,7 @@ def export_query(raw, current_revision, kind):
     if len(raw_layers) != 1:
         raise InputError("Use one comma-separated layers option.")
     keys = raw_layers[0].split(",")
-    if len(keys)>23 or not all(re.fullmatch(r"[a-z][a-z0-9_]{0,31}",k) for k in keys) or len(set(keys)) != len(keys):
+    if len(keys)>27 or not all(re.fullmatch(r"[a-z][a-z0-9_]{0,31}",k) for k in keys) or len(set(keys)) != len(keys):
         raise InputError("Choose one or more distinct valid layer IDs.")
     return int(wanted[0]), tuple(keys)
 
@@ -411,6 +418,23 @@ def courtyard_frame_preview(base,candidate,operation,revision):
     return {"base_revision":revision,"units":"mm","layer_id":layer,"mesh":mesh,"model":candidate,
             "assemblies":[{**record,**details}],
             "change":{"method":diff["method"],**{k:v for k,v in change.items() if k!="layer"}}}
+
+
+def courtyard_glazing_preview(base,candidate,operation,revision):
+    from revision_diff import compare_revisions
+    keys=operation["layers"]
+    before,after=solids(base),solids(candidate)
+    if set(after)-set(before)!=set(keys):
+        raise InputError("Glazing must add precisely six independent pane layers.")
+    diff=compare_revisions({},{key:after[key] for key in keys},from_revision=revision,to_revision=revision)
+    layers={row["layer"]:{"method":diff["method"],**row} for row in diff["layers"]}
+    changes=[layers[k] for k in keys]
+    if any(row["status"]!="added" or row["removed_mm3"]!=0 for row in changes):
+        raise InputError("Could not verify each exact new courtyard glazing pane.")
+    meshes=mesh_data({key:after[key] for key in keys})
+    return {"base_revision":revision,"units":"mm","layer_id":keys[0],"mesh":meshes[0],"model":candidate,
+            "meshes":meshes,"changes":changes,"scope":operation["scope"],"glazing":candidate["glazing"],
+            "change":{k:v for k,v in changes[0].items() if k!="layer"}}
 
 
 def courtyard_entry_clarification(head,pid):
@@ -686,6 +710,9 @@ class Handler(BaseHTTPRequestHandler):
                 elif is_group_request(instruction):
                     require_exterior_editable(active)
                     model,operation=prepare_courtyard_group(head["model"],instruction,previous=head["operation"])
+                elif opening:=parse_glazing(instruction):
+                    require_exterior_editable(active)
+                    model,operation=apply_glazing(head["model"],opening)
                 elif mark:=parse_courtyard_style(instruction):
                     require_exterior_editable(active)
                     model,operation=fit_courtyard_frame(head["model"],mark)
@@ -693,7 +720,7 @@ class Handler(BaseHTTPRequestHandler):
                     require_exterior_editable(active)
                     model,operation=add_courtyard_window(head["model"],parse_courtyard_window(instruction))
                 else:
-                    raise InputError("Specify a courtyard entrance move, an exterior aperture, a timber grid, or a two-window move.")
+                    raise InputError("Specify a courtyard entrance move, an exterior aperture, a timber grid, glazing for one framed mark, or a two-window move.")
                 review_models=[head["model"],model]
             elif style:=parse_window_style(instruction,head["model"]):
                 require_exterior_editable(active)
@@ -716,7 +743,10 @@ class Handler(BaseHTTPRequestHandler):
                 from courtyard_window_sheets import drawing_preflight
                 drawing_preflight(model,n)
             if not apply:
-                if operation["type"]=="courtyard_window_group_move":
+                if operation["type"]=="courtyard_window_glaze":
+                    preview=courtyard_glazing_preview(head["model"],model,operation,n)
+                    summary=operation_summary(operation)
+                elif operation["type"]=="courtyard_window_group_move":
                     preview=preview_courtyard_group(head["model"],model,operation,n)
                     summary=operation_summary(operation)
                 elif operation["type"]=="courtyard_window_frame_apply":
@@ -932,9 +962,13 @@ class Handler(BaseHTTPRequestHandler):
                 require_frame_output(model,kind)
                 allowed=tuple(item["id"] for item in layer_catalog(model))
                 if layers is not None:
-                    if not set(layers)<=set(allowed):
+                    groups={row["id"]:tuple(row["layer_ids"]) for row in glazing_layer_groups(model)} if is_courtyard(model) else {}
+                    expanded=[item for key in layers for item in groups.get(key,(key,))]
+                    if not set(expanded)<=set(allowed):
                         raise InputError("A requested layer is absent from this revision.")
-                    layers=tuple(k for k in allowed if k in layers)
+                    if len(expanded)!=len(set(expanded)):
+                        raise InputError("Selected layers overlap a named glazing scope.")
+                    layers=tuple(k for k in allowed if k in expanded)
                 name,mime=EXPORTS[kind]
                 if kind=="ifc" and not ifc_supported():
                     raise InputError("IFC export is unavailable because the optional IfcOpenShell backend is not available.")

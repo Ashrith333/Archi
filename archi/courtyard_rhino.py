@@ -3,6 +3,18 @@ from intake import InputError
 
 
 def build_brep(r, graph, name):
+    if name.startswith("glazing_"):
+        from courtyard_glazing import pane_specs
+        spec=pane_specs(graph).get(name)
+        if spec is None:
+            raise InputError("The requested native glazing pane is absent.")
+        (x,y,z),(w,d,h)=spec
+        profile=r.PolylineCurve([r.Point3d(a,b,0) for a,b in ((0,0),(w,0),(w,d),(0,d),(0,0))])
+        ext=r.Extrusion.Create(profile,r.Plane.WorldXY,h,True)
+        pane=ext.ToBrep(True) if ext is not None else None
+        if pane is None or not pane.Transform(r.Transform.Translation(x,y,z)):
+            raise InputError("Could not construct the native Rhino glazing pane.")
+        return pane
     if name.startswith("assembly_"):
         return _frame_brep(r,graph,name)
     inner=[]

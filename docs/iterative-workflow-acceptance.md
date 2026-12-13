@@ -133,7 +133,17 @@ adds a separate inset frame with six open panes and does not resize the
 opening or alter its wall. Saving uses one revision and respects the
 exterior lock. The frame is exact in STEP, scoped Rhino and the updated
 drawings. IFC exports the actual frame-only solid as a separately labelled
-partial fill of the existing window void, not a complete window or glazing.
+partial fill of the existing window void, not a complete window.
+
+To add glass explicitly, ask `Glaze W58` after saving that mark’s timber
+grid. Review six 6 mm concept sheets with 2 mm perimeter clearance. This
+does not alter the timber frame, wall, or aperture. STEP and Rhino contain
+six true pane solids, GLB has a translucent material, and IFC identifies
+the pane plates as a separate partial assembly, not a certified window.
+The plan only shows glass where it cuts a pane; an elevation can show
+all six. Moving the owning window and timber grid carries the glass with
+it; the exterior lock applies. The model does not specify fixings, seals,
+or performance ratings.
 
 This is a single-storey concept, not a construction or accessibility
 design. It does not infer room programs, roof slopes, structure, surveyed
@@ -155,6 +165,6 @@ wall material. This file is a 2D concept plan; it is neither a DWG nor
 an Archi authoring/model re-import file.
 
 The same-project courtyard brief, entrance move, real apertures,
-named timber grid and dimensioned sheet handoff form a bounded path.
+named timber grid, explicit pane glazing and dimensioned sheet handoff form a bounded path.
 General restyling from ambiguous language, broad DWG workflows and head-to-head cross-tool validation
 are still missing. Do not describe the complete benchmark as released.

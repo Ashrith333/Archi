@@ -169,6 +169,9 @@ def validate_graph(graph):
         from courtyard_frame import validated_frames
         candidate={**rebuilt,"window_assemblies":graph["window_assemblies"]}
         rebuilt["window_assemblies"]=[dict(record) for record,_,_,_ in validated_frames(candidate)]
+    if "glazing" in graph:
+        from courtyard_glazing import validate_glazing
+        rebuilt["glazing"]=validate_glazing(rebuilt,graph["glazing"])
     # No loaded derived fields are used for CAD even if bool/int or int/float
     # equality would let a JSON type alias compare equal.
     if rebuilt!=graph:
@@ -188,6 +191,8 @@ def relocate_entry(graph, side):
         candidate["windows"]=base["windows"]
     if "window_assemblies" in base:
         candidate["window_assemblies"]=base["window_assemblies"]
+    if "glazing" in base:
+        candidate["glazing"]=base["glazing"]
     candidate=validate_graph(candidate)
     # A future change to the graph generator must not broaden this operation.
     if any(candidate[key]!=value for key,value in base.items() if key not in ("input","portals")):
@@ -227,4 +232,7 @@ def solids(graph):
     if "window_assemblies" in g:
         from courtyard_frame import add_frame_solids
         bodies=add_frame_solids(g,bodies)
+    if "glazing" in g:
+        from courtyard_glazing import add_glazing_solids
+        bodies=add_glazing_solids(g,bodies)
     return bodies

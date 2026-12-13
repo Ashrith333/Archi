@@ -208,6 +208,9 @@ def _courtyard_specs(model):
 
 
 _FRAME_LABEL="Timber-grid frame only; six open panes, no glazing"
+_GLAZED_FRAME_LABEL="Timber-grid frame body; separate inset glazing sheets"
+_GLAZING_LABEL="Inset glazing assembly; six separate sheets, no seals or performance rating"
+_GLAZING_MATERIAL="Glazing (concept)"
 
 
 def _courtyard_frame_specs(model):
@@ -230,6 +233,8 @@ def _courtyard_frame_specs(model):
 
 def _courtyard_products(model,e,root,place,representation,storey,body):
     parts,voids=_courtyard_specs(model)
+    glazing=model.get("glazing",[])
+    glazed_mark=glazing[0]["opening"] if glazing else None
     products={}
     for tag,(kind,predefined,anchor,size) in parts.items():
         details={}
@@ -252,7 +257,8 @@ def _courtyard_products(model,e,root,place,representation,storey,body):
     for tag,(host,anchor,size) in voids.items():
         relative=tuple(a-b for a,b in zip(anchor,parts[host][2]))
         framed=any(spec[0]==tag for spec in frames.values())
-        kind=("Window void (frame only, no glazing)" if framed else "Window void (no glazing or frame)") if tag.startswith("W") else "Door void"
+        kind=("Window void with separate timber grid and glazing sheets" if tag==glazed_mark else
+              ("Window void (frame only, no glazing)" if framed else "Window void (no glazing or frame)")) if tag.startswith("W") else "Door void"
         element=root("IfcOpeningElement",name=tag,Tag=tag,ObjectType=kind,PredefinedType="OPENING",
                      ObjectPlacement=place(products[host].ObjectPlacement,relative),Representation=representation(*size))
         root("IfcRelVoidsElement",name=tag+" void",RelatingBuildingElement=products[host],RelatedOpeningElement=element)
@@ -274,12 +280,32 @@ def _courtyard_products(model,e,root,place,representation,storey,body):
                 ExtrudedDirection=direction((0,0,1)),Depth=float(depth))
         shape=e("IfcShapeRepresentation",ContextOfItems=body,RepresentationIdentifier="Body",
                 RepresentationType="SweptSolid",Items=[solid])
+        label=_GLAZED_FRAME_LABEL if opening==glazed_mark else _FRAME_LABEL
         frame=root("IfcBuildingElementProxy",name=mark,Tag=mark,PredefinedType="USERDEFINED",
-                   ObjectType=_FRAME_LABEL,Description=_FRAME_LABEL,ObjectPlacement=placement,
+                   ObjectType=label,Description=label,ObjectPlacement=placement,
                    Representation=e("IfcProductDefinitionShape",Representations=[shape]))
         products[mark]=frame
         root("IfcRelFillsElement",name=f"{mark} partly fills {opening}",
              RelatingOpeningElement=openings[opening],RelatedBuildingElement=frame)
+    if glazing:
+        from courtyard_glazing import pane_specs,scope_id
+        scope=scope_id(glazed_mark)
+        glazing_assembly=root("IfcElementAssembly",name=scope,Tag=scope,PredefinedType="USERDEFINED",
+                              AssemblyPlace="NOTDEFINED",ObjectType=_GLAZING_LABEL,Description=_GLAZING_LABEL,
+                              ObjectPlacement=place(openings[glazed_mark].ObjectPlacement))
+        panes=[]
+        opening_anchor=voids[glazed_mark][1]
+        for pane,(anchor,size) in pane_specs(model).items():
+            relative=tuple(a-b for a,b in zip(anchor,opening_anchor))
+            panes.append(root("IfcPlate",name=pane,Tag=pane,PredefinedType="SHEET",
+                              ObjectPlacement=place(glazing_assembly.ObjectPlacement,relative),
+                              Representation=representation(*size)))
+        root("IfcRelAggregates",name=scope+" contains six plates",RelatingObject=glazing_assembly,RelatedObjects=panes)
+        root("IfcRelFillsElement",name=f"{scope} partly fills {glazed_mark}",
+             RelatingOpeningElement=openings[glazed_mark],RelatedBuildingElement=glazing_assembly)
+        material=e("IfcMaterial",Name=_GLAZING_MATERIAL)
+        root("IfcRelAssociatesMaterial",name=scope+" material",RelatedObjects=panes,RelatingMaterial=material)
+        products[scope]=glazing_assembly
     if frames:
         root("IfcRelContainedInSpatialStructure",name="Ground-floor elements",
              RelatedElements=list(products.values()),RelatingStructure=storey)
@@ -301,19 +327,41 @@ def _check_courtyard_readback(model,f):
         raise InputError("IFC courtyard readback contains missing or duplicate GlobalIds.")
     parts,voids=_courtyard_specs(model)
     frames=_courtyard_frame_specs(model)
+    from courtyard_glazing import pane_specs,scope_id
+    glazing=model.get("glazing",[])
+    glazed_mark=glazing[0]["opening"] if glazing else None
+    scope=scope_id(glazed_mark) if glazed_mark else None
+    glass=pane_specs(model)
+    scope_tags={scope} if scope else set()
     actual=[*f.by_type("IfcWall"),*f.by_type("IfcSlab"),*f.by_type("IfcOpeningElement"),
-            *f.by_type("IfcBuildingElementProxy")]
+            *f.by_type("IfcBuildingElementProxy"),*f.by_type("IfcPlate"),*f.by_type("IfcElementAssembly")]
     tags={item.Tag:item for item in actual}
-    if len(actual)!=len(parts)+len(voids)+len(frames) or len(tags)!=len(actual) or set(tags)!=set(parts)|set(voids)|set(frames):
+    if len(actual)!=len(parts)+len(voids)+len(frames)+len(glass)+len(scope_tags) or len(tags)!=len(actual) or set(tags)!=set(parts)|set(voids)|set(frames)|set(glass)|scope_tags:
         raise InputError("IFC courtyard readback has the wrong native product count or layer scope.")
     allowed_ids={item.id() for item in actual}|{item.id() for item in
                                                [*f.by_type("IfcSite"),*f.by_type("IfcBuilding"),*f.by_type("IfcBuildingStorey")]}
     if {item.id() for item in f.by_type("IfcProduct")}!=allowed_ids:
         raise InputError("IFC courtyard readback contains unsupported products.")
     fills=f.by_type("IfcRelFillsElement")
-    if len(fills)!=len(frames) or {(r.RelatingOpeningElement.Tag,r.RelatedBuildingElement.Tag) for r in fills}!={
-            (spec[0],mark) for mark,spec in frames.items()}:
-        raise InputError("IFC courtyard readback changed the frame-only opening relationship.")
+    expected_fills={(spec[0],mark) for mark,spec in frames.items()}
+    if scope:
+        expected_fills.add((glazed_mark,scope))
+    if len(fills)!=len(expected_fills) or {(r.RelatingOpeningElement.Tag,r.RelatedBuildingElement.Tag) for r in fills}!=expected_fills:
+        raise InputError("IFC courtyard readback changed the exact partial fill relationships.")
+    if scope:
+        assembly=tags[scope]
+        if (assembly.is_a()!="IfcElementAssembly" or assembly.PredefinedType!="USERDEFINED"
+                or assembly.ObjectType!=_GLAZING_LABEL or assembly.Description!=_GLAZING_LABEL
+                or assembly.Representation is not None
+                or assembly.ObjectPlacement.PlacementRelTo.id()!=tags[glazed_mark].ObjectPlacement.id()):
+            raise InputError("IFC courtyard readback changed the scoped glazing assembly.")
+        groups=assembly.IsDecomposedBy
+        links=f.by_type("IfcRelAssociatesMaterial")
+        if (len(groups)!=1 or len(groups[0].RelatedObjects)!=6
+                or {p.Tag for p in groups[0].RelatedObjects}!=set(glass)
+                or len(links)!=1 or links[0].RelatingMaterial.Name!=_GLAZING_MATERIAL
+                or len(links[0].RelatedObjects)!=6 or {p.Tag for p in links[0].RelatedObjects}!=set(glass)):
+            raise InputError("IFC courtyard readback lost an individual material-tagged glazing panel.")
     relationships=f.by_type("IfcRelVoidsElement")
     if len(relationships)!=len(voids) or any(
         rel.RelatedOpeningElement.Tag not in voids
@@ -325,10 +373,12 @@ def _check_courtyard_readback(model,f):
     if len(containment)!=1 or not containment[0].RelatingStructure.is_a("IfcBuildingStorey"):
         raise InputError("IFC courtyard readback lost its single storey containment.")
     elems=containment[0].RelatedElements
-    if len(elems)!=len(parts)+len(frames) or {item.id() for item in elems}!={tags[tag].id() for tag in set(parts)|set(frames)}:
+    built=set(parts)|set(frames)|scope_tags
+    if len(elems)!=len(built) or {item.id() for item in elems}!={tags[tag].id() for tag in built}:
         raise InputError("IFC courtyard readback changed the contained building elements.")
     specs={**parts,**{key:("IfcOpeningElement","OPENING",anchor,size)
-                    for key,(_,anchor,size) in voids.items()}}
+                    for key,(_,anchor,size) in voids.items()},
+           **{key:("IfcPlate","SHEET",anchor,size) for key,(anchor,size) in glass.items()}}
     for tag,(kind,predefined,anchor,size) in specs.items():
         item=tags[tag]
         matrix=get_local_placement(item.ObjectPlacement)
@@ -341,6 +391,7 @@ def _check_courtyard_readback(model,f):
             return len(left)==len(right) and all(math.isclose(a,b,rel_tol=0,abs_tol=1e-6)
                                                  for a,b in zip(left,right))
         if (item.is_a()!=kind or item.PredefinedType!=predefined
+                or (kind=="IfcPlate" and item.ObjectPlacement.PlacementRelTo.id()!=tags[scope].ObjectPlacement.id())
                 or (predefined=="USERDEFINED" and item.ObjectType!="Covered walkway canopy panel")
                 or body.RepresentationType!="SweptSolid" or extrusion.is_a()!="IfcExtrudedAreaSolid"
                 or profile.is_a()!="IfcRectangleProfileDef"
@@ -364,8 +415,9 @@ def _check_courtyard_readback(model,f):
         solid,=body.Items
         profile=solid.SweptArea
         transform=get_local_placement(frame.ObjectPlacement)
+        label=_GLAZED_FRAME_LABEL if opening==glazed_mark else _FRAME_LABEL
         if (frame.is_a()!="IfcBuildingElementProxy" or frame.PredefinedType!="USERDEFINED"
-                or frame.ObjectType!=_FRAME_LABEL or frame.Description!=_FRAME_LABEL
+                or frame.ObjectType!=label or frame.Description!=label
                 or frame.ObjectPlacement.PlacementRelTo.id()!=tags[opening].ObjectPlacement.id()
                 or body.RepresentationType!="SweptSolid" or solid.is_a()!="IfcExtrudedAreaSolid"
                 or profile.is_a()!="IfcArbitraryProfileDefWithVoids"

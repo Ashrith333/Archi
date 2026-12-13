@@ -83,7 +83,8 @@ def prepare_group(model,instruction,*,previous=None):
 def preview_group(baseline,candidate,op,revision):
     host=op["host"]
     before,after=solids(baseline),solids(candidate)
-    keys=[host,*[layer_id(o["opening"]) for o in candidate.get("window_assemblies",[])]]
+    from courtyard_glazing import pane_specs
+    keys=[host,*[layer_id(o["opening"]) for o in candidate.get("window_assemblies",[])],*pane_specs(candidate)]
     flow=compare_revisions({k:before[k] for k in keys},{k:after[k] for k in keys},
                            from_revision=revision,to_revision=revision)
     by_layer={n["layer"]:{"method":flow["method"],**n} for n in flow["layers"]}

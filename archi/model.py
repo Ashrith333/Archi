@@ -28,10 +28,13 @@ def is_courtyard(model):
 
 def layer_catalog(model=None):
     if is_courtyard(model):
+        from courtyard_glazing import layer_groups
+        glazing=[{"id": pane,"label": group["label"]+" pane "+pane.rsplit("_p",1)[1]}
+                 for group in layer_groups(model) for pane in group["layer_ids"]]
         return [{"id": row["id"],"label": row["id"].replace("_"," ").title()}
                 for row in [*model["walls"],*model["panels"]]]+[
                     {"id":frame_layer_id(a["opening"]),"label":f'Timber grid {a["opening"]}'}
-                    for a in model.get("window_assemblies",[])]
+                    for a in model.get("window_assemblies",[])]+glazing
     layers=[{"id": key, "label": label} for key, label in LAYER_LABELS.items()]
     layers.extend({"id":partition_layer_id(p["id"]),"label":f'Partition {p["id"]}'}
                   for p in (model or {}).get("partitions",[]))
@@ -190,6 +193,11 @@ def glb(mesh):
     gltf={"asset":{"version":"2.0","generator":"Archi"},"scenes":[{"nodes":[]}],"scene":0,
           "nodes":[],"meshes":[],"buffers":[],"bufferViews":[],"accessors":[],
           "materials":[{"pbrMetallicRoughness":{"baseColorFactor":[0.62,0.72,0.73,1],"metallicFactor":0,"roughnessFactor":0.8},"doubleSided":True}]}
+    glass=any(part["name"].startswith("glazing_") for part in mesh)
+    if glass:
+        gltf["materials"].append({"name":"Concept glazing","alphaMode":"BLEND","doubleSided":True,
+                                  "pbrMetallicRoughness":{"baseColorFactor":[.45,.76,.87,.32],
+                                                          "metallicFactor":0,"roughnessFactor":.2}})
     blob=bytearray()
     def add(fmt,values,target,kind,ctype,count,more={}):
         start=len(blob)
@@ -206,7 +214,7 @@ def glb(mesh):
         tri=add("I",ids,34963,"SCALAR",5125,len(ids))
         i=len(gltf["nodes"])
         gltf["nodes"].append({"name":part["name"],"mesh":i,"extras":{"layer":part.get("layer",part["name"])}})
-        gltf["meshes"].append({"name":part["name"],"primitives":[{"attributes":{"POSITION":pos},"indices":tri,"material":0}]})
+        gltf["meshes"].append({"name":part["name"],"primitives":[{"attributes":{"POSITION":pos},"indices":tri,"material":1 if glass and part["name"].startswith("glazing_") else 0}]})
         gltf["scenes"][0]["nodes"].append(i)
     gltf["buffers"]=[{"byteLength":len(blob)}]
     metadata=json.dumps(gltf,separators=(",",":")).encode()

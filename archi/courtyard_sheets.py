@@ -19,6 +19,7 @@ CANOPY=(.34,.52,.66)
 INK=(.12,.22,.25)
 FRAME_FILL=(.78,.59,.40)
 FRAME_STROKE=(.38,.23,.14)
+GLASS=(.23,.61,.72)
 DIRECTIONS={
     "south":("West to east","length",False),
     "north":("East to west","length",True),
@@ -66,7 +67,8 @@ def _section_material(c, section, x,y,k):
         grouped[(path["layer"],path["region"])].append(path["points_mm"])
     for (part,_),loops in grouped.items():
         frame=part.startswith("assembly_")
-        fill=FRAME_FILL if frame else SLAB if part.startswith("floor_") else CANOPY if part.startswith("canopy_") else WALL
+        glass=part.startswith("glazing_")
+        fill=GLASS if glass else FRAME_FILL if frame else SLAB if part.startswith("floor_") else CANOPY if part.startswith("canopy_") else WALL
         target=c.beginPath()
         for ring in loops:
             a,b=ring[0]
@@ -74,10 +76,15 @@ def _section_material(c, section, x,y,k):
             for a,b in ring[1:]:
                 target.lineTo(x+a*k,y+b*k)
             target.close()
-        c.setStrokeColorRGB(*(FRAME_STROKE if frame else INK))
+        if glass:
+            c.saveState()
+            c.setFillAlpha(.36)
+        c.setStrokeColorRGB(*(GLASS if glass else FRAME_STROKE if frame else INK))
         c.setFillColorRGB(*fill)
         c.setLineWidth(.45)
         c.drawPath(target,stroke=1,fill=1,fillMode=0)
+        if glass:
+            c.restoreState()
 
 
 def _h_dim(c,x0,x1,y,label):

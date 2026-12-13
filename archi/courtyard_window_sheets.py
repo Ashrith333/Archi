@@ -4,7 +4,7 @@ from reportlab.pdfgen import canvas
 
 from courtyard_ring import validate_graph, solids
 from courtyard_sheets import (PT, WIDTH, HEIGHT, VIEW_LEFT, VIEW_BOTTOM, WALL, SLAB, CANOPY,
-                              INK, FRAME_FILL, FRAME_STROKE, DIRECTIONS, denominator, _rect, _section_material, _h_dim, _v_dim, _name)
+                              INK, FRAME_FILL, FRAME_STROKE, GLASS, DIRECTIONS, denominator, _rect, _section_material, _h_dim, _v_dim, _name)
 from intake import InputError
 from section_view import cut_section
 
@@ -58,6 +58,10 @@ def render(model,design,out,revision):
     N=denominator(g)
     k=PT/N
     ffl=y+S*k
+    from courtyard_glazing import pane_specs
+    glazing=g.get("glazing",[])
+    glazed_mark=glazing[0]["opening"] if glazing else None
+    panes=pane_specs(g) if glazed_mark else {}
     sections=drawing_preflight(g,revision)
     frame_view=sections.get("frame_elevation")
     frame_layer=frame_view["paths"][0]["layer"] if frame_view is not None else None
@@ -89,7 +93,11 @@ def render(model,design,out,revision):
             c.line(edge,21.6*PT,edge,24.4*PT)
         c.drawString(bx,17*PT,f"{50*N/1000:g} m at 1:{N}")
 
-    title("C101","Ground-floor plan","Cut Z = 1000 mm above FFL | Dashed perimeter: canopy above | Shaded floor is below the cut")
+    plan_summary="Cut Z = 1000 mm above FFL | Dashed perimeter: canopy above | Shaded floor is below the cut"
+    if glazed_mark:
+        count=sum(layer.startswith("glazing_") for layer in sections["z"]["layer_area_mm2"])
+        plan_summary+=f" | {glazed_mark} glazing: {count} of 6 panes cut" if count else f" | {glazed_mark} glazing: no panes cut"
+    title("C101","Ground-floor plan",plan_summary)
     for row in g["panels"]:
         if row["id"].startswith("floor_"):
             _rect(c,x,y,k,row["rect_mm"],SLAB)
@@ -178,7 +186,7 @@ def render(model,design,out,revision):
         suffix=(" | Actual entry shown on C402" if side!=entry and entry!=approach else
                 " | Entry shown on C401" if side!=entry else " | One exterior entry opening")
         if multiple and side==host and frame_view is not None:
-            suffix+=" | Timber-grid frame: six open panes"
+            suffix+=" | Timber grid and separate glazing sheets" if glazed_mark else " | Timber-grid frame: six open panes"
         title(sid,name,f"Exterior view | {direction} | {basis}"+suffix)
         _rect(c,x,ffl,k,(0,-S,width,0),SLAB)
         outline=c.beginPath()
@@ -216,6 +224,14 @@ def render(model,design,out,revision):
                 frame_path.close()
             c.setStrokeColorRGB(*FRAME_STROKE); c.setFillColorRGB(*FRAME_FILL)
             c.drawPath(frame_path,stroke=1,fill=1,fillMode=0)
+        if side==host and panes:
+            c.saveState()
+            c.setStrokeColorRGB(*GLASS); c.setFillColorRGB(*GLASS); c.setLineWidth(.45); c.setFillAlpha(.36)
+            for (px,py,z),(dx,dy,dz) in panes.values():
+                u,span=(px,dx) if side in ("north","south") else (py,dy)
+                left=width-u-span if reflect else u
+                c.rect(x+left*k,ffl+z*k,span*k,dz*k,stroke=1,fill=1)
+            c.restoreState()
         c.setFillColorRGB(*INK); c.setFont("Helvetica",8)
         if side==entry:
             p=g["portals"][-1]
@@ -225,10 +241,11 @@ def render(model,design,out,revision):
             c.drawString(16*PT,41*PT,f"Entry {E-e:g} wide x {p['height_mm']:g} high | Center {(e+E)/2:g} from view left")
         if side==host:
             if frame_view is not None and not multiple:
-                c.drawString(235*PT,36*PT,"Timber-grid frame: six open panes")
+                c.drawString(235*PT,36*PT,"Timber-grid frame with six inset glazing sheets" if glazed_mark else "Timber-grid frame: six open panes")
             for i,(aperture,lo,hi,sill,wy) in enumerate(viewed):
                 c.drawString((16+195*i)*PT,36*PT,
-                             f"{aperture['id']} aperture {hi-lo:g} wide x {wy:g} high | Sill {sill:g} | Center {(lo+hi)/2:g} from view left | No glazing")
+                             f"{aperture['id']} aperture {hi-lo:g} wide x {wy:g} high | Sill {sill:g} | Center {(lo+hi)/2:g} from view left | "
+                             +("6 inset sheets" if aperture["id"]==glazed_mark else "No glazing"))
         _h_dim(c,x,x+width*k,y-6*PT,f"{width:g} overall")
         _v_dim(c,x-8*PT,ffl,ffl+H*k,f"{H:g} wall height")
         c.showPage()
