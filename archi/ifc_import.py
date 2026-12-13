@@ -180,6 +180,8 @@ def local_bounds(world, origin):
 
 def graph_from_ifc(f):
     need(f.schema=="IFC4", "Only IFC4 STEP is supported (not IFC2X3 or IFC4X3).")
+    need("Archi IFC4 semantic courtyard" not in f.header.file_description.description,
+         "Courtyard IFC is export only; Archi IFC import accepts the supported rectangular shell profile.")
     need(not any(f.by_type("IfcCoordinateOperation")), "IFC coordinate-reference/map transforms are unsupported.")
     ids=[obj.GlobalId for obj in f.by_type("IfcRoot")]
     need(all(isinstance(x,str) and re.fullmatch(r"[0-3][A-Za-z0-9_$]{21}",x) for x in ids)

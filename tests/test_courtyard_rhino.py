@@ -99,7 +99,7 @@ class CourtyardRhino(unittest.TestCase):
                     for side,wanted in ((open_side,0),(closed_side,t*dw*dh)):
                         actual=occ.common_volume(records[f'outside_{side}'],probes[side])
                         self.assertAlmostEqual(actual,wanted,delta=1)
-            for unsupported in ('pdf','dxf','dxf-model','ifc'):
+            for unsupported in ('pdf','dxf','dxf-model'):
                 self.assertNotIn(unsupported,r2['export_formats'])
                 self.reject(at+'/export/'+unsupported,None,422)
             self.reject(at+'/export/3dm?layers=unknown_layer',None,422)

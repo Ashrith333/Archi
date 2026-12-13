@@ -7,6 +7,7 @@ import test_partitions as parts
 import test_project_chat as chats
 from test_dxf import read_step
 from test_layer_exports import rhino3dm
+from test_ifc import ifcopenshell
 
 CASES=(
     ((12340,8180,3840,2380,1120,182,2920,166,127,2700,832,2070,'east'),
@@ -126,13 +127,13 @@ class CourtyardWorkflow(unittest.TestCase):
             created=self.call('/api/projects/from-brief',approval)
             self.assertEqual(created['revision'],1)
             self.assertEqual(created['model'],review['model'])
-            expected_formats=['step','glb','drawing-set']+(['3dm'] if rhino3dm else [])
+            expected_formats=['step','glb','drawing-set']+(['3dm'] if rhino3dm else [])+(['ifc'] if ifcopenshell else [])
             self.assertCountEqual(created['export_formats'],expected_formats)
             saved=self.snapshot()
             self.assertEqual(self.call('/api/projects/from-brief',approval)['id'],created['id'])
             self.assertEqual(self.snapshot(),saved)
             at='/api/projects/'+created['id']
-            for fmt in ('pdf','dxf','dxf-model','ifc'):
+            for fmt in ('pdf','dxf','dxf-model'):
                 self.reject(at+'/export/'+fmt,None,422)
             self.assertEqual(self.call(at+'/drawings?revision=1')['revision'],1)
             for suffix,data in (('/edit',{'revision':1,'opening':'D01','delta_mm':120}),

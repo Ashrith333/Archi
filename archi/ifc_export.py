@@ -1,4 +1,4 @@
-"""Optional semantic IFC4 export for Archi's supported envelope and partitions.
+"""Optional semantic IFC4 export for bounded Archi envelope and courtyard graphs.
 
 Exports native SweptSolid walls/slab and hosted opening voids, not editable
 families, native RVT, or a claim of certified IFC Model View Definition.
@@ -6,13 +6,16 @@ families, native RVT, or a claim of certified IFC Model View Definition.
 import math
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
-from model import InputError, validate
+from model import InputError, is_courtyard, validate
 from partition import partition_footprint
 
 try:
     import ifcopenshell
 except (ImportError, OSError):
     ifcopenshell = None
+
+
+COURTYARD_FILE_DESCRIPTION="Archi IFC4 semantic courtyard"
 
 
 def ifc_available():
@@ -24,8 +27,11 @@ def build_ifc(model, *, project_id=None):
     if not ifc_available():
         raise InputError("IFC export requires the optional IfcOpenShell package.")
     validate(model)
+    courtyard=is_courtyard(model)
+    if courtyard and (model.get("windows") or model.get("window_assemblies")):
+        raise InputError("Courtyard IFC export does not yet represent window apertures or framing.")
     f = ifcopenshell.file(schema="IFC4")
-    f.header.file_description.description = ("Archi IFC4 semantic envelope",)
+    f.header.file_description.description = (COURTYARD_FILE_DESCRIPTION if courtyard else "Archi IFC4 semantic envelope",)
     f.header.file_name.originating_system = "Archi"
     namespace = uuid5(NAMESPACE_URL, "archi-ifc-project:" + str(project_id)) if project_id is not None else uuid4()
     e = f.create_entity
@@ -82,6 +88,10 @@ def build_ifc(model, *, project_id=None):
         shape = e("IfcShapeRepresentation", ContextOfItems=body, RepresentationIdentifier="Body",
                   RepresentationType="SweptSolid", Items=[solid])
         return e("IfcProductDefinitionShape", Representations=[shape])
+
+    if courtyard:
+        _courtyard_products(model,e,root,place,representation,storey)
+        return f
 
     length, depth, thickness, height, slab_thickness = (float(model[k]) for k in ("length","depth","thickness","height","slab"))
     if 2*thickness>=min(length, depth):
@@ -161,6 +171,126 @@ def build_ifc(model, *, project_id=None):
     return f
 
 
+def _courtyard_specs(model):
+    height=model["input"]["dimensions_mm"]["wall_height"]
+    parts={}
+    for part in model["walls"]:
+        tag=part["id"]
+        x,y,X,Y=part["rect_mm"]
+        parts[tag]=("IfcWall","STANDARD",(x,y,0),(X-x,Y-y,height))
+    for part in model["panels"]:
+        tag=part["id"]
+        x,y,X,Y=part["rect_mm"]
+        kind="FLOOR" if tag.startswith("floor_") else "USERDEFINED"
+        parts[tag]=("IfcSlab",kind,(x,y,part["bottom_mm"]),(X-x,Y-y,part["thickness_mm"]))
+    voids={}
+    for portal in model["portals"]:
+        host=portal["host"]
+        _,_,(x,y,_),(dx,dy,_)=parts[host]
+        lo,hi=portal["station_mm"]
+        z,h=portal["base_mm"],portal["height_mm"]
+        if portal["axis"]=="x":
+            anchor=(lo,y,z)
+            size=(hi-lo,dy,h)
+        else:
+            anchor=(x,lo,z)
+            size=(dx,hi-lo,h)
+        voids[portal["id"]]=(host,anchor,size)
+    return parts,voids
+
+
+def _courtyard_products(model,e,root,place,representation,storey):
+    parts,voids=_courtyard_specs(model)
+    products={}
+    for tag,(kind,predefined,anchor,size) in parts.items():
+        details={}
+        if kind=="IfcSlab" and predefined=="USERDEFINED":
+            details["ObjectType"]="Covered walkway canopy panel"
+        product=root(kind,name=tag.replace("_"," ").title(),identity=tag,Tag=tag,PredefinedType=predefined,
+                     ObjectPlacement=place(storey.ObjectPlacement,anchor),Representation=representation(*size),**details)
+        products[tag]=product
+        if kind=="IfcWall":
+            prop=e("IfcPropertySingleValue",Name="IsExternal",NominalValue=e("IfcBoolean",tag.startswith("outside_")))
+            pset=root("IfcPropertySet",name="Pset_WallCommon",identity=f"{tag}:Pset_WallCommon",HasProperties=[prop])
+            root("IfcRelDefinesByProperties",name=f"{tag} wall properties",RelatedObjects=[product],
+                 RelatingPropertyDefinition=pset)
+    root("IfcRelContainedInSpatialStructure",name="Ground-floor elements",
+         RelatedElements=list(products.values()),RelatingStructure=storey)
+    for tag,(host,anchor,size) in voids.items():
+        relative=tuple(a-b for a,b in zip(anchor,parts[host][2]))
+        element=root("IfcOpeningElement",name=tag,Tag=tag,ObjectType="Door void",PredefinedType="OPENING",
+                     ObjectPlacement=place(products[host].ObjectPlacement,relative),Representation=representation(*size))
+        root("IfcRelVoidsElement",name=tag+" void",RelatingBuildingElement=products[host],RelatedOpeningElement=element)
+
+
+def _check_courtyard_readback(model,f):
+    from ifcopenshell.util.placement import get_local_placement
+    from ifcopenshell.util.unit import calculate_unit_scale
+    from ifcopenshell.validate import json_logger, validate as check_schema
+
+    if f.schema!="IFC4" or not math.isclose(calculate_unit_scale(f),.001,rel_tol=0,abs_tol=1e-12):
+        raise InputError("IFC courtyard readback must retain IFC4 and millimetres.")
+    check=json_logger()
+    check_schema(f,check)
+    if check.statements:
+        raise InputError("IFC courtyard readback did not pass native IFC4 schema validation.")
+    roots=[item.GlobalId for item in f.by_type("IfcRoot")]
+    if any(not guid for guid in roots) or len(set(roots))!=len(roots):
+        raise InputError("IFC courtyard readback contains missing or duplicate GlobalIds.")
+    parts,voids=_courtyard_specs(model)
+    actual=[*f.by_type("IfcWall"),*f.by_type("IfcSlab"),*f.by_type("IfcOpeningElement")]
+    tags={item.Tag:item for item in actual}
+    if len(actual)!=25 or len(tags)!=len(actual) or set(tags)!=set(parts)|set(voids):
+        raise InputError("IFC courtyard readback has the wrong native product count or layer scope.")
+    allowed_ids={item.id() for item in actual}|{item.id() for item in
+                                               [*f.by_type("IfcSite"),*f.by_type("IfcBuilding"),*f.by_type("IfcBuildingStorey")]}
+    if {item.id() for item in f.by_type("IfcProduct")}!=allowed_ids or f.by_type("IfcRelFillsElement"):
+        raise InputError("IFC courtyard readback contains unsupported products or fillings.")
+    relationships=f.by_type("IfcRelVoidsElement")
+    if len(relationships)!=len(voids) or any(
+        rel.RelatedOpeningElement.Tag not in voids
+        or voids[rel.RelatedOpeningElement.Tag][0]!=rel.RelatingBuildingElement.Tag
+        for rel in relationships
+    ) or len({rel.RelatedOpeningElement.Tag for rel in relationships})!=len(voids):
+        raise InputError("IFC courtyard readback changed a native portal host.")
+    containment=f.by_type("IfcRelContainedInSpatialStructure")
+    if len(containment)!=1 or not containment[0].RelatingStructure.is_a("IfcBuildingStorey"):
+        raise InputError("IFC courtyard readback lost its single storey containment.")
+    elems=containment[0].RelatedElements
+    if len(elems)!=len(parts) or {item.id() for item in elems}!={tags[tag].id() for tag in parts}:
+        raise InputError("IFC courtyard readback changed the contained building elements.")
+    specs={**parts,**{key:("IfcOpeningElement","OPENING",anchor,size)
+                    for key,(_,anchor,size) in voids.items()}}
+    for tag,(kind,predefined,anchor,size) in specs.items():
+        item=tags[tag]
+        matrix=get_local_placement(item.ObjectPlacement)
+        body,=item.Representation.Representations
+        extrusion,=body.Items
+        profile=extrusion.SweptArea
+        raw_size=(profile.XDim,profile.YDim,extrusion.Depth)
+        offset=profile.Position.Location.Coordinates
+        def same(left,right):
+            return len(left)==len(right) and all(math.isclose(a,b,rel_tol=0,abs_tol=1e-6)
+                                                 for a,b in zip(left,right))
+        if (item.is_a()!=kind or item.PredefinedType!=predefined
+                or (predefined=="USERDEFINED" and item.ObjectType!="Covered walkway canopy panel")
+                or body.RepresentationType!="SweptSolid" or extrusion.is_a()!="IfcExtrudedAreaSolid"
+                or profile.is_a()!="IfcRectangleProfileDef"
+                or not same(matrix[:3,3],anchor) or not same(raw_size,size)
+                or not same(matrix[:3,:3].flatten(),(1,0,0,0,1,0,0,0,1))
+                or not same(offset,(size[0]/2,size[1]/2))
+                or not same(extrusion.Position.Location.Coordinates,(0,0,0))
+                or not same(extrusion.ExtrudedDirection.DirectionRatios,(0,0,1))):
+            raise InputError(f"IFC courtyard readback changed the world placement or extrusion for {tag}.")
+
+
 def write_ifc(model, path, *, project_id=None):
     """Write an IFC4 artifact for a supported canonical Archi revision."""
-    build_ifc(model, project_id=project_id).write(path)
+    build_ifc(model, project_id=project_id).write(str(path))
+    if is_courtyard(model):
+        try:
+            _check_courtyard_readback(model,ifcopenshell.open(str(path)))
+        except InputError:
+            raise
+        except (AttributeError, IndexError, TypeError, RuntimeError, ValueError) as exc:
+            raise InputError("Could not verify the written IFC courtyard artifact.") from exc

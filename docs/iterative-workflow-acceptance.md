@@ -81,6 +81,13 @@ optional Rhino dependency, you can also export editable solid 3DM geometry
 from all saved layers or a chosen layer scope. The court is a modeled
 void, not a floor painted a different color.
 
+With the optional IfcOpenShell dependency, a whole saved courtyard
+revision exports as IFC4 with typed walls, floor slabs, covered-walk
+canopy panels and hosted openings. Product and opening IDs are stable
+across revisions. It does not add invented door leaves, building roofs
+or spaces. Courtyard IFC export does not imply re-import or a verified
+desktop application round trip.
+
 Try `Move the entrance to the east side` on a saved courtyard with another
 entrance side. Review the exact old opening that closes and the centered
 opening proposed on the new wall. Only those two wall solids may change.
@@ -93,7 +100,7 @@ explicit entrance edit is identified as the source of the current entrance.
 This is a single-storey concept, not a construction or accessibility
 design. It does not infer room programs, roof slopes, structure, surveyed
 site data, or building rules. Other courtyard structural edits, restore,
-the legacy two-sheet PDF, DXF and IFC are gated. The older
+the legacy two-sheet PDF, DXF and IFC re-import are gated. The older
 rectangular models and their workflows remain available separately.
 
 Ask `Create dimensioned drawings` for pinned A3 vector sheets: C101 is a

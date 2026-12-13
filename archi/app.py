@@ -60,6 +60,8 @@ def capabilities(revision):
     formats=export_formats(model)
     if is_courtyard(model):
         formats.append("drawing-set")
+        if ifc_supported() and not model.get("windows") and not model.get("window_assemblies"):
+            formats.append("ifc")
     else:
         if not model.get("window_assemblies"):
             formats.extend(("dxf","dxf-model","drawing-set"))
@@ -78,6 +80,8 @@ def capabilities(revision):
     response.update(design_context=design,open_checks=open_checks(design))
     if is_courtyard(model):
         response["warnings"]+=entry_approach_warning(model,design)
+        if "ifc" in formats:
+            response["warnings"].append("Courtyard IFC4 is export only. This courtyard profile cannot be re-imported into Archi.")
     if model.get("partitions"):
         response["warnings"]=[w for w in revision.get("warnings",[]) if w!=BRIEF_WARNINGS[1]]
         response["warnings"].append("Interior partitions are isolated, nonstructural geometry. Archi’s current IFC importer accepts shell-only models.")
@@ -86,7 +90,9 @@ def capabilities(revision):
     return response
 
 def require_frame_output(model, kind):
-    if is_courtyard(model) and kind not in ("step","glb","mesh","drawing-set","3dm"):
+    if is_courtyard(model) and kind=="ifc" and (model.get("windows") or model.get("window_assemblies")):
+        raise InputError("Courtyard IFC export does not yet represent window apertures or framing.")
+    if is_courtyard(model) and kind not in ("step","glb","mesh","drawing-set","3dm","ifc"):
         raise InputError("This export is unsupported for courtyard concepts. Use a listed export format.")
     if model.get("window_assemblies") and kind not in ("step","glb","mesh","drawing-set"):
         raise InputError("This output does not yet represent timber-grid frames. Use STEP, GLB or the dimensioned drawing set for this revision.")

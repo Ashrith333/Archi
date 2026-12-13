@@ -112,7 +112,7 @@ class CourtyardDrawings(unittest.TestCase):
             at='/api/projects/'+p['id']
             before=self.snapshot()
             original=self.render(at,p['id'],1,d,n,d[-1])
-            for fmt in ('pdf','ifc','dxf','dxf-model'):
+            for fmt in ('pdf','dxf','dxf-model'):
                 self.reject(at+'/export/'+fmt,None,422)
             self.assertEqual(self.snapshot(),before)
 
