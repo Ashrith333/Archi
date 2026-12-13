@@ -261,14 +261,19 @@ def export_rhino(model, layers, path, revision):
     if set(recovered) != set(layers):
         raise InputError("Rhino readback layer scope does not match the requested scope.")
 
+def validate_sheet_window(m):
+    """Reject an envelope that cannot fit the current 1:50 sheet template."""
+    L,D,H,S=(m[k] for k in ("length","depth","height","slab"))
+    if L>13500 or D>8500 or H+S>7500:
+        raise InputError("Footprint or height exceeds the printable 1:50 sheet window.")
+
 def sheets(m,path,revision):
     # Two A3 landscape vector sheets. Never scale to fit: choose 1:50 or warn.
+    validate_sheet_window(m)
     pt=72/25.4
     k=pt/50
     cw,ch=420*pt,297*pt
     L,D,T,H,S=(m[k] for k in ("length","depth","thickness","height","slab"))
-    if L>13500 or D>8500 or H+S>7500:
-        raise InputError("Footprint or height exceeds the printable 1:50 sheet window.")
     c=canvas.Canvas(str(path), pagesize=(cw,ch))
     c.setTitle("Archi | Coordinated drawings")
     def title(name, sub):

@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from model import (InputError, LAYER_LABELS, export_all, export_formats, export_rhino,
-                   export_step, glb, layer_catalog, parse, solids, validate)
+                   export_step, glb, layer_catalog, parse, solids, validate, validate_sheet_window)
 from intent import parse_move
 from dxf_import import parse_dxf
 from dxf_export import write_dxf_plan, write_dxf_exchange
@@ -22,6 +22,12 @@ except ModuleNotFoundError as exc:
 LIMIT=12*1024*1024
 APP=Path(__file__).resolve().parent
 LOCK=threading.RLock()
+BRIEF_METHOD="deterministic-written-brief-v1"
+BRIEF_PLANNER="Deterministic written brief"
+BRIEF_WARNINGS=(
+    "Geometry uses millimetres, the exterior southwest corner as origin, and finished floor at Z=0.",
+    "This model contains only the specified single-storey perimeter walls, slab and hosted opening voids.",
+)
 EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","application/pdf"),"glb":("model.glb","model/gltf-binary"),"mesh":("mesh.json","application/json"),"3dm":("model.3dm","application/octet-stream"),"dxf":("archi-plan.dxf","application/dxf"),"dxf-model":("archi-envelope-v1.dxf","application/dxf"),"ifc":("model.ifc","application/octet-stream")}
 
 def ifc_supported():
@@ -141,12 +147,56 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError: raise InputError("Invalid request length.") from None
         if not 0<size<=limit: raise InputError("Request body is missing or larger than the allowed size.")
         return self.rfile.read(size)
-    def get_json(self):
+    def get_json(self, *, unique_keys=False):
         if self.headers.get_content_type()!="application/json": raise InputError("Expected JSON request.")
-        try: d=json.loads(self.body(16384))
+        def checked_dict(pairs):
+            obj=dict(pairs)
+            if len(obj)!=len(pairs):
+                raise InputError("JSON request fields must not be duplicated.")
+            return obj
+        try:
+            opts={"object_pairs_hook":checked_dict} if unique_keys else {}
+            d=json.loads(self.body(16384),**opts)
+        except InputError: raise
         except (ValueError, UnicodeError): raise InputError("Expected valid JSON.") from None
         if not isinstance(d,dict): raise InputError("Expected a JSON object.")
         return d
+    def create_project(self, model, warnings, planner, source):
+        pid=uuid.uuid4().hex
+        project=self.server.data/pid
+        project.mkdir(mode=0o700)
+        try:
+            with LOCK:
+                return commit(project,{"id":pid,"revision":1,"model":model,"warnings":warnings,"planner":planner,
+                                       "source":source,"operation":{"type":"import"}})
+        except Exception:
+            shutil.rmtree(project)
+            raise
+    def written_brief(self, *, preview):
+        request=self.get_json(unique_keys=True)
+        if set(request)!={"brief"} or type(request["brief"]) is not str or not request["brief"].strip():
+            raise InputError("Supply one nonempty written brief in the brief field.")
+        brief=request["brief"]
+        try:
+            digest=hashlib.sha256(brief.encode("utf-8")).hexdigest()
+        except UnicodeError:
+            raise InputError("The written brief contains invalid Unicode text.") from None
+        from text_brief import parse_text_brief
+
+        model,_=parse_text_brief(brief)
+        validate(model)
+        validate_sheet_window(model)
+        warnings=list(BRIEF_WARNINGS)
+        if preview:
+            # Verify B-reps in memory, without opening a project directory or
+            # creating any of the normal persisted export artifacts.
+            with LOCK:
+                solids(model)
+            return {"model":model,"warnings":warnings,"planner":BRIEF_PLANNER}
+        # Keep only the normalized graph and generic warnings at rest, never
+        # parser evidence that may echo a user's private input.
+        source={"kind":"brief","method":BRIEF_METHOD,"sha256":digest}
+        return self.create_project(model,warnings,BRIEF_PLANNER,source)
     def upload(self):
         if self.headers.get_content_type()!="multipart/form-data":
             raise InputError("Upload one multipart PDF, Envelope V1 DXF, or supported IFC4 file in the pdf, dxf, or ifc field.")
@@ -183,15 +233,7 @@ class Handler(BaseHTTPRequestHandler):
             try: model,warnings,planner=parse(data,source)
             except InputError: raise
             except RuntimeError: raise InputError("The PDF could not be read.") from None
-        pid=uuid.uuid4().hex
-        project=self.server.data/pid
-        project.mkdir(mode=0o700)
-        try:
-            d=commit(project,{"id":pid,"revision":1,"model":model,"warnings":warnings,"planner":planner,"source":source_info,"operation":{"type":"import"}})
-        except Exception:
-            shutil.rmtree(project)
-            raise
-        return d
+        return self.create_project(model,warnings,planner,source_info)
     def dispatch(self,method):
         u=urlsplit(self.path)
         if method=="GET" and u.path in ("/","/ui.js","/style.css"):
@@ -202,6 +244,10 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"status":"ok","import_formats":import_formats()}); return
         if method=="POST" and self.headers.get("Origin") not in (None,f"http://{self.headers.get('Host')}"):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
+        if method=="POST" and u.path=="/api/brief/preview":
+            self.json(self.written_brief(preview=True)); return
+        if method=="POST" and u.path=="/api/projects/from-brief":
+            self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
         match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)

@@ -6,6 +6,7 @@ const WALLS=["north","east","south","west"], FORMAT_FALLBACK=["step","glb","pdf"
 let project=null, meshes=[], azimuth=INITIAL_AZIMUTH, elevation=INITIAL_ELEVATION, busy=false;
 let sourceTitle="", layerData=[], visibility=new Map(), layerElements=new Map();
 let selectedLayer=null, isolatedLayer=null, preIsolate=null;
+let reviewedBrief=null;
 const exportScope=$("export-scope");
 function layerId(mesh){return mesh.layer||mesh.name;}
 function layerLabel(id){return layerData.find(l=>l.id===id)?.label||id;}
@@ -116,6 +117,8 @@ exportScope.addEventListener("change",updateExports);
 function status(message,error=false){$("status").textContent=message;$("status").dataset.error=error;}
 function setBusy(v){
   busy=v;$("upload-button").disabled=v;
+  $("brief-preview").disabled=v;
+  $("brief-build").disabled=v||reviewedBrief===null;
   for(const id of ["opening","delta","apply-edit","instruction","plan-edit","restore-revision","restore"]) $(id).disabled=v||!project;
 }
 async function request(url,options={}){
@@ -254,6 +257,49 @@ action("upload-form","Reading drawings and building solids…",body=>{
   sourceTitle=file?.name?.replace(/\.(?:pdf|dxf|ifc)$/i,"").replaceAll("_"," ")||"Drawing project";
   if(ext){body.delete("pdf");body.delete("door_width_source");body.set(ext,file);}
   return request("/api/projects",{method:"POST",body});
+});
+const briefInput=$("brief-input"), briefStatus=$("brief-status"), briefDims=$("brief-dimensions");
+function clearBrief(){
+  reviewedBrief=null;
+  briefDims.hidden=true;
+  briefDims.replaceChildren();
+  briefStatus.textContent="Use exact dimensions. No model is created until you confirm the preview.";
+  briefStatus.dataset.error="false";
+  $("brief-build").disabled=true;
+}
+briefInput.addEventListener("input",clearBrief);
+function showBriefError(error){briefStatus.textContent=error.message;briefStatus.dataset.error="true";}
+$("brief-form").addEventListener("submit",async event=>{
+  event.preventDefault();if(busy)return;
+  const brief=briefInput.value;
+  clearBrief();setBusy(true);
+  briefStatus.textContent="Checking dimensions and opening locations…";
+  try{
+    const preview=await send("/api/brief/preview",{brief});
+    if(briefInput.value!==brief)return;
+    const m=preview.model;
+    const rows=[`Exterior: ${m.length} × ${m.depth} mm`,`Wall height: ${m.height} mm · Walls: ${m.thickness} mm thick · Slab: ${m.slab} mm`,
+      ...m.openings.map(o=>`${o.id} · ${o.wall} · center ${o.center} mm · ${o.width} × ${o.height} mm · sill ${o.base} mm`),
+      ...(Array.isArray(preview.warnings)?preview.warnings:[])];
+    briefDims.replaceChildren(...rows.map(row=>{const li=document.createElement("li");li.textContent=row;return li;}));
+    briefDims.hidden=false;
+    briefStatus.textContent="Preview only. Check these dimensions before you create the model.";
+    reviewedBrief=brief;
+  }catch(error){if(briefInput.value===brief)showBriefError(error);}
+  finally{setBusy(false);}
+});
+$("brief-build").addEventListener("click",async()=>{
+  if(busy||reviewedBrief===null||briefInput.value!==reviewedBrief)return;
+  const brief=reviewedBrief;
+  setBusy(true);briefStatus.textContent="Building the reviewed model…";
+  try{
+    const next=await send("/api/projects/from-brief",{brief});
+    sourceTitle="Written brief";
+    await load(next);
+    clearBrief();
+    briefStatus.textContent="Model built from the reviewed dimensions.";
+  }catch(error){showBriefError(error);}
+  finally{setBusy(false);}
 });
 action("edit-form","Regenerating scoped geometry…",()=>send(route("/edit"),{opening:$("opening").value,delta_mm:Number($("delta").value),revision:project.revision}));
 $("plan-form").addEventListener("submit",async e=>{

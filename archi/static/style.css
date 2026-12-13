@@ -20,3 +20,9 @@ label{display:block;font-size:11px;font-weight:680;margin:8px 0 4px}button,input
 .section-layers li{border:1px solid #c9d9d1;border-radius:9px;padding:4px 8px;font-size:12px}
 @media(max-width:620px){.section-fields{grid-template-columns:1fr 1fr}.section-diagram{height:235px}}
 #section-status[data-error=true]{color:#7e2419}
+.brief-tools{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.brief-tools summary{font-weight:600;cursor:pointer}
+.brief-tools textarea{width:100%;box-sizing:border-box;resize:vertical;font:inherit;padding:9px;border:1px solid #c9d9d1;border-radius:7px;background:#fff;color:inherit}
+.brief-tools form{margin-top:8px}
+#brief-dimensions{padding-left:16px;font-size:12px;line-height:1.45}
+#brief-status[data-error=true]{color:#7e2419}

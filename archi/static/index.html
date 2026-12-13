@@ -32,6 +32,17 @@
         </div>
         <button class="primary" id="upload-button" type="submit">Build editable model</button>
       </form>
+      <details id="brief-tools" class="brief-tools">
+        <summary>Start from a written brief</summary>
+        <form id="brief-form">
+          <label for="brief-input">One rectangular shell with explicit dimensions and units</label>
+          <textarea id="brief-input" rows="5" maxlength="2000" required placeholder="Rectangular shell 6.4 m by 4.4 m; walls 180 mm thick and 2.9 m high; slab 160 mm thick"></textarea>
+          <button id="brief-preview" type="submit">Preview brief</button>
+        </form>
+        <p id="brief-status" role="status" aria-live="polite" class="subtle">Use exact dimensions. No model is created until you confirm the preview.</p>
+        <ul id="brief-dimensions" hidden></ul>
+        <button id="brief-build" class="primary" type="button" disabled>Build from reviewed brief</button>
+      </details>
     </section>
     <section class="sidebar-section assistant-section" aria-label="Instruction and exact edit">
       <div class="section-title"><span class="step">02</span><h2>Model instructions</h2></div>
