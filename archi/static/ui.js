@@ -147,6 +147,7 @@ $("open-export").addEventListener("click",()=>inspectFromHeader("export"));
 $("open-history").addEventListener("click",()=>{
   historyPanel.hidden=!historyPanel.hidden;
   $("open-history").setAttribute("aria-expanded",String(!historyPanel.hidden));
+  if(!historyPanel.hidden&&project)refreshHistory();
   if(!historyPanel.hidden&&window.matchMedia("(max-width: 1020px)").matches)historyPanel.scrollIntoView({block:"nearest"});
 });
 $("new-model").addEventListener("click",()=>{
@@ -174,7 +175,9 @@ function setBusy(v){
   busy=v;$("upload-button").disabled=v;
   $("brief-preview").disabled=v;
   $("brief-build").disabled=v||reviewedBrief===null;
-  for(const id of ["opening","delta","apply-edit","instruction","plan-edit","restore-revision","restore"]) $(id).disabled=v||!project;
+  const historical=isHistorical(project);
+  for(const id of ["opening","delta","apply-edit","instruction","plan-edit"]) $(id).disabled=v||!project||historical;
+  for(const id of ["restore-revision","restore","return-latest"]) $(id).disabled=v||!project;
 }
 async function request(url,options={}){
   const res=await fetch(url,options);
@@ -267,11 +270,84 @@ $("section-form").addEventListener("submit",async e=>{
   }catch(err){if(token===sectionRequest){sectionStatus.textContent=err.message;sectionStatus.dataset.error="true";}}
   finally{if(token===sectionRequest)$("section-run").disabled=false;}
 });
+const gallery=$("project-library"),projectList=$("project-list"), galleryStatus=$("project-library-status");
+const historyList=$("history-list"),historyStatus=$("history-status");
+let galleryToken=0,historyToken=0;
+function latestRevision(p){return p?.latest_revision??p?.current_revision??p?.revision;}
+function isHistorical(p){return !!p&&p.revision<latestRevision(p);}
+function setGalleryOpen(open){
+  gallery.hidden=!open;
+  $("open-projects").setAttribute("aria-expanded",String(open));
+  if(!open)galleryToken++;
+}
+async function openSavedProject(id,revision,title){
+  if(busy)return;
+  setBusy(true);
+  const fromGallery=!gallery.hidden;
+  try{
+    const query=revision===undefined?"":"?revision="+encodeURIComponent(revision);
+    const data=await request("/api/projects/"+encodeURIComponent(id)+query);
+    if(project?.id!==id)sourceTitle=title||data.title||"Saved project";
+    await load(data);
+    setGalleryOpen(false);
+  }catch(error){
+    if(fromGallery)galleryStatus.textContent=error.message;
+    else status(error.message,true);
+  }finally{setBusy(false);}
+}
+async function showGallery(){
+  if(!gallery.hidden){setGalleryOpen(false);return;}
+  setGalleryOpen(true);
+  const token=++galleryToken;
+  galleryStatus.textContent="Loading projects…";projectList.replaceChildren();
+  try{
+    const data=await request("/api/projects");
+    if(token!==galleryToken)return;
+    galleryStatus.textContent=data.projects.length?"Choose a project to reopen.":"No saved projects yet.";
+    projectList.replaceChildren(...data.projects.map(row=>{
+      const li=document.createElement("li");
+      const b=document.createElement("button");b.type="button";
+      const label=document.createElement("strong");label.textContent=row.title||"Saved project";
+      const note=document.createElement("small");
+      const kind={pdf:"PDF",dxf:"DXF",ifc:"IFC",brief:"Written brief"}[row.source_kind];
+      const saved=new Date(row.updated_at);
+      const when=Number.isFinite(saved.valueOf())?new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(saved):"";
+      note.textContent=[kind,"Revision "+row.current_revision,when].filter(Boolean).join(" · ");
+      b.append(label,note);b.dataset.projectId=row.id;
+      b.addEventListener("click",()=>openSavedProject(row.id,undefined,row.title));
+      li.append(b);return li;
+    }));
+  }catch(error){if(token===galleryToken)galleryStatus.textContent=error.message;}
+}
+async function refreshHistory(){
+  if(!project||historyPanel.hidden)return;
+  const token=++historyToken, id=project.id;
+  historyList.replaceChildren();historyStatus.textContent="Loading history…";
+  try{
+    const data=await request(route("/history"));
+    if(token!==historyToken||project?.id!==id)return;
+    historyStatus.textContent=data.complete?"Choose a revision to inspect.":"Some history is unavailable.";
+    historyList.replaceChildren(...data.revisions.map(row=>{
+      const li=document.createElement("li");
+      const button=document.createElement("button");button.type="button";
+      const change={import:"Created",opening_center_shift:"Opening moved",restore:"Restored"}[row.operation];
+      button.textContent=["Revision "+row.revision,row.current?"Latest":null,change].filter(Boolean).join(" · ");
+      button.dataset.openRevision=row.revision;
+      if(row.revision===project.revision)button.setAttribute("aria-current","true");
+      button.addEventListener("click",()=>openSavedProject(id,row.revision));
+      li.append(button);return li;
+    }));
+  }catch(error){if(token===historyToken)historyStatus.textContent=error.message;}
+}
+$("open-projects").addEventListener("click",showGallery);
+$("close-projects").addEventListener("click",()=>{setGalleryOpen(false);$("open-projects").focus();});
+$("return-latest").addEventListener("click",()=>{if(project)openSavedProject(project.id);});
 async function load(data){
   const reset=project?.id!==data.id;
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
   project=data;
   loadWorkspaceChrome(reset);
+  $("return-latest").hidden=!isHistorical(data);
   $("instruction-preview").hidden=true;
   $("instruction").value="";$("delta").value="";$("exact-edit-panel").open=false;
   if(reset){
@@ -283,13 +359,13 @@ async function load(data){
   $("view-section").disabled=false;
   $("view-measure").disabled=false;
   closeMeasure();
-  sectionRevision.max=data.revision;sectionRevision.value=data.revision;
+  sectionRevision.max=latestRevision(data);sectionRevision.value=data.revision;
   if(reset||!sectionPosition.value)sectionSuggestion();
   clearSection("Choose a plane and coordinate for this revision.");
   $("result").hidden=false;
   $("opening").replaceChildren(...data.model.openings.map(o=>new Option(`${o.id} · ${o.wall}`,o.id)));
-  $("restore-revision").max=data.revision;
-  $("restore-revision").value=Math.max(1,data.revision-1);
+  $("restore-revision").max=latestRevision(data);
+  $("restore-revision").value=isHistorical(data)?data.revision:Math.max(1,data.revision-1);
   $("warnings").replaceChildren(...data.warnings.map(w=>{const li=document.createElement("li");li.textContent=w;return li;}));
   $("dimensions").textContent=`${data.model.length} × ${data.model.depth} mm exterior · ${data.checks.solids} valid solids · ${(data.checks.volume_mm3/1e9).toFixed(4)} m³`;
   meshes=nextMeshes;
@@ -298,7 +374,8 @@ async function load(data){
   $("empty-view").hidden=true;
   setupLayers(data.layers,reset);
   const op=data.operation;
-  status(op.type==="opening_center_shift"?`${op.opening}: ${op.from_mm} → ${op.to_mm} mm. Revision validated.`:
+  if(!historyPanel.hidden)refreshHistory();
+  status(isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${op.from_mm} → ${op.to_mm} mm. Revision validated.`:
     op.type==="restore"?`Restored revision ${op.restored_from} as revision ${data.revision}.`:
     `Model built and validated. ${data.planner}.`);
 }
@@ -364,7 +441,10 @@ $("brief-build").addEventListener("click",async()=>{
   }catch(error){showBriefError(error);}
   finally{setBusy(false);}
 });
-action("edit-form","Regenerating scoped geometry…",()=>send(route("/edit"),{opening:$("opening").value,delta_mm:Number($("delta").value),revision:project.revision}));
+action("edit-form","Regenerating scoped geometry…",()=>{
+  if(isHistorical(project))throw Error("Go back to the latest revision to edit.");
+  return send(route("/edit"),{opening:$("opening").value,delta_mm:Number($("delta").value),revision:project.revision});
+});
 $("plan-form").addEventListener("submit",async e=>{
   e.preventDefault();if(busy||!project)return;
   const instruction=$("instruction").value;

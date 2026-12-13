@@ -11,6 +11,7 @@ from intent import parse_move
 from dxf_import import parse_dxf
 from dxf_export import write_dxf_plan, write_dxf_exchange
 from ifc_import import ifc_intake_available, read_ifc
+from project_library import list_projects, project_history, read_project_revision, read_project_asset
 
 try:
     import ifc_export
@@ -40,7 +41,9 @@ def capabilities(revision):
     formats = export_formats() + ["dxf", "dxf-model"]
     if ifc_supported():
         formats.append("ifc")
-    return {**revision, "layers": layer_catalog(), "import_formats": import_formats(), "export_formats": formats}
+    latest=revision.get("current_revision",revision["revision"])
+    return {**revision, "latest_revision": latest, "layers": layer_catalog(),
+            "import_formats": import_formats(), "export_formats": formats}
 
 def export_query(raw, current_revision, kind):
     try:
@@ -65,6 +68,21 @@ def export_query(raw, current_revision, kind):
     return int(wanted[0]), tuple(key for key in LAYER_LABELS if key in keys)
 
 SECTION_DECIMAL = re.compile(r"[+-]?(?:[0-9]{1,7}(?:\.[0-9]{1,9})?|\.[0-9]{1,9})")
+
+def open_revision_query(raw):
+    if not raw:
+        return None
+    try:
+        query = parse_qs(raw, keep_blank_values=True, strict_parsing=True,
+                         errors="strict", max_num_fields=1)
+    except ValueError:
+        raise InputError("Use at most one revision option.") from None
+    if set(query)!={"revision"} or len(query["revision"])!=1:
+        raise InputError("Use at most one revision option.")
+    rev=query["revision"][0]
+    if not re.fullmatch(r"[1-9][0-9]{0,10}",rev):
+        raise InputError("Invalid revision.")
+    return int(rev)
 
 def section_query(raw, current_revision):
     try:
@@ -219,6 +237,9 @@ class Handler(BaseHTTPRequestHandler):
         # parser evidence that may echo a user's private input.
         source={"kind":"brief","method":BRIEF_METHOD,"sha256":digest}
         return self.create_project(model,warnings,BRIEF_PLANNER,source)
+    def no_get_body(self):
+        if self.headers.get("Content-Length") not in (None,"0") or self.headers.get("Transfer-Encoding"):
+            raise InputError("This read-only endpoint does not accept a request body.")
     def upload(self):
         if self.headers.get_content_type()!="multipart/form-data":
             raise InputError("Upload one multipart PDF, Envelope V1 DXF, or supported IFC4 file in the pdf, dxf, or ifc field.")
@@ -264,6 +285,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if method=="GET" and u.path=="/api/health":
             self.json({"status":"ok","import_formats":import_formats()}); return
+        if method=="GET" and u.path=="/api/projects":
+            self.no_get_body()
+            if u.query: raise InputError("Project listing does not accept query options.")
+            self.json(list_projects(self.server.data)); return
         if method=="POST" and self.headers.get("Origin") not in (None,f"http://{self.headers.get('Host')}"):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
         if method=="POST" and u.path=="/api/brief/preview":
@@ -272,20 +297,31 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
-        n=current(project)
         if method=="GET":
+            if action=="history":
+                self.no_get_body()
+                if u.query: raise InputError("Revision history does not accept query options.")
+                self.json(project_history(self.server.data,pid)); return
             if not action:
-                self.json(capabilities(read_rev(project,n))); return
+                self.no_get_body()
+                requested=open_revision_query(u.query)
+                item=read_project_revision(self.server.data,pid,requested,
+                                           include_provenance=requested is None)
+                self.json(capabilities(item)); return
+            head=read_project_revision(self.server.data,pid)
+            n=head["revision"]
+
+            def saved_model(revision):
+                return (head if revision==n else read_project_revision(self.server.data,pid,revision))["model"]
             if action in ("vertices","measure"):
-                if self.headers.get("Content-Length") not in (None,"0") or self.headers.get("Transfer-Encoding"):
-                    raise InputError("CAD measurement accepts query parameters only, not a request body.")
+                self.no_get_body()
                 measure=action=="measure"
                 revision,first,second=measurement_query(u.query,n,measure=measure)
-                model=read_rev(project,revision)["model"]
+                model=saved_model(revision)
                 from measure_view import measure_vertices, vertex_catalog
 
                 with LOCK:
@@ -297,7 +333,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(output); return
             if action=="section":
                 axis,coordinate,revision=section_query(u.query,n)
-                model=read_rev(project,revision)["model"]
+                model=saved_model(revision)
                 from section_view import cut_section
 
                 with LOCK:
@@ -310,7 +346,7 @@ class Handler(BaseHTTPRequestHandler):
                 if kind=="ifc" and not ifc_supported():
                     raise InputError("IFC export is unavailable because the optional IfcOpenShell backend is not available.")
                 if kind in ("3dm","dxf","dxf-model","ifc") or kind=="step" and layers is not None:
-                    model=read_rev(project,revision)["model"]
+                    model=saved_model(revision)
                     with LOCK, tempfile.TemporaryDirectory(prefix="archi-export-") as tmp:
                         path=Path(tmp)/name
                         if kind=="3dm":
@@ -326,13 +362,13 @@ class Handler(BaseHTTPRequestHandler):
                             export_step({k:shapes[k] for k in layers},path)
                         body=path.read_bytes()
                 elif kind=="glb" and layers is not None:
-                    mesh=json.loads((revdir(project,revision)/"mesh.json").read_text())
+                    mesh=json.loads(read_project_asset(self.server.data,pid,revision,"mesh.json"))
                     by_layer={p.get("layer",p["name"]):p for p in mesh}
                     if any(key not in by_layer for key in layers):
                         raise InputError("A requested layer is absent from this revision.")
                     body=glb([by_layer[key] for key in layers])
                 else:
-                    body=(revdir(project,revision)/name).read_bytes()
+                    body=read_project_asset(self.server.data,pid,revision,name)
                 if layers is not None:
                     name=f'archi-r{revision}-{"-".join(layers)}.{kind}'
                 elif kind=="ifc":

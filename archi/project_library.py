@@ -1,0 +1,319 @@
+"""Local-only project index over app-owned revision manifests, not source files."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import stat
+from contextlib import contextmanager
+from datetime import datetime, timezone
+
+from model import InputError, validate
+
+_UUID4 = re.compile(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
+_REV = re.compile(r"revision-([1-9][0-9]{0,10})")
+_MARK = re.compile(r"[DW][0-9]{1,4}")
+_HASH = re.compile(r"[0-9a-f]{64}")
+_GUID = re.compile(r"[0-3][A-Za-z0-9_$]{21}")
+_KINDS = {"brief", "pdf", "dxf", "ifc"}
+_BRIEF_METHOD = "deterministic-written-brief-v1"
+_IFC_SCALES = {"mm": 1, "cm": 10, "m": 1000, "inch": 25.4, "inches": 25.4,
+               "foot": 304.8, "feet": 304.8}
+_WALL_IDS = {"south", "north", "west", "east"}
+_ASSET_LIMITS = {"mesh.json": 16*1024**2, "model.step": 64*1024**2,
+                 "sheets.pdf": 16*1024**2, "model.glb": 32*1024**2}
+_MAX_ENTRIES = 4096
+_MAX_MANIFEST = 262144
+_MAX_REV = 99_999_999_999
+_GRAPH_DIMS = ("length","depth","thickness","height","slab")
+_OPENING_DIMS = ("center","width","height","base")
+
+
+class ProjectIndexError(InputError):
+    """The configured local store cannot be indexed safely."""
+
+
+class _BadRecord(ValueError):
+    pass
+
+
+def _owned(s):
+    return s.st_uid==os.geteuid() and not (s.st_mode & 0o022)
+
+
+@contextmanager
+def _directory(name, parent=None):
+    try:
+        fd=os.open(name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC,dir_fd=parent)
+    except OSError as exc:
+        raise _BadRecord("Directory unavailable.") from exc
+    try:
+        s=os.fstat(fd)
+        if not stat.S_ISDIR(s.st_mode) or not _owned(s):
+            raise _BadRecord("Directory is not app-owned.")
+        yield fd
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def _root(path):
+    if not hasattr(os,"geteuid") or not hasattr(os,"O_NOFOLLOW") or not hasattr(os,"O_DIRECTORY"):
+        raise ProjectIndexError("A POSIX file store is required for the local project library.")
+    try:
+        with _directory(path) as fd:
+            yield fd
+    except _BadRecord as exc:
+        raise ProjectIndexError("The app-owned local project store is unavailable.") from exc
+
+
+def _names(fd):
+    try:
+        with os.scandir(fd) as it:
+            for index, entry in enumerate(it):
+                if index >= _MAX_ENTRIES:
+                    raise ProjectIndexError("The local project store exceeds this listing limit.")
+                yield entry.name
+    except OSError as exc:
+        raise ProjectIndexError("The local project store cannot be listed safely.") from exc
+
+
+def _read_regular(parent, name, max_bytes):
+    def valid(s):
+        return stat.S_ISREG(s.st_mode) and _owned(s) and s.st_nlink==1 and 0<=s.st_size<=max_bytes
+    try:
+        before=os.stat(name,dir_fd=parent,follow_symlinks=False)
+        if not valid(before):
+            raise _BadRecord("Invalid local file type, owner, or size.")
+        fd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK,dir_fd=parent)
+        try:
+            after=os.fstat(fd)
+            if not valid(after) or (before.st_dev,before.st_ino)!=(after.st_dev,after.st_ino):
+                raise _BadRecord("Local file changed during secure open.")
+            with os.fdopen(fd,"rb",closefd=False) as handle:
+                data=handle.read(max_bytes+1)
+            if len(data)>max_bytes:
+                raise _BadRecord("Local file exceeds the allowed size.")
+            return data,after.st_mtime_ns
+        finally:
+            os.close(fd)
+    except OSError as exc:
+        raise _BadRecord("Local file cannot be opened safely.") from exc
+
+
+def _pairs(items):
+    obj={}
+    for key,value in items:
+        if key in obj:
+            raise _BadRecord("Duplicate JSON key.")
+        obj[key]=value
+    return obj
+
+
+def _constant(_):
+    raise _BadRecord("Non-finite JSON constant.")
+
+
+def _is_number(x, bound):
+    return type(x) in (int,float) and -bound <= x <= bound
+
+
+def _current(project):
+    raw,_=_read_regular(project,"current",16)
+    if not re.fullmatch(rb"[1-9][0-9]{0,10}\n?",raw):
+        raise _BadRecord("Invalid committed revision pointer.")
+    return int(raw)
+
+
+def _source_kind(raw):
+    if not isinstance(raw,dict) or not isinstance(raw.get("sha256"),str) or not _HASH.fullmatch(raw["sha256"]):
+        raise _BadRecord("Missing app source fingerprint.")
+    kind=raw.get("kind")
+    return kind if isinstance(kind,str) and kind in _KINDS else "unknown"
+
+
+def _source(raw, model, *, include_provenance=False):
+    kind = _source_kind(raw)
+    src = {"kind": kind}
+    if include_provenance is not True:
+        return src
+    src["sha256"] = raw["sha256"]
+    if kind == "brief" and raw.get("method") == _BRIEF_METHOD:
+        src["method"] = _BRIEF_METHOD
+    if kind != "ifc" or not isinstance(raw.get("ifc"), dict):
+        return src
+    info=raw["ifc"]
+    unit=info.get("source_length_unit")
+    scale=info.get("mm_per_source_unit")
+    origin=info.get("source_wcs_southwest_ffl_mm")
+    walls,openings=info.get("wall_global_ids"),info.get("opening_global_ids")
+    if (info.get("schema")!="IFC4" or not isinstance(unit,str) or unit not in _IFC_SCALES
+            or not _is_number(scale,1000) or scale!=_IFC_SCALES[unit]
+            or not isinstance(origin,list) or len(origin)!=3
+            or not all(_is_number(v,1e11) and abs(v)<1e11 for v in origin)
+            or not isinstance(walls,dict) or walls.keys()!=_WALL_IDS
+            or not isinstance(openings,dict) or openings.keys()!={o["id"] for o in model["openings"]}):
+        return src
+    gids=[*walls.values(),*openings.values()]
+    if not all(isinstance(g,str) and _GUID.fullmatch(g) for g in gids) or len(set(gids))!=len(gids):
+        return src
+    src["ifc"]={"schema":"IFC4","source_length_unit":unit,"mm_per_source_unit":scale,
+                "source_wcs_southwest_ffl_mm":origin,"wall_global_ids":walls,"opening_global_ids":openings}
+    return src
+
+
+def _operation(op,n):
+    if not isinstance(op,dict):
+        raise _BadRecord("Missing revision operation.")
+    kind=op.get("type")
+    if kind=="import" and n==1:
+        return {"type":"import"}
+    if kind=="restore":
+        r=op.get("restored_from")
+        if type(r) is int and 0<r<n:
+            return {"type":"restore","restored_from":r}
+    if kind=="opening_center_shift":
+        label=op.get("opening")
+        numbers=("from_mm","to_mm","delta_mm")
+        if isinstance(label,str) and _MARK.fullmatch(label) and all(_is_number(op.get(k),1e6) for k in numbers):
+            return {"type":"opening_center_shift","opening":label,**{k:op[k] for k in numbers}}
+    raise _BadRecord("Invalid revision operation.")
+
+
+def _manifest(project, pid, n, *, include_provenance=False):
+    with _directory(f"revision-{n}",project) as folder:
+        data,mtime=_read_regular(folder,"revision.json",_MAX_MANIFEST)
+    try:
+        doc=json.loads(data.decode("utf-8"),object_pairs_hook=_pairs,parse_constant=_constant)
+        if not isinstance(doc,dict) or doc.get("id")!=pid or type(doc.get("revision")) is not int or doc["revision"]!=n:
+            raise _BadRecord("Manifest does not match the project and revision.")
+        raw=doc["model"]
+        model={k:raw[k] for k in _GRAPH_DIMS}
+        model["openings"]=[]
+        if not isinstance(raw["openings"],list) or len(raw["openings"])>60:
+            raise _BadRecord("Invalid opening list.")
+        for op in raw["openings"]:
+            if not isinstance(op.get("id"),str) or not _MARK.fullmatch(op["id"]):
+                raise _BadRecord("Invalid opening identifier.")
+            model["openings"].append({k:op[k] for k in ("id","wall",*_OPENING_DIMS)})
+        validate(model)
+        source=_source(doc["source"],model,include_provenance=include_provenance)
+        operation=_operation(doc["operation"],n)
+        checks=doc["checks"]
+        solid_count,volume=checks["solids"],checks["volume_mm3"]
+        if type(solid_count) is not int or solid_count!=5 or not _is_number(volume,1e18) or volume<=0:
+            raise _BadRecord("Invalid saved geometry checks.")
+        summary={
+            "id":pid,"title":_title(pid),"revision":n,"model":model,
+            "checks":{"solids":solid_count,"volume_mm3":volume},"operation":operation,
+            "source":source,"warnings":[],"planner":"Saved Archi revision",
+        }
+        return summary,mtime
+    except (AttributeError, KeyError, TypeError, ValueError, RecursionError, OverflowError) as exc:
+        raise _BadRecord("Invalid app revision manifest.") from exc
+
+
+def _title(pid):
+    return f"Project {pid[:12].upper()}"
+
+
+def _time(mtime):
+    whole,ns=divmod(mtime,1_000_000_000)
+    return datetime.fromtimestamp(whole,tz=timezone.utc).replace(microsecond=ns//1000).isoformat(timespec="microseconds").replace("+00:00","Z")
+
+
+def _require_id(pid):
+    if not isinstance(pid,str) or not _UUID4.fullmatch(pid):
+        raise FileNotFoundError("Project not found.")
+
+
+def list_projects(root):
+    """Safe compact summaries only. Corrupt, unrelated and unsafe entries are omitted."""
+    indexed=[]
+    with _root(root) as store:
+        for pid in _names(store):
+            if not _UUID4.fullmatch(pid):
+                continue
+            try:
+                with _directory(pid,store) as project:
+                    n=_current(project)
+                    doc,mtime=_manifest(project,pid,n)
+            except _BadRecord:
+                continue
+            indexed.append((mtime,pid,{
+                "id":pid,"title":doc["title"],"current_revision":n,
+                "updated_at":_time(mtime),"source_kind":doc["source"]["kind"],
+            }))
+    indexed.sort(key=lambda item:(-item[0],item[1]))
+    return {"projects":[item[2] for item in indexed]}
+
+
+def project_history(root,pid):
+    """List committed revision summaries, latest first, from one pointer snapshot."""
+    _require_id(pid)
+    with _root(root) as store:
+        try:
+            with _directory(pid,store) as project:
+                n=_current(project)
+                head=_manifest(project,pid,n)
+                rows=[]
+                for name in _names(project):
+                    match=_REV.fullmatch(name)
+                    if not match or int(match[1])>n:
+                        continue
+                    r=int(match[1])
+                    try:
+                        doc,mtime=head if r==n else _manifest(project,pid,r)
+                    except _BadRecord:
+                        continue
+                    operation=doc["operation"]
+                    row={"revision":r,"current":r==n,"operation":operation["type"],"updated_at":_time(mtime)}
+                    if "restored_from" in operation:
+                        row["restored_from"]=operation["restored_from"]
+                    rows.append(row)
+        except _BadRecord as exc:
+            raise FileNotFoundError("Project not found.") from exc
+    return {"id":pid,"current_revision":n,"revisions":sorted(rows,key=lambda row:-row["revision"]),
+            "complete":len(rows)==n}
+
+
+def read_project_revision(root,pid,revision=None,*,include_provenance=False):
+    """Open saved state; provenance is typed, opt-in, and never includes source contents."""
+    _require_id(pid)
+    if revision is not None and (type(revision) is not int or not 1<=revision<=_MAX_REV):
+        raise FileNotFoundError("Revision not found.")
+    with _root(root) as store:
+        try:
+            with _directory(pid,store) as project:
+                n=_current(project)
+                head,_=_manifest(project,pid,n,include_provenance=include_provenance)
+                if revision is not None and revision>n:
+                    raise _BadRecord("Revision is not committed.")
+                doc=(head if revision is None or revision==n else
+                     _manifest(project,pid,revision,include_provenance=include_provenance)[0])
+        except _BadRecord as exc:
+            raise FileNotFoundError("Project or revision not found.") from exc
+    return {**doc,"current_revision":n}
+
+
+def read_project_asset(root,pid,revision,name):
+    """Read an allowed generated asset through the same owned, anchored revision store."""
+    _require_id(pid)
+    if not isinstance(name,str) or name not in _ASSET_LIMITS:
+        raise FileNotFoundError("Project asset not found.")
+    if revision is not None and (type(revision) is not int or not 1<=revision<=_MAX_REV):
+        raise FileNotFoundError("Project asset not found.")
+    with _root(root) as store:
+        try:
+            with _directory(pid,store) as project:
+                n=_current(project)
+                selected=n if revision is None else revision
+                if selected>n:
+                    raise _BadRecord("Revision is not committed.")
+                _manifest(project,pid,n)
+                if selected!=n:
+                    _manifest(project,pid,selected)
+                with _directory(f"revision-{selected}",project) as folder:
+                    return _read_regular(folder,name,_ASSET_LIMITS[name])[0]
+        except _BadRecord as exc:
+            raise FileNotFoundError("Project asset not found.") from exc

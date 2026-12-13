@@ -56,5 +56,5 @@ isolation; do not expose it publicly. Third-party benchmark materials and
 credentials are not part of this repository.
 
 See [exact section viewing](docs/sections.md), [workspace design and handoff](docs/workspace-design.md),
-[verification and build choices](docs/engineering-baseline.md), [written brief](docs/written-brief.md), [exact measurements](docs/measurements.md), and
+[verification and build choices](docs/engineering-baseline.md), [written brief](docs/written-brief.md), [exact measurements](docs/measurements.md), [saved projects and history](docs/project-history.md), and
 [public release gates](docs/release-gates.md).

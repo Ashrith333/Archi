@@ -61,3 +61,11 @@ body[data-stage=model] .workspace-layout[data-inspector=closed]{grid-template-co
   body[data-stage=model] .workflow{order:2}
 }
 body[data-stage=start] .canvas-panel:has(#status[data-idle=true]){display:none}
+.project-library{max-width:600px;margin:14px auto 0;padding:18px;background:var(--panel);border:1px solid var(--line-strong);border-radius:12px}
+.project-library-header,.revision-tools{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.project-library-header h2{font-size:19px}
+.project-menu,.history-menu{list-style:none;padding:0;margin:6px 0;display:grid;gap:5px}
+.project-menu button,.history-menu button{width:100%;text-align:left}
+.project-menu small{display:block;color:var(--muted);font-weight:400}
+.history-menu button[aria-current=true]{background:var(--tint);border-color:#a6c4b5}
+@media(max-width:700px){.project-library{margin:9px}.revision-tools button{white-space:nowrap}}

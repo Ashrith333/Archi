@@ -16,6 +16,7 @@
     <div class="project-heading"><span id="project-title">New design</span></div>
     <div class="top-actions">
       <span class="environment"><i></i> Local workspace</span>
+      <button id="open-projects" class="workspace-command" type="button" aria-controls="project-library" aria-expanded="false">Projects</button>
       <button id="new-model" class="workspace-command" type="button" aria-controls="source-section" aria-expanded="false" hidden>New model</button>
       <button id="open-layers" class="workspace-command" type="button" aria-controls="layer-panel" aria-expanded="false" hidden>Layers</button>
       <button id="open-history" class="workspace-command" type="button" aria-controls="history-panel" aria-expanded="false" hidden>History</button>
@@ -23,6 +24,11 @@
     </div>
   </div>
 </header>
+<section id="project-library" class="project-library" aria-labelledby="project-library-title" hidden>
+  <div class="project-library-header"><h2 id="project-library-title">Saved projects</h2><button type="button" id="close-projects">Close</button></div>
+  <p id="project-library-status" class="subtle" role="status" aria-live="polite">Loading projects…</p>
+  <ul id="project-list" class="project-menu"></ul>
+</section>
 <main class="workspace-layout">
   <aside class="sidebar workflow" aria-labelledby="workflow-title">
     <div class="sidebar-head onboarding-heading"><h1 id="workflow-title">Start a model</h1><p>Upload a drawing or describe what you want to build.</p></div>
@@ -73,6 +79,8 @@
     </section>
     <section id="history-panel" class="sidebar-section history-section" aria-label="Version history" hidden>
       <div class="section-title"><h2>Version history</h2></div>
+      <p id="history-status" class="subtle" role="status" aria-live="polite"></p>
+      <ol id="history-list" class="history-menu"></ol>
       <form id="restore-form">
         <label for="restore-revision">Restore revision as new</label>
         <div class="restore-fields"><input id="restore-revision" type="number" min="1" step="1" required disabled><button id="restore" type="submit" disabled>Restore revision</button></div>
@@ -82,7 +90,8 @@
   <section class="canvas-panel" aria-label="Model workspace">
     <div class="canvas-head">
       <div><h2>Model</h2></div>
-      <span id="revision" class="badge">NO REVISION</span>
+      <div class="revision-tools"><span id="revision" class="badge">NO REVISION</span>
+        <button type="button" id="return-latest" hidden>Back to latest</button></div>
     </div>
     <div class="view">
       <div class="view-tools" aria-label="Camera presets">
