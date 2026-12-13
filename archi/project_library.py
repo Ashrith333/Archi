@@ -12,6 +12,7 @@ from model import InputError, is_courtyard, validate
 from courtyard_ring import SIDES as COURTYARD_SIDES, METHOD as COURTYARD_METHOD, SOLID_CAP as COURTYARD_SOLIDS, validate_graph as courtyard_validate
 from intent import move_context, operation_summary
 import courtyard_interior as interior
+import courtyard_snapshot as snapshot
 from rules import policy_for
 from layer_locks import target as layer_lock_target, catalog as layer_lock_catalog
 from short_courtyard_brief import METHOD as SHORT_COURTYARD_METHOD, validate_saved_review
@@ -28,7 +29,7 @@ _REV = re.compile(r"revision-([1-9][0-9]{0,10})")
 _MARK = re.compile(r"[DW][0-9]{1,4}")
 _HASH = re.compile(r"[0-9a-f]{64}")
 _GUID = re.compile(r"[0-3][A-Za-z0-9_$]{21}")
-_KINDS = {"brief", "pdf", "dxf", "ifc"}
+_KINDS = {"brief", "pdf", "dxf", "ifc", snapshot.SOURCE}
 _BRIEF_METHOD = "deterministic-written-brief-v1"
 _IFC_SCALES = {"mm": 1, "cm": 10, "m": 1000, "inch": 25.4, "inches": 25.4,
                "foot": 304.8, "feet": 304.8}
@@ -340,8 +341,10 @@ def _manifest(project, pid, n, *, include_provenance=False):
         raw=doc["model"]
         if is_courtyard(raw):
             model=courtyard_validate(raw)
-            if _source_kind(doc["source"])!="brief" or doc["source"].get("method") not in (COURTYARD_METHOD,SHORT_COURTYARD_METHOD):
-                raise _BadRecord("Courtyard source must be a reviewed written concept brief.")
+            kind=_source_kind(doc["source"])
+            if not ((kind=="brief" and doc["source"].get("method") in (COURTYARD_METHOD,SHORT_COURTYARD_METHOD))
+                    or (kind==snapshot.SOURCE and set(doc["source"])=={"kind","sha256"})):
+                raise _BadRecord("Courtyard source must be a reviewed concept or a validated snapshot.")
         else:
             if "schema" in raw:
                 raise _BadRecord("Unknown saved model schema.")
@@ -437,6 +440,12 @@ def _manifest(project, pid, n, *, include_provenance=False):
                     or marks!=sorted(set(marks))):
                 raise _BadRecord("Invalid reserved window marks.")
             summary["courtyard_reserved_windows"]=marks
+        if _source_kind(doc["source"])==snapshot.SOURCE:
+            if not is_courtyard(model):
+                raise _BadRecord("Portable snapshots require a courtyard model.")
+            summary["snapshot_provenance"]=snapshot.provenance_for(model,doc["snapshot_provenance"])
+        elif "snapshot_provenance" in doc:
+            raise _BadRecord("Unexpected transferred snapshot provenance.")
         if is_courtyard(model) and doc["source"].get("method")==SHORT_COURTYARD_METHOD:
             summary["courtyard_review"]=validate_saved_review(doc["courtyard_review"],model,n,operation)
         elif "courtyard_review" in doc:

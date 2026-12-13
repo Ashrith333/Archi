@@ -37,6 +37,10 @@ label{display:block;font-size:11px;font-weight:680;margin:8px 0 4px}button,input
 .workspace-command.primary[aria-expanded=true]{background:var(--accent-deep);color:white}
 .onboarding-heading p{margin-top:6px;color:var(--muted);font-size:14px}
 .start-modes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#mode-snapshot{grid-column:1/-1;justify-self:start}
+.snapshot-tools input[type=file]{max-width:100%}
+#snapshot-status[data-error=true]{color:#7e2419}
+body[data-snapshot-preview] .canvas-panel > .model-info{display:none}
 .start-modes button[aria-pressed=true]{background:var(--tint);border-color:#90b6a6}
 .source-form-note{margin:0 0 6px!important}
 #source-section .brief-tools{padding-top:0;border-top:0;margin-top:8px}

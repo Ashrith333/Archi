@@ -22,6 +22,7 @@ from drawing_set import gallery, render_sheet_png, sheet_index
 from design_context import assumption_summary, context_for, open_checks, validate_context
 from window_assembly import PROFILE as FRAME_PROFILE, PRESET as FRAME_PRESET, layer_id as frame_layer_id, validated_window_assemblies
 import courtyard_interior as interior
+import courtyard_snapshot as snapshot
 import layer_locks
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
 from dxf_import import parse_dxf
@@ -61,7 +62,7 @@ def ifc_supported():
     return ifc_export is not None and ifc_export.ifc_available()
 
 def import_formats():
-    return ["pdf", "dxf"] + (["ifc"] if ifc_intake_available() else [])
+    return ["pdf", "dxf", "archi-snapshot"] + (["ifc"] if ifc_intake_available() else [])
 
 def roof_export_ready(kind):
     if kind=="ifc":
@@ -115,11 +116,13 @@ def capabilities(revision):
         formats=[kind for kind in formats if roof_export_ready(kind)]
     if is_courtyard(model) and model.get("interior_screen"):
         formats=[kind for kind in formats if interior_export_ready(kind)]
+    if is_courtyard(model):
+        formats.append("archi-snapshot")
     latest=revision.get("current_revision",revision["revision"])
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
-        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"structural_edit":False,"restore":True,"courtyard_restore":True,
+        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"courtyard_snapshot":True,"structural_edit":False,"restore":True,"courtyard_restore":True,
                                            "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_width":True,"courtyard_window_capacity":WINDOW_CAP,"courtyard_window_per_host_capacity":WINDOW_HOST_CAP,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     if is_courtyard(model):
@@ -136,6 +139,8 @@ def capabilities(revision):
         response["warnings"]+=entry_approach_warning(model,design)
         if model.get("room_roof"):
             response["warnings"].append("Four concept roof wings cover rooms; the courtyard and covered walk stay unchanged. No structural, drainage, or surveyed-site assumptions are verified.")
+        if "snapshot_provenance" in revision:
+            response["warnings"].extend(snapshot.WARNINGS)
         if model.get("interior_screen"):
             response["warnings"].append("P01 is one concept screen within the original room. The clear-boundary margin and reserved approach strip are geometry checks only; no structural, egress, accessibility or door-hardware design is inferred.")
         if "ifc" in formats:
@@ -539,6 +544,9 @@ def roof_preview(base,candidate,operation,revision):
 def roof_plot_guard(head,candidate):
     review=head.get("courtyard_review",{})
     bounds=review.get("plot_bound_mm")
+    if "snapshot_provenance" in head:
+        snapshot.provenance_for(candidate,head["snapshot_provenance"])
+        return
     if bounds is None:
         return
     specs=roof_specs(candidate)
@@ -670,7 +678,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError: raise InputError("Invalid request length.") from None
         if not 0<size<=limit: raise InputError("Request body is missing or larger than the allowed size.")
         return self.rfile.read(size)
-    def get_json(self, *, unique_keys=False):
+    def get_json(self, *, unique_keys=False, limit=16384):
         if self.headers.get_content_type()!="application/json": raise InputError("Expected JSON request.")
         def checked_dict(pairs):
             obj=dict(pairs)
@@ -679,9 +687,9 @@ class Handler(BaseHTTPRequestHandler):
             return obj
         try:
             opts={"object_pairs_hook":checked_dict} if unique_keys else {}
-            d=json.loads(self.body(16384),**opts)
+            d=json.loads(self.body(limit),**opts)
         except InputError: raise
-        except (ValueError, UnicodeError): raise InputError("Expected valid JSON.") from None
+        except (ValueError, UnicodeError, RecursionError, OverflowError): raise InputError("Expected valid JSON.") from None
         if not isinstance(d,dict): raise InputError("Expected a JSON object.")
         return d
     def create_project(self, model, warnings, planner, source, *, reviewed_id=None, reviewed_data=None):
@@ -708,6 +716,57 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 shutil.rmtree(project)
                 raise
+    def portable_snapshot(self,apply):
+        request=self.get_json(unique_keys=True,limit=snapshot.MAX_BODY)
+        if request.keys()!=({"snapshot","review_token"} if apply else {"snapshot"}):
+            raise InputError("Supply one Archi snapshot and the destination review token only when creating.")
+        item=snapshot.read_snapshot(request["snapshot"])
+        digest=hashlib.sha256(snapshot.canonical_bytes(item)).hexdigest()
+        if apply:
+            token=request["review_token"]
+            if not isinstance(token,str) or not re.fullmatch(r"[0-9a-f]{32}\.[0-9a-f]{64}",token):
+                raise InputError("Review this snapshot on this instance before creating its new project.")
+            pid,claimed=token.split(".")
+        else:
+            pid=uuid.uuid4().hex
+        proof=chat_token(pid,1,digest,{"type":"portable_snapshot_v1"})
+        if apply and not hmac.compare_digest(proof,claimed):
+            raise InputError("The snapshot or its destination review changed. Review it again.")
+        model=item["model"]
+        with LOCK:
+            from courtyard_window_sheets import drawing_preflight
+            shapes=solids(model)
+            drawing_preflight(model,1,shapes=shapes)
+            if model.get("room_roof") and roof_export_ready("drawing-set"):
+                from courtyard_sheets import denominator
+                denominator(model)
+            if not apply:
+                self.json({"kind":"courtyard_snapshot_review","model":model,"policy":item["policy"],
+                           "design_context":item["design_context"],"provenance":item["provenance"],
+                           "warnings":snapshot.WARNINGS,"committed":False,"review_token":pid+"."+proof})
+                return
+            project=self.server.data/pid
+            source={"kind":snapshot.SOURCE,"sha256":digest}
+            try:
+                project.mkdir(mode=0o700)
+            except FileExistsError:
+                first=read_project_revision(self.server.data,pid,1,include_provenance=True)
+                if first["source"]!=source or snapshot.pack(first)!=item:
+                    raise InputError("The destination review no longer matches that new project.")
+                self.json(capabilities(read_project_revision(self.server.data,pid,include_provenance=True)),201)
+                return
+            try:
+                draft={"id":pid,"revision":1,"model":model,"policy":item["policy"],
+                       "design_context":item["design_context"],"snapshot_provenance":item["provenance"],
+                       "courtyard_reserved_windows":item["reserved_window_marks"],
+                       "warnings":snapshot.WARNINGS,"planner":"Validated portable courtyard snapshot",
+                       "source":source,"operation":{"type":"import"}}
+                saved=commit(project,draft)
+            except Exception:
+                shutil.rmtree(project)
+                raise
+            self.json(capabilities(saved),201)
+
     def written_brief(self, *, preview):
         request=self.get_json(unique_keys=True)
         brief=request.get("brief")
@@ -841,8 +900,11 @@ class Handler(BaseHTTPRequestHandler):
                 elif re.match(r"\s*(?:please\s+)?add\s+window\b",instruction,re.I):
                     require_exterior_editable(active)
                     request=parse_courtyard_window(instruction)
-                    reserved=head.get("courtyard_reserved_windows",[])
-                    if request["id"] in reserved and request["id"] not in {w["id"] for w in head["model"].get("windows",[])}:
+                    reserved=set(head.get("courtyard_reserved_windows",[]))
+                    active_marks={w["id"] for w in head["model"].get("windows",[])}
+                    if len(reserved|active_marks|{request["id"]})>256:
+                        raise InputError("Project window-mark history has reached its supported limit.")
+                    if request["id"] in reserved and request["id"] not in active_marks:
                         raise InputError("That W mark remains reserved by the project history. Choose a new mark.")
                     model,operation=add_courtyard_window(head["model"],request)
                 else:
@@ -1121,17 +1183,30 @@ class Handler(BaseHTTPRequestHandler):
             self.json(list_projects(self.server.data)); return
         if method=="POST" and self.headers.get("Origin") not in (None,f"http://{self.headers.get('Host')}"):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
+        if method=="POST" and u.path in ("/api/snapshot/preview","/api/projects/from-snapshot"):
+            if u.query: raise InputError("Snapshot review accepts JSON, not query options.")
+            self.portable_snapshot(u.path=="/api/projects/from-snapshot")
+            return
         if method=="POST" and u.path=="/api/brief/preview":
             self.json(self.written_brief(preview=True)); return
         if method=="POST" and u.path=="/api/projects/from-brief":
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare|rules|layer-locks|context|drawings(?:/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare|rules|layer-locks|context|drawings(?:/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
         if method=="GET":
+            if action=="export/archi-snapshot":
+                self.no_get_body()
+                item=read_project_revision(self.server.data,pid,open_revision_query(u.query))
+                if not is_courtyard(item["model"]):
+                    raise InputError("Portable snapshots support courtyard projects only.")
+                data=snapshot.canonical_bytes(snapshot.pack(item))
+                filename=f"archi-courtyard-r{item['revision']}.archi.json"
+                self.send_bytes(data,"application/json",headers={"Content-Disposition":f'attachment; filename="{filename}"'})
+                return
             if action=="drawings" or action and action.startswith("drawings/"):
                 self.no_get_body()
                 item=read_project_revision(self.server.data,pid,open_revision_query(u.query))

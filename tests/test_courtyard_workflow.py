@@ -127,7 +127,7 @@ class CourtyardWorkflow(unittest.TestCase):
             created=self.call('/api/projects/from-brief',approval)
             self.assertEqual(created['revision'],1)
             self.assertEqual(created['model'],review['model'])
-            expected_formats=['step','glb','drawing-set','dxf']+(['3dm'] if rhino3dm else [])+(['ifc'] if ifcopenshell else [])
+            expected_formats=['step','glb','drawing-set','dxf','archi-snapshot']+(['3dm'] if rhino3dm else [])+(['ifc'] if ifcopenshell else [])
             self.assertCountEqual(created['export_formats'],expected_formats)
             saved=self.snapshot()
             self.assertEqual(self.call('/api/projects/from-brief',approval)['id'],created['id'])

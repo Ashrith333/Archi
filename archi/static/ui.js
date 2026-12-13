@@ -8,6 +8,7 @@ let sourceTitle="", layerData=[], visibility=new Map(), layerElements=new Map();
 let selectedLayer=null, isolatedLayer=null, preIsolate=null;
 let reviewedBrief=null, reviewedChat=null, chatSerial=0, savedChangeSummaries=new Map(), showProposedGeometry=false;
 let courtyardReview=null;
+let snapshotReview=null,snapshotEpoch=0;
 let restoreReview=null,restoreEpoch=0;
 let chatProposalSerial=0,entryClarification=null;
 let viewerMode="model", sheetCatalog=[], activeSheet="A101", sheetSeq=0, sheetZoom=100, returnInspector="layers";
@@ -240,11 +241,11 @@ function updateExports(){
   const available=project.export_formats||FORMAT_FALLBACK;
   const framed=hasFrames();
   exportScope.disabled=!layerData.length;
-  for(const format of ["step","3dm","glb","ifc","dxf","dxf-model","pdf","drawing-set"]){
-    const fullOnly=["pdf","drawing-set","ifc","dxf","dxf-model"].includes(format);
+  for(const format of ["step","3dm","glb","ifc","dxf","dxf-model","pdf","drawing-set","archi-snapshot"]){
+    const fullOnly=["pdf","drawing-set","ifc","dxf","dxf-model","archi-snapshot"].includes(format);
     const link=$("export-"+format);
     const enabled=available.includes(format)&&(fullOnly||!scoped||visible.length>0);
-    link.hidden=(framed||Boolean(courtyardGraph()))&&!available.includes(format);
+    link.hidden=(format==="archi-snapshot"||framed||Boolean(courtyardGraph()))&&!available.includes(format);
     link.setAttribute("aria-disabled",String(!enabled));
     if(!enabled){link.removeAttribute("href");continue;}
     let href=route("/export/"+format)+"?revision="+project.revision;
@@ -263,9 +264,10 @@ function updateExports(){
       "GLB is a triangulated viewer mesh."+
       (nativeIfc?" IFC4 includes named walls, slabs and hosted openings. Archi does not re-import courtyard IFC files.":"")+
       (nativeDxf?" DXF is editable 2D plan linework at 1:1 in millimetres in model space, cut 1,000 mm above finished floor. It is not DWG, 3D geometry, or a courtyard DXF re-import file.":"")+
-      (sheetSet?" The PDF drawing set shows dimensioned plan, sections and elevations.":"");
+      (sheetSet?" The PDF drawing set shows dimensioned plan, sections and elevations.":"")+
+      (available.includes("archi-snapshot")?" The Archi copy includes geometry, room names, locks and design context, not source uploads or history. Share it only with intended recipients. Open it in Archi to start a separate project.":"");
     const wholeNote=whole.length?" Entire saved revision: "+new Intl.ListFormat("en").format(whole)+".":"";
-    $("export-scope-note").textContent=scope+wholeNote+
+    $("export-scope-note").textContent=scope+wholeNote+(available.includes("archi-snapshot")?` The Archi copy uses all of saved revision ${project.revision}.`:"")+
       (sheetSet?"":" Printable sheets are not available for this concept.");
     return;
   }
@@ -297,13 +299,19 @@ const sourceSection=$("source-section"), historyPanel=$("history-panel");
 const workspace=$("geometry").closest("main"), inspector=$("inspector-title").closest("aside");
 function showStartMode(mode){
   const brief=mode==="brief";
-  $("mode-upload").setAttribute("aria-pressed",String(!brief));
+  const snapshot=mode==="snapshot";
+  if(!snapshot)clearSnapshotReview();
+  if(snapshot&&courtyardReview)clearBrief();
+  $("mode-upload").setAttribute("aria-pressed",String(!brief&&!snapshot));
   $("mode-brief").setAttribute("aria-pressed",String(brief));
-  $("upload-form").hidden=brief;
+  $("mode-snapshot").setAttribute("aria-pressed",String(snapshot));
+  $("upload-form").hidden=brief||snapshot;
   $("brief-tools").hidden=!brief;
+  $("snapshot-tools").hidden=!snapshot;
 }
 $("mode-upload").addEventListener("click",()=>showStartMode("upload"));
 $("mode-brief").addEventListener("click",()=>showStartMode("brief"));
+$("mode-snapshot").addEventListener("click",()=>showStartMode("snapshot"));
 function showInspector(which){
   workspace.dataset.inspector=which;
   inspector.hidden=which==="closed";
@@ -333,6 +341,7 @@ $("open-context").addEventListener("click",()=>inspectFromHeader("context"));
 $("new-model").addEventListener("click",()=>{
   clearEntryClarification();
   clearCourtyardRestore();
+  clearSnapshotReview();
   sourceSection.hidden=!sourceSection.hidden;
   $("new-model").setAttribute("aria-expanded",String(!sourceSection.hidden));
   if(!sourceSection.hidden){
@@ -359,24 +368,30 @@ function setBusy(v){
   busy=v;$("upload-button").disabled=v;
   $("brief-preview").disabled=v;
   $("brief-build").disabled=v||reviewedBrief===null;
+  $("snapshot-file").disabled=v;
+  $("snapshot-preview").disabled=v||!$("snapshot-file").files.length;
+  $("snapshot-build").disabled=v||!snapshotReview;
+  $("snapshot-cancel").disabled=v;
   const historical=isHistorical(project);
   const courtyard=Boolean(courtyardGraph());
-  $("partition-controls").disabled=v||!project||historical;
-  $("chat-save").disabled=v||!reviewedChat||historical;
-  for(const button of $("layer-panel").querySelectorAll(".layer-lock-button"))button.disabled=v||historical;
+  const separatePreview=Boolean(snapshotReview);
+  $("partition-controls").disabled=v||!project||historical||separatePreview;
+  $("chat-save").disabled=v||!reviewedChat||historical||separatePreview;
+  for(const button of $("layer-panel").querySelectorAll(".layer-lock-button"))button.disabled=v||historical||separatePreview;
   updateWidthTweak();
   updateScreenPassage();
   for(const button of $("entry-clarification-options").querySelectorAll("button"))button.disabled=v||historical;
-  $("rule-lock-action").disabled=v||!project||historical;
-  $("context-controls").disabled=v||!project||historical;
-  $("ask-assumptions").disabled=v||!project||historical;
+  $("rule-lock-action").disabled=v||!project||historical||separatePreview;
+  $("context-controls").disabled=v||!project||historical||separatePreview;
+  $("ask-assumptions").disabled=v||!project||historical||separatePreview;
   $("workspace-sheets").disabled=v||!project||(courtyard&&!courtyardHasSheets());
   $("workspace-plan").disabled=v;
-  $("workspace-plan").hidden=!courtyardReview&&!courtyard;
-  $("workspace-sheets").hidden=(courtyard&&!courtyardHasSheets())||Boolean(courtyardReview);
-  for(const id of ["instruction","plan-edit"])$(id).disabled=v||!project||historical||(courtyard&&!courtyardCanEdit());
-  for(const id of ["opening","delta","apply-edit"])$(id).disabled=v||!project||historical||Boolean(project?.policy?.exterior_locked);
-  for(const id of ["restore-revision","restore","return-latest"]) $(id).disabled=v||!project;
+  $("workspace-plan").hidden=!courtyardReview&&!snapshotReview&&!courtyard;
+  $("workspace-sheets").hidden=(courtyard&&!courtyardHasSheets())||Boolean(courtyardReview||snapshotReview);
+  for(const id of ["instruction","plan-edit"])$(id).disabled=v||!project||historical||separatePreview||(courtyard&&!courtyardCanEdit());
+  for(const id of ["opening","delta","apply-edit"])$(id).disabled=v||!project||historical||separatePreview||Boolean(project?.policy?.exterior_locked);
+  for(const id of ["restore-revision","restore"]) $(id).disabled=v||!project||separatePreview;
+  $("return-latest").disabled=v||!project;
   syncCourtyardRestore();
 }
 async function request(url,options={}){
@@ -394,7 +409,7 @@ function updateScreenPassage(){
   const screen=project?.model?.interior_screen, passage=screen?.passage, past=isHistorical(project);
   const layer=project?.layers?.find(l=>l.id==="partition_p01");
   const lock=layer?.protection?.direct?layer.label:layer?.protection?.inherited?.map(p=>p.label).join(", ");
-  passageInput.disabled=busy||past||!passage||Boolean(lock);
+  passageInput.disabled=busy||past||!passage||Boolean(lock)||Boolean(snapshotReview);
   const value=/^[0-9]+(?:\.[0-9]{1,4})?$/.test(passageInput.value)&&passageInput.validity.valid;
   $("screen-passage-preview").disabled=passageInput.disabled||!value||passageInput.valueAsNumber===passage?.station_mm;
   $("screen-passage-note").textContent=!passage?"":past?"This revision is read-only. Return to latest to edit the passage.":
@@ -444,7 +459,7 @@ function widthTweakLock(w){
 function updateWidthTweak(){
   const w=chosenTweak(), old=isHistorical(project), lock=widthTweakLock(w);
   tweakMark.disabled=busy||!w;
-  tweakWidth.disabled=busy||!w||old||Boolean(lock);
+  tweakWidth.disabled=busy||!w||old||Boolean(lock)||Boolean(snapshotReview);
   const numeric=/^[0-9]+(?:\.[0-9]{1,4})?$/.test(tweakWidth.value)&&tweakWidth.validity.valid;
   $("width-tweak-preview").disabled=tweakWidth.disabled||!numeric||tweakWidth.valueAsNumber===w?.width_mm;
   $("width-tweak-note").textContent=!w?"":old?"This revision is read-only. Return to latest to preview a change.":
@@ -566,7 +581,7 @@ const historyList=$("history-list"),historyStatus=$("history-status");
 let galleryToken=0,historyToken=0;
 function latestRevision(p){return p?.latest_revision??p?.current_revision??p?.revision;}
 function canReviewCourtyardRestore(){
-  return Boolean(courtyardGraph()&&project.project_features?.restore&&project.project_features?.courtyard_restore&&isHistorical(project));
+  return Boolean(!snapshotReview&&courtyardGraph()&&project.project_features?.restore&&project.project_features?.courtyard_restore&&isHistorical(project));
 }
 function restoreSay(message,error=false){
   const out=$("courtyard-restore-status");
@@ -650,6 +665,7 @@ function setGalleryOpen(open){
 }
 async function openSavedProject(id,revision,title){
   if(busy)return;
+  clearSnapshotReview();
   clearCourtyardRestore();
   clearEntryClarification();
   setBusy(true);
@@ -667,6 +683,7 @@ async function openSavedProject(id,revision,title){
 }
 async function showGallery(){
   if(!gallery.hidden){setGalleryOpen(false);return;}
+  clearSnapshotReview();
   clearCourtyardRestore();
   clearEntryClarification();
   setGalleryOpen(true);
@@ -773,6 +790,7 @@ async function load(data){
   const reset=project?.id!==data.id;
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
   project=data;
+  clearSnapshotReview(false);
   clearCourtyardRestore();
   layerLockSay("");
   courtyardReview=null;
@@ -1065,11 +1083,88 @@ $("brief-build").addEventListener("click",async()=>{
   }catch(error){invalidateBrief();showBriefError(error);}
   finally{setBusy(false);}
 });
+const snapshotFile=$("snapshot-file"), snapshotPanel=$("snapshot-review");
+function snapshotSay(message,error=false){
+  const node=$("snapshot-status");node.textContent=message;node.dataset.error=String(error);
+}
+function clearSnapshotReview(redraw=true){
+  snapshotEpoch++;
+  const wasActive=Boolean(snapshotReview);
+  snapshotReview=null;
+  snapshotPanel.hidden=true;
+  $("snapshot-review-details").replaceChildren();
+  snapshotSay("");
+  if(redraw&&wasActive&&viewerMode==="plan")switchViewer(courtyardGraph()||courtyardReview?"plan":"model");
+  setBusy(busy);
+}
+snapshotFile.addEventListener("change",()=>{
+  clearSnapshotReview();
+  if(snapshotFile.files.length)snapshotSay("Ready to preview the selected file.");
+});
+$("snapshot-cancel").addEventListener("click",()=>{
+  clearSnapshotReview();snapshotSay("Canceled. No project was created.");snapshotFile.focus();
+});
+$("snapshot-form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(busy||!snapshotFile.files.length)return;
+  clearSnapshotReview();
+  const file=snapshotFile.files[0], epoch=snapshotEpoch;
+  if(file.size>48*1024){snapshotSay("Choose an Archi courtyard file of 48 KiB or less.",true);return;}
+  setBusy(true);snapshotSay("Checking the local copy…");
+  try{
+    const snapshot=await file.text();
+    if(epoch!==snapshotEpoch||snapshotFile.files[0]!==file||$("snapshot-tools").hidden)return;
+    const preview=await send("/api/snapshot/preview",{snapshot});
+    if(epoch!==snapshotEpoch||snapshotFile.files[0]!==file||$("snapshot-tools").hidden)return;
+    if(preview.kind!=="courtyard_snapshot_review"||!courtyardGraph(preview)||preview.committed!==false||
+      !(/^[0-9a-f]{32}\.[0-9a-f]{64}$/.test(preview.review_token))||preview.provenance?.basis!=="transferred_unverified")
+      throw Error("Could not verify this snapshot preview.");
+    const graph=preview.model, bounds=preview.provenance.declared_plot_bound_mm;
+    const selectedApproach=preview.design_context?.approach_side;
+    const count=Array.isArray(preview.policy?.layer_locks)?preview.policy.layer_locks.length:0;
+    const dims=modelDimensions(graph);
+    const rows=[
+      `Courtyard geometry: ${briefFormat.format(dims.length)} × ${briefFormat.format(dims.depth)} mm, ${graph.rooms.length} named rooms.`,
+      `Protection carried over: exterior ${preview.policy?.exterior_locked?"locked":"not locked"}; ${count} layer or group lock${count===1?"":"s"}.`,
+      selectedApproach?`Transferred site approach: ${selectedApproach} (unverified here).`:"No site approach was specified.",
+      ...(Array.isArray(bounds)&&bounds.length===2?[`Declared plot size: ${bounds.map(n=>briefFormat.format(n/1000)).join(" × ")} m (unverified here).`]:[]),
+      ...(Array.isArray(preview.warnings)?preview.warnings.filter(w=>typeof w==="string"&&w):[])
+    ];
+    for(const text of new Set(rows)){
+      const li=document.createElement("li");li.textContent=text;$("snapshot-review-details").append(li);
+    }
+    clearChatProposal();
+    clearCourtyardRestore();
+    snapshotReview={model:graph,snapshot,token:preview.review_token,file};
+    snapshotPanel.hidden=false;
+    snapshotSay("Preview only. Review before creating a separate project.");
+    switchViewer("plan");
+  }catch(error){if(epoch===snapshotEpoch)snapshotSay(error.message,true);}
+  finally{setBusy(false);}
+});
+$("snapshot-build").addEventListener("click",async()=>{
+  if(busy||!snapshotReview||snapshotReview.file!==snapshotFile.files[0])return;
+  const {snapshot,token}=snapshotReview;
+  const sourceId=project?.id;
+  setBusy(true);snapshotSay("Creating a separate project…");
+  try{
+    const next=await send("/api/projects/from-snapshot",{snapshot,review_token:token});
+    if(!courtyardGraph(next)||next.revision!==1||next.id===sourceId||next.id!==token.split(".")[0]||
+      next.snapshot_provenance?.basis!=="transferred_unverified")
+      throw Error("Could not verify the new project. Check Projects.");
+    sourceTitle="Imported courtyard snapshot";
+    await load(next);
+    setGalleryOpen(false);
+    snapshotFile.value="";
+    status("Created a separate editable courtyard at revision 1. The source project was not changed.");
+  }catch(error){clearSnapshotReview();snapshotSay(error.message,true);}
+  finally{setBusy(false);}
+});
 function showGeometryProposal(show){
   const preview=reviewedChat?.preview;
   const meshList=proposalMeshes(preview),hasPreview=meshList.size>0;
   showProposedGeometry=Boolean(show&&hasPreview);
-  $("proposal-badge").hidden=viewerMode==="plan"?!(courtyardReview||(showProposedGeometry&&courtyardPlanReview())):!showProposedGeometry||viewerMode!=="model";
+  $("proposal-badge").hidden=viewerMode==="plan"?!(courtyardReview||snapshotReview||(showProposedGeometry&&courtyardPlanReview())):!showProposedGeometry||viewerMode!=="model";
   $("proposal-guide").hidden=!showProposedGeometry;
   $("orbit-guide").hidden=showProposedGeometry;
   $("preview-toggle").hidden=!hasPreview;
@@ -1191,7 +1286,7 @@ action("edit-form","Regenerating scoped geometry…",()=>{
   return send(route("/edit"),{opening:$("opening").value,delta_mm:Number($("delta").value),revision:project.revision});
 });
 $("plan-form").addEventListener("submit",async e=>{
-  e.preventDefault();if(busy||!project||isHistorical(project))return;
+  e.preventDefault();if(busy||!project||isHistorical(project)||snapshotReview)return;
   const instruction=$("instruction").value;
   clearChatProposal();
   const requestId=chatProposalSerial, projectId=project.id, sourceRevision=project.revision;
@@ -1464,7 +1559,7 @@ $("plan-form").addEventListener("submit",async e=>{
   }
 });
 $("chat-save").addEventListener("click",async()=>{
-  if(busy||!project||!reviewedChat||isHistorical(project))return;
+  if(busy||!project||!reviewedChat||isHistorical(project)||snapshotReview)return;
   setBusy(true);chatSay("Saving this revision…");
   try{await load(await commitReviewedChat());chatSay("Saved to this project.");}
   catch(error){clearChatProposal();chatSay(error.message,true);}
@@ -1479,18 +1574,18 @@ function paintCourtyardPlan(){
   const roof=showProposedGeometry?courtyardRoofReview():null;
   const width=showProposedGeometry?courtyardWidthReview():null;
   const screen=showProposedGeometry?courtyardScreenReview():null;
-  const graph=courtyardReview?.model||entry?.model||window?.model||frame?.model||group?.model||glasses?.model||roof?.model||width?.model||screen?.model||courtyardGraph();
+  const graph=snapshotReview?.model||courtyardReview?.model||entry?.model||window?.model||frame?.model||group?.model||glasses?.model||roof?.model||width?.model||screen?.model||courtyardGraph();
   const target=$("courtyard-plan-view");
-  try{renderCourtyardPlan(target,graph,{revision:project?.revision,proposed:Boolean(courtyardReview||entry||window||frame||group||glasses||roof||width||screen),
+  try{renderCourtyardPlan(target,graph,{revision:project?.revision,proposed:Boolean(courtyardReview||snapshotReview||entry||window||frame||group||glasses||roof||width||screen),snapshotPreview:Boolean(snapshotReview),
     formerEntrance:entry?courtyardGraph():null,windowProposal:window?reviewedChat.operation.opening:null,frameProposal:Boolean(frame),
     groupWindows:group?reviewedChat.operation.members.map(m=>m.opening):width?[reviewedChat.operation.opening]:[],
     glassProposal:Boolean(glasses),roofProposal:Boolean(roof),widthProposal:Boolean(width),screenProposal:Boolean(screen)});}
   catch(err){target.textContent=err.message;}
 }
 function switchViewer(which,inspectorChange=true){
-  const plan=which==="plan", graph=courtyardReview?.model||courtyardGraph();
+  const plan=which==="plan", graph=snapshotReview?.model||courtyardReview?.model||courtyardGraph();
   if(plan&&!graph)which="model";
-  if(which==="sheets"&&courtyardGraph()&&!courtyardHasSheets())which="plan";
+  if(which==="sheets"&&(snapshotReview||courtyardGraph()&&!courtyardHasSheets()))which="plan";
   const sheets=which==="sheets";
   viewerMode=which;
   $("solid-view").hidden=which!=="model";
@@ -1499,7 +1594,10 @@ function switchViewer(which,inspectorChange=true){
   $("workspace-model").setAttribute("aria-pressed",String(which==="model"));
   $("workspace-plan").setAttribute("aria-pressed",String(which==="plan"));
   $("workspace-sheets").setAttribute("aria-pressed",String(sheets));
-  $("proposal-badge").hidden=which==="plan"?!(courtyardReview||(showProposedGeometry&&courtyardPlanReview())):sheets||!showProposedGeometry;
+  $("proposal-badge").hidden=which==="plan"?!(courtyardReview||snapshotReview||(showProposedGeometry&&courtyardPlanReview())):sheets||!showProposedGeometry;
+  const showingCopy=which==="plan"&&Boolean(snapshotReview);
+  $("revision").hidden=showingCopy;
+  document.body.toggleAttribute("data-snapshot-preview",showingCopy);
   if(which==="plan"){
     document.body.dataset.planReady="true";
     paintCourtyardPlan();
@@ -1607,6 +1705,8 @@ function contextSay(message,error=false){
   node.hidden=!message;node.textContent=message;node.dataset.error=String(error);
 }
 function updateContext(){
+  $("saved-snapshot-note").hidden=project?.snapshot_provenance?.basis!=="transferred_unverified";
+  $("saved-snapshot-note").textContent="Imported from an Archi copy. Transferred design context is unverified; confirm it before relying on it.";
   const review=project?.courtyard_review, savedReview=$("saved-courtyard-review");
   savedReview.hidden=!Array.isArray(review?.choices);
   showShortSummary(savedReview,review);
@@ -1949,7 +2049,7 @@ function roomRoofProjection(graph){
 }
 
 /* Render the validated courtyard-ring-v1 graph in a common world-mm viewport. */
-function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEntrance=null,windowProposal=null,frameProposal=false,groupWindows=[],glassProposal=false,roofProposal=false,widthProposal=false,screenProposal=false}={}) {
+function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEntrance=null,windowProposal=null,frameProposal=false,groupWindows=[],glassProposal=false,roofProposal=false,widthProposal=false,screenProposal=false,snapshotPreview=false}={}) {
   const doc=target.ownerDocument, ns='http://www.w3.org/2000/svg';
   const make=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;};
   const svg=(tag,attrs,text)=>{const n=doc.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text)n.textContent=text;return n;};
@@ -1960,7 +2060,8 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
   if(!rect(graph.court.rect_mm)||![...graph.rooms,...graph.walls,...graph.circulation.bands,...graph.panels].every(s=>rect(s.rect_mm)))throw Error('Invalid courtyard bounds.');
   const roomRoof=roomRoofProjection(graph);
   const pad=Math.max(Math.max(L,D)*.1,(graph.room_roof?.overhang_mm||0)*2), size=pad*.23, format=(n)=>new Intl.NumberFormat('en',{maximumFractionDigits:3}).format(n);
-  const label=screenProposal?`Proposed interior screen change · based on revision ${revision} · not saved`:
+  const label=snapshotPreview?"Archi copy preview · not yet a project":
+    screenProposal?`Proposed interior screen change · based on revision ${revision} · not saved`:
     widthProposal?`Proposed aperture width · based on revision ${revision} · not saved`:
     roofProposal?`Proposed room roof · based on revision ${revision} · not saved`:
     glassProposal?`Proposed glazing · based on revision ${revision} · not saved`:

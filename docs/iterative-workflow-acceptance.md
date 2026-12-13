@@ -194,6 +194,17 @@ site data, or building rules. Generic courtyard structural edits,
 the legacy two-sheet PDF and courtyard DXF/IFC re-import are gated. The older
 rectangular models and their workflows remain available separately.
 
+Use **Download Archi copy** for a particular saved courtyard revision
+and **Open Archi copy** on the destination instance. An `.archi.json`
+copy can contain room names, the selected geometry, design assumptions,
+declared plot limits, and saved locks, so share it only with people who
+should see that project. The file contains no login or signing secrets
+or earlier history. Review on the destination, then explicitly create
+a separate editable revision 1; the original is not changed. Transferred
+site evidence is not independently verified. Named concept geometry
+and native CAD are regenerated locally, with a fresh project identity
+and native IFC identity scope.
+
 From a saved older courtyard revision, choose **Review restore** to
 compare its actual geometry with the latest. Confirm **Restore as new
 revision** to bring only that geometry forward. The current brief, site
