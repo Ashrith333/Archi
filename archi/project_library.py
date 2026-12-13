@@ -14,6 +14,7 @@ from intent import move_context, operation_summary
 import courtyard_interior as interior
 import courtyard_underlay as underlay
 import courtyard_authoring as authoring
+import courtyard_atomic as atomic
 import courtyard_resize as court_resize
 import courtyard_room_link as room_link
 import courtyard_snapshot as snapshot
@@ -292,6 +293,12 @@ def _operation(op,n):
                 or abs(before-after)<=1e-6 or op.get("origin")!="chat"):
             raise _BadRecord("Invalid courtyard width operation.")
         return {"type":kind,"opening":mark,"host":host,"from_width_mm":before,"to_width_mm":after,"origin":"chat"}
+    if kind==atomic.TYPE and n>1 and op.get("origin")=="chat":
+        steps=op.get("steps")
+        if (not isinstance(steps,list) or len(steps)!=2 or not all(isinstance(s,dict) for s in steps)
+                or [s.get("type") for s in steps]!=["courtyard_entry_relocate","courtyard_window_add"]):
+            raise _BadRecord("Invalid ordered courtyard edit batch.")
+        return {"type":kind,"steps":[_operation(s,n) for s in steps],"origin":"chat"}
     if kind=="courtyard_window_add" and n>1:
         row=op.get("window")
         if (not isinstance(row,dict) or row.keys()!=COURTYARD_WINDOW_FIELDS
@@ -385,7 +392,7 @@ def _manifest(project, pid, n, *, include_provenance=False):
             validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
-        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore","courtyard_underlay_add",court_resize.TYPE,room_link.TYPE):
+        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore","courtyard_underlay_add",court_resize.TYPE,room_link.TYPE,atomic.TYPE):
             raise _BadRecord("This courtyard schema does not support the archived operation.")
         if operation["type"]==room_link.TYPE:
             record=model.get("room_link")
@@ -427,6 +434,11 @@ def _manifest(project, pid, n, *, include_provenance=False):
                 (row["id"],row["host"],row["width_mm"])==(operation["opening"],operation["host"],operation["to_width_mm"])
                 for row in model.get("windows",[]))):
             raise _BadRecord("Courtyard width operation disagrees with the saved graph.")
+        if operation["type"]==atomic.TYPE:
+            move,window=operation["steps"]
+            if (not is_courtyard(model) or model["input"]["entry_side"]!=move["to_side"]
+                    or window["window"] not in model.get("windows",[])):
+                raise _BadRecord("Ordered courtyard edit disagrees with its saved entrance or named aperture.")
         if operation["type"]=="courtyard_window_add" and (not is_courtyard(model)
                 or operation["window"] not in model.get("windows",[])):
             raise _BadRecord("Courtyard window operation disagrees with the saved graph.")
@@ -441,7 +453,7 @@ def _manifest(project, pid, n, *, include_provenance=False):
             if not set(operation["openings"])<=wall_marks & frames:
                 raise _BadRecord("Window assembly operation disagrees with the saved geometry.")
         rule=policy_for(doc)
-        if operation["type"] in ("courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply",court_resize.TYPE) and rule["exterior_locked"]:
+        if operation["type"] in ("courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply",court_resize.TYPE,atomic.TYPE) and rule["exterior_locked"]:
             raise _BadRecord("A courtyard exterior change cannot occur while exterior is locked.")
         if operation["type"]=="layer_lock_update":
             key=layer_lock_target(operation["target"])
@@ -582,6 +594,9 @@ def _project_history(root,pid,*,chat=False):
                         row.update(target=operation["target"],locked=operation["locked"])
                     if operation["type"]=="rules_update":
                         row["exterior_locked"]=operation["exterior_locked"]
+                    if operation["type"]==atomic.TYPE:
+                        move,window=operation["steps"]
+                        row.update(from_side=move["from_side"],to_side=move["to_side"],opening=window["opening"],host=window["host"])
                     if operation["type"]=="courtyard_entry_relocate":
                         row.update(from_side=operation["from_side"],to_side=operation["to_side"])
                     if operation["type"]==room_link.TYPE:

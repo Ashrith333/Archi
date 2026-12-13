@@ -288,6 +288,10 @@ def operation_summary(operation):
                 f"{operation['to_width_mm']:.12g} mm wide. Centre, sill and head stay fixed.")
     if kind=="courtyard_window_add":
         return f"Added courtyard aperture {operation['opening']} on the {operation['host'].removeprefix('outside_')} wall."
+    if kind=="courtyard_entry_window_batch":
+        move,window=operation["steps"]
+        return (f"Moved the entrance from {move['from_side']} to {move['to_side']}, then added {window['opening']} "
+                f"on the {window['host'].removeprefix('outside_')} wall in one revision.")
     if kind=="courtyard_entry_relocate":
         return f"Moved the courtyard entrance from {operation['from_side']} to {operation['to_side']}."
     if kind=="window_assembly_apply":

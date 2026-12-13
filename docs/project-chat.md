@@ -103,3 +103,19 @@ The reviewed group saves as one revision. If one window would cross the
 support limit or conflict with a door/opening, nothing in the proposed
 group changes. The exterior lock still applies. This is an exact
 along-wall motion, not a request to restyle windows or resize openings.
+
+## Review an entrance move and a window together
+
+In a supported courtyard project, use one exact request such as
+`Move the entrance to the north side; then add window W62 to the east wall, station 434 cm, width 970 mm, height 1.15 m, sill 880 mm`.
+Use the actual wall and dimensions for your project. The station is the center
+of the opening along that wall in plan coordinates; horizontal walls use X
+and vertical walls use Y. This is the supported order, not a general list of
+commands.
+
+Archi checks the entrance move first, then checks the window against that
+result. The Plan compares the previous and proposed openings. **Save both**
+writes one shared revision; **Cancel**, a locked wall, or an invalid second
+step saves neither change. Where the new window uses part of a former
+doorway, the model retains the exact window cut and fills only the rest.
+Older revisions and their exports stay unchanged.

@@ -24,6 +24,7 @@ from window_assembly import PROFILE as FRAME_PROFILE, PRESET as FRAME_PRESET, la
 import courtyard_interior as interior
 import courtyard_underlay as underlay
 import courtyard_authoring as authoring
+import courtyard_atomic as atomic
 import courtyard_resize as court_resize
 import courtyard_room_link as room_link
 import courtyard_snapshot as snapshot
@@ -175,7 +176,7 @@ def capabilities(revision):
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
         response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"courtyard_room_link":True,"courtyard_room_link_clarification":True,"courtyard_court_resize":revision["source"]["kind"]==authoring.SOURCE and not model.get("room_roof") and not model.get("room_link") and not offcenter,"courtyard_underlay":True,"courtyard_snapshot":True,"structural_edit":False,"restore":True,"courtyard_restore":True,
-                                           "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_width":True,"courtyard_window_capacity":WINDOW_CAP,"courtyard_window_per_host_capacity":WINDOW_HOST_CAP,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":not offcenter,"exterior_rules":True},
+                                           "courtyard_entry_edit":True,"courtyard_entry_window_batch":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_width":True,"courtyard_window_capacity":WINDOW_CAP,"courtyard_window_per_host_capacity":WINDOW_HOST_CAP,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":not offcenter,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     if is_courtyard(model):
         if offcenter:
@@ -1004,6 +1005,15 @@ class Handler(BaseHTTPRequestHandler):
                     "The exact native preview still checks both room approaches, screens and cuts. No door leaf or code/accessibility claim is inferred.",
                    ]})
 
+    @staticmethod
+    def require_available_window_mark(head,request):
+        reserved=set(head.get("courtyard_reserved_windows",[]))
+        active_marks={w["id"] for w in head["model"].get("windows",[])}
+        if len(reserved|active_marks|{request["id"]})>256:
+            raise InputError("Project window-mark history has reached its supported limit.")
+        if request["id"] in reserved and request["id"] not in active_marks:
+            raise InputError("That W mark remains reserved by the project history. Choose a new mark.")
+
     def chat_edit(self, pid, project, action):
         body=self.get_json(unique_keys=True)
         apply=action=="chat/apply"
@@ -1057,13 +1067,23 @@ class Handler(BaseHTTPRequestHandler):
             active=policy_for(head)
             rule_only=is_exterior_lock_instruction(instruction)
             review_models=None
+            atomic_middle=None
             notes=[]
             if rule_only:
                 model=head["model"]
                 active,operation=changed_exterior_rules(active,True)
             elif is_courtyard(head["model"]):
                 side=parse_courtyard_entry(instruction)
-                if side is not None:
+                if batch:=atomic.recognize(instruction):
+                    require_exterior_editable(active)
+                    direction,window=batch
+                    self.require_available_window_mark(head,window)
+                    atomic_middle,model,operation=atomic.prepare(head["model"],direction,window)
+                    layers=active.get("layer_locks",[])
+                    layer_locks.require_editable(head["model"],atomic_middle,layers)
+                    layer_locks.require_editable(atomic_middle,model,layers)
+                    notes=entry_approach_warning(model,context_for(head))
+                elif side is not None:
                     require_exterior_editable(active)
                     model,operation=relocate_entry(head["model"],side)
                     notes=entry_approach_warning(model,context_for(head))
@@ -1102,16 +1122,11 @@ class Handler(BaseHTTPRequestHandler):
                 elif re.match(r"\s*(?:please\s+)?add\s+window\b",instruction,re.I):
                     require_exterior_editable(active)
                     request=parse_courtyard_window(instruction)
-                    reserved=set(head.get("courtyard_reserved_windows",[]))
-                    active_marks={w["id"] for w in head["model"].get("windows",[])}
-                    if len(reserved|active_marks|{request["id"]})>256:
-                        raise InputError("Project window-mark history has reached its supported limit.")
-                    if request["id"] in reserved and request["id"] not in active_marks:
-                        raise InputError("That W mark remains reserved by the project history. Choose a new mark.")
+                    self.require_available_window_mark(head,request)
                     model,operation=add_courtyard_window(head["model"],request)
                 else:
                     raise InputError("Specify a courtyard entrance move, an exterior aperture, one named window width, a timber grid, glazing for one framed mark, a two-window move, a concept room roof, a measured court resize or width comparison, an in-room screen or a passage between adjacent rooms.")
-                review_models=[head["model"],model]
+                review_models=[head["model"],model] if atomic_middle is None else [head["model"],atomic_middle,model]
             elif style:=parse_window_style(instruction,head["model"]):
                 require_exterior_editable(active)
                 model,operation=window_style_edit(head,*style)
@@ -1130,6 +1145,10 @@ class Handler(BaseHTTPRequestHandler):
             token=chat_token(pid,n,instruction,operation,review_models=review_models)
             if apply and not hmac.compare_digest(supplied,token):
                 raise InputError("This proposal cannot be used for that instruction and revision. Review a new proposal.")
+            if atomic_middle is not None:
+                preflight_courtyard_drawings(atomic_middle,n)
+                if apply:
+                    atomic.verify(head["model"],model,operation,n)
             if review_models is not None and (model.get("windows") or model.get("room_roof") or model.get("interior_screen") or model.get("room_link") or court_position(model) is not None or operation["type"]==court_resize.TYPE):
                 preflight_courtyard_drawings(model,n)
                 if model.get("room_roof") and roof_export_ready("drawing-set"):
@@ -1160,6 +1179,9 @@ class Handler(BaseHTTPRequestHandler):
                 elif operation["type"]=="courtyard_window_frame_apply":
                     preview=courtyard_frame_preview(head["model"],model,operation,n)
                     summary=operation_summary(operation)
+                elif operation["type"]==atomic.TYPE:
+                    preview=atomic.preview(head["model"],model,operation,n)
+                    summary=operation_summary(operation)
                 elif operation["type"]=="courtyard_window_add":
                     preview=courtyard_window_preview(head["model"],model,operation,n)
                     summary=operation_summary(operation)
@@ -1180,9 +1202,9 @@ class Handler(BaseHTTPRequestHandler):
             # persisting any command text or the transient review token.
             old=read_rev(project,n)
             draft={**old,"model":model,"revision":n+1,"operation":operation,"policy":active}
-            if operation["type"]=="courtyard_entry_relocate" and "courtyard_review" in draft:
+            if operation["type"] in ("courtyard_entry_relocate",atomic.TYPE) and "courtyard_review" in draft:
                 draft["courtyard_review"]={**draft["courtyard_review"],
-                                          "current_entry":{"side":operation["to_side"],"source":"explicit_edit"}}
+                                          "current_entry":{"side":model["input"]["entry_side"],"source":"explicit_edit"}}
             if operation["type"]==room_link.TYPE:
                 room_link.check_single_added(head["model"],model)
                 draft["room_link_host_reservation"]=operation["host"]

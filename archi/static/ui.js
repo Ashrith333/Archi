@@ -27,6 +27,7 @@ function courtyardCanEdit(view=project){return Boolean(courtyardGraph(view)&&vie
 function courtyardHasSheets(view=project){return Boolean(courtyardGraph(view)&&view.project_features?.drawings&&view.export_formats?.includes("drawing-set"));}
 function courtyardEntryReview(){return reviewedChat?.operation?.type==="courtyard_entry_relocate"?reviewedChat.preview:null;}
 function courtyardWindowReview(){return reviewedChat?.operation?.type==="courtyard_window_add"?reviewedChat.preview:null;}
+function courtyardBatchReview(){return reviewedChat?.operation?.type==="courtyard_entry_window_batch"?reviewedChat.preview:null;}
 function courtyardFrameReview(){return reviewedChat?.operation?.type==="courtyard_window_frame_apply"?reviewedChat.preview:null;}
 function courtyardGroupReview(){return reviewedChat?.operation?.type==="courtyard_window_group_move"?reviewedChat.preview:null;}
 function courtyardGlazingReview(){return reviewedChat?.operation?.type==="courtyard_window_glaze"?reviewedChat.preview:null;}
@@ -36,7 +37,7 @@ function courtyardResizeReview(){return reviewedChat?.operation?.type==="courtya
 function courtyardRoomLinkReview(){return reviewedChat?.operation?.type==="courtyard_room_link_add"?reviewedChat.preview:null;}
 function roomLinkNames(model,link){return link.nodes.map(id=>model.rooms.find(room=>room.id===id)?.name||id).join(" and ");}
 function courtyardScreenReview(){return ["courtyard_interior_screen_add","courtyard_interior_passage_move"].includes(reviewedChat?.operation?.type)?reviewedChat.preview:null;}
-function courtyardPlanReview(){return courtyardEntryReview()||courtyardWindowReview()||courtyardFrameReview()||courtyardGroupReview()||courtyardGlazingReview()||courtyardRoofReview()||courtyardWidthReview()||courtyardScreenReview()||courtyardResizeReview()||courtyardRoomLinkReview();}
+function courtyardPlanReview(){return courtyardEntryReview()||courtyardWindowReview()||courtyardBatchReview()||courtyardFrameReview()||courtyardGroupReview()||courtyardGlazingReview()||courtyardRoofReview()||courtyardWidthReview()||courtyardScreenReview()||courtyardResizeReview()||courtyardRoomLinkReview();}
 function courtyardWindowCapacity(view=project){const cap=view?.project_features?.courtyard_window_capacity;return [2,4].includes(cap)?cap:1;}
 function multiFacadeWindows(view=project){return courtyardWindowCapacity(view)===4&&view?.project_features?.courtyard_window_per_host_capacity===2;}
 function canAddCourtyardWindow(view=project){return Boolean(view?.project_features?.courtyard_window_add&&(view.model?.windows?.length||0)<courtyardWindowCapacity(view));}
@@ -748,7 +749,7 @@ async function refreshHistory(){
     historyList.replaceChildren(...data.revisions.map(row=>{
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
-      const change={import:"Created",opening_center_shift:"Opening moved",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_court_resize:"Open court resized",courtyard_room_link_add:"Room-to-room passage added",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
+      const change={import:"Created",opening_center_shift:"Opening moved",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_entry_window_batch:"Entrance moved and window added together",courtyard_court_resize:"Open court resized",courtyard_room_link_add:"Room-to-room passage added",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
         partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",layer_lock_update:"Geometry protection changed",courtyard_window_width:"Courtyard aperture width changed",courtyard_interior_screen_add:"Interior screen added",courtyard_interior_passage_move:"Screen passage moved",design_context_update:"Project brief updated",courtyard_restore:"Courtyard geometry restored",courtyard_underlay_add:"Plan reference added",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
@@ -1006,6 +1007,7 @@ async function load(data){
     op.type==="courtyard_room_roof_apply"?"Saved four room roof wings. The courtyard stays open, and the existing walk canopy is unchanged.":
     op.type==="courtyard_court_resize"?"Saved the new open court dimensions. The exterior enclosure and exterior openings are unchanged.":
     op.type==="courtyard_room_link_add"?`Saved the open passage between ${roomLinkNames(data.model,data.model.room_link)}. Exterior and covered-walk openings unchanged.`:
+    op.type==="courtyard_entry_window_batch"?`Saved both changes in one revision: moved the entrance ${op.steps[0].to_side} and added ${op.steps[1].opening}.`:
     op.type==="courtyard_window_width"?`Saved ${op.opening} aperture width: ${briefFormat.format(op.from_width_mm)} → ${briefFormat.format(op.to_width_mm)} mm. Centre, height and sill unchanged.`:
     op.type==="courtyard_interior_screen_add"?`Interior screen saved in ${courtScreenRoom(data.model,data.model.interior_screen)}. Exterior unchanged.`:
     op.type==="courtyard_interior_passage_move"?"Interior passage move saved. Exterior unchanged.":
@@ -1567,6 +1569,7 @@ function clearChatProposal(){
   reviewedChat=null;
   $("instruction-preview").hidden=true;
   $("chat-save").disabled=true;
+  $("chat-save").textContent="Save to this project";
   $("preview-change").hidden=true;
   $("preview-members").hidden=true;
   $("preview-members").replaceChildren();
@@ -1685,6 +1688,26 @@ $("plan-form").addEventListener("submit",async e=>{
     const courtFrameProposal=op.type==="courtyard_window_frame_apply";
     const entryProposal=op.type==="courtyard_entry_relocate";
     const windowProposal=op.type==="courtyard_window_add";
+    const batchProposal=op.type==="courtyard_entry_window_batch";
+    const [entryStep,windowStep]=batchProposal&&Array.isArray(op.steps)?op.steps:[];
+    const batchAperture=windowStep?.window;
+    if(batchProposal){
+      const candidate=courtyardGraph(result.preview), before=project.model;
+      const old=before.windows||[], next=candidate?.windows||[], meshes=proposalMeshes(result.preview);
+      const sameWindow=(a,b)=>["id","host","axis","center_mm","width_mm","height_mm","sill_mm"].every(k=>a?.[k]===b?.[k]);
+      const expected=new Set([`outside_${entryStep?.from_side}`,`outside_${entryStep?.to_side}`,windowStep?.host]);
+      const sides=["north","east","south","west"];
+      if(!project.project_features?.courtyard_entry_window_batch||result.id!==project.id||
+        result.revision!==project.revision||result.preview?.base_revision!==project.revision||result.committed!==false||op.steps?.length!==2||
+        entryStep?.type!=="courtyard_entry_relocate"||windowStep?.type!=="courtyard_window_add"||entryStep.portal!=="portal_entry"||
+        !sides.includes(entryStep.from_side)||!sides.includes(entryStep.to_side)||entryStep.from_side===entryStep.to_side||
+        before.input.entry_side!==entryStep.from_side||candidate?.input.entry_side!==entryStep.to_side||
+        !batchAperture||batchAperture.id!==windowStep.opening||batchAperture.host!==windowStep.host||!wallSide(windowStep.host)||
+        !sameWindow(result.preview?.window,batchAperture)||old.some(w=>w.id===windowStep.opening)||
+        next.length!==old.length+1||!next.some(w=>sameWindow(w,batchAperture))||!old.every(w=>next.some(n=>sameWindow(n,w)))||
+        meshes.size!==expected.size||[...expected].some(id=>!meshes.has(id)))
+        throw Error("This combined preview no longer matches the saved revision.");
+    }
     const groupProposal=op.type==="courtyard_window_group_move";
     const glazingProposal=op.type==="courtyard_window_glaze";
     const roofProposal=op.type==="courtyard_room_roof_apply";
@@ -1822,6 +1845,7 @@ $("plan-form").addEventListener("submit",async e=>{
     const shiftDirection=groupProposal?(groupAxis==="x"?(op.delta_mm>0?"east":"west"):(op.delta_mm>0?"north":"south")):null;
     $("instruction-preview-text").textContent=screenAdd?`Add nonstructural screen P01 inside ${courtScreenRoom(screenGraph,proposedScreen)}.`:
       screenMove?`Move passage ${proposedScreen.passage.id} in the ${courtScreenRoom(screenGraph,proposedScreen)} screen.`:
+      batchProposal?"Move the entrance, then cut the named window. Both changes will be saved in one revision.":
       roomLinkProposal?`Cut an open passage between ${roomLinkNames(linkGraph,roomLink)}.`:
       resizeProposal?"Resize the open court within the same exterior enclosure.":
       widthProposal?`Resize ${op.opening} on the ${wallSide(op.host)} wall.`:
@@ -1843,6 +1867,15 @@ $("plan-form").addEventListener("submit",async e=>{
          d?`Passage ${d.id}: ${briefFormat.format(d.width_mm)} × ${mm(d.height_mm)} at station ${mm(d.station_mm)}. No door or swing.`:"No passage."];
       for(const fact of facts){const item=document.createElement("li");item.textContent=fact;$("preview-members").append(item);}
       $("preview-members").hidden=false;
+    }else if(batchProposal){
+      const list=$("preview-members"), mm=n=>briefFormat.format(n)+" mm";
+      for(const fact of [`1. Close the ${entryStep.from_side} entrance and open the ${entryStep.to_side} entrance.`,
+        `2. Cut ${windowStep.opening} in the ${wallSide(windowStep.host)} wall: ${mm(batchAperture.width_mm)} wide × ${mm(batchAperture.height_mm)} high; sill ${mm(batchAperture.sill_mm)}.`,
+        `Window centre: ${mm(batchAperture.center_mm)} ${batchAperture.axis==="x"?"east":"north"} of the southwest corner.`]){
+        const item=document.createElement("li");item.textContent=fact;list.append(item);
+      }
+      list.hidden=false;
+      $("chat-save").textContent="Save both changes";
     }else if(roomLinkProposal){
       const list=$("preview-members"), [lo,hi]=roomLink.station_mm, mm=n=>briefFormat.format(n)+" mm";
       for(const fact of [`Clear opening: ${mm(hi-lo)} wide × ${mm(roomLink.height_mm)} high`,
@@ -1933,10 +1966,12 @@ $("plan-form").addEventListener("submit",async e=>{
       if(roofProposal){cameraPreset("iso",INITIAL_AZIMUTH,.90);switchViewer("model");}
       if(widthProposal){focusCourtyardFrame(widthBase);switchViewer("model");}
       if(resizeProposal)switchViewer("plan");
+      if(batchProposal)switchViewer("plan");
       if(roomLinkProposal)switchViewer("plan");
       if(screenAdd||screenMove){cameraPreset("iso",INITIAL_AZIMUTH,.9);switchViewer("plan");}
       const affected=[...proposalMeshes(result.preview).keys()].map(layerLabel);
       $("preview-change").textContent=screenAdd||screenMove?`Amber shows only the interior screen. The exterior ${project.policy?.exterior_locked?"stays locked and ":""}is unchanged. Concept only, not construction guidance.`:
+        batchProposal?"Both changes or neither. Only the affected exterior walls change. Room names, the recorded site approach and existing windows stay as they are. No frame or glazing is added.":
         roomLinkProposal?`Only the shared room divider is cut. The exterior ${project.policy?.exterior_locked?"stays locked and ":""}is unchanged. Covered-walk openings remain unchanged.`:
         resizeProposal?"The court stays open. Rooms and covered walk adjust inside the unchanged exterior enclosure; exterior openings stay fixed.":
         widthProposal?(project.model.glazing?.some(g=>g.opening===op.opening)?
@@ -1955,10 +1990,11 @@ $("plan-form").addEventListener("submit",async e=>{
       $("preview-change").hidden=false;
       showGeometryProposal(true);
     }
-    chatSay((entryProposal||windowProposal||groupProposal||widthProposal||resizeProposal)&&Array.isArray(result.warnings)?result.warnings.join(" "):"");
+    chatSay((entryProposal||windowProposal||batchProposal||groupProposal||widthProposal||resizeProposal)&&Array.isArray(result.warnings)?result.warnings.join(" "):"");
     status(op.type==="rules_update"?"Proposed: lock exterior. No change yet. Save to apply.":
       entryProposal?`Proposed entrance: ${op.from_side} → ${op.to_side}. No change yet. Save to apply.`:
       windowProposal?`Proposed aperture ${op.opening}. No change yet. Save to apply.`:
+      batchProposal?"Combined entrance and window preview. No change yet. Save both or cancel. ":
       courtFrameProposal?`Proposed timber grid for ${op.opening}. No change yet. Save to apply.`:
       groupProposal?"Two-window move proposed. No change yet. Save to apply.":
       glazingProposal?`Six panes proposed for ${op.opening}. No change yet. Save to apply.`:
@@ -1976,7 +2012,7 @@ $("plan-form").addEventListener("submit",async e=>{
     if(entryClarification?.requestId===requestId)$("entry-clarification-options").querySelector("button")?.focus();
     if(courtOptions?.requestId===requestId)$("court-alternative-options").querySelector("button")?.focus();
     if(roomLinkChoice?.requestId===requestId)$("room-link-choice-station").focus({preventScroll:true});
-    if(requestId===chatProposalSerial&&(courtyardWidthReview()||courtyardScreenReview()||courtyardRoomLinkReview())&&window.matchMedia("(max-width: 700px)").matches)
+    if(requestId===chatProposalSerial&&(courtyardWidthReview()||courtyardScreenReview()||courtyardRoomLinkReview()||courtyardBatchReview())&&window.matchMedia("(max-width: 700px)").matches)
       $("instruction-preview").scrollIntoView({block:"nearest"});
   }
 });
@@ -1990,6 +2026,7 @@ $("chat-save").addEventListener("click",async()=>{
 function paintCourtyardPlan(){
   const entry=showProposedGeometry?courtyardEntryReview():null;
   const window=showProposedGeometry?courtyardWindowReview():null;
+  const batch=showProposedGeometry?courtyardBatchReview():null;
   const frame=showProposedGeometry?courtyardFrameReview():null;
   const group=showProposedGeometry?courtyardGroupReview():null;
   const glasses=showProposedGeometry?courtyardGlazingReview():null;
@@ -1998,11 +2035,12 @@ function paintCourtyardPlan(){
   const screen=showProposedGeometry?courtyardScreenReview():null;
   const resize=showProposedGeometry?courtyardResizeReview():null;
   const roomLink=showProposedGeometry?courtyardRoomLinkReview():null;
-  const graph=snapshotReview?.model||courtyardReview?.model||entry?.model||window?.model||frame?.model||group?.model||glasses?.model||roof?.model||width?.model||screen?.model||resize?.model||roomLink?.model||courtyardGraph();
+  const graph=snapshotReview?.model||courtyardReview?.model||entry?.model||window?.model||batch?.model||frame?.model||group?.model||glasses?.model||roof?.model||width?.model||screen?.model||resize?.model||roomLink?.model||courtyardGraph();
   const reference=snapshotReview||courtyardReview?null:underlayReview?.record||project?.underlay||null;
   const target=$("courtyard-plan-view");
   try{renderCourtyardPlan(target,graph,{revision:project?.revision,proposed:Boolean(courtyardReview||snapshotReview||entry||window||frame||group||glasses||roof||width||screen),snapshotPreview:Boolean(snapshotReview),authoringPreview:Boolean(snapshotReview?.authoring),
-    formerEntrance:entry?courtyardGraph():null,windowProposal:window?reviewedChat.operation.opening:null,frameProposal:Boolean(frame),
+    formerEntrance:entry||batch?courtyardGraph():null,windowProposal:batch?reviewedChat.operation.steps[1].opening:window?reviewedChat.operation.opening:null,frameProposal:Boolean(frame),
+    combinedProposal:Boolean(batch),
     groupWindows:group?reviewedChat.operation.members.map(m=>m.opening):width?[reviewedChat.operation.opening]:[],
     glassProposal:Boolean(glasses),roofProposal:Boolean(roof),widthProposal:Boolean(width),screenProposal:Boolean(screen),
     priorCourt:resize?project.model.court.rect_mm:null,roomLinkProposal:Boolean(roomLink),reference,referencePreview:Boolean(reference&&underlayReview)});}
@@ -2493,7 +2531,7 @@ function roomRoofProjection(graph){
 }
 
 /* Render the validated courtyard-ring-v1 graph in a common world-mm viewport. */
-function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEntrance=null,windowProposal=null,frameProposal=false,groupWindows=[],glassProposal=false,roofProposal=false,widthProposal=false,screenProposal=false,snapshotPreview=false,authoringPreview=false,priorCourt=null,roomLinkProposal=false,reference=null,referencePreview=false}={}) {
+function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEntrance=null,windowProposal=null,frameProposal=false,groupWindows=[],glassProposal=false,roofProposal=false,widthProposal=false,screenProposal=false,snapshotPreview=false,authoringPreview=false,priorCourt=null,roomLinkProposal=false,combinedProposal=false,reference=null,referencePreview=false}={}) {
   const doc=target.ownerDocument, ns='http://www.w3.org/2000/svg';
   const make=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;};
   const svg=(tag,attrs,text)=>{const n=doc.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text)n.textContent=text;return n;};
@@ -2514,6 +2552,7 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
     glassProposal?`Proposed glazing · based on revision ${revision} · not saved`:
     groupWindows.length?`Proposed two-window move · based on revision ${revision} · not saved`:
     frameProposal?`Proposed timber grid · based on revision ${revision} · not saved`:
+    combinedProposal?`Proposed entrance and window · based on revision ${revision} · not saved`:
     windowProposal?`Proposed window aperture · based on revision ${revision} · not saved`:
     formerEntrance?`Proposed entrance move · based on revision ${revision} · not saved`:
     proposed?'Proposed courtyard plan (not saved)':`Courtyard plan · saved revision ${revision}`;
@@ -2587,10 +2626,13 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
     const [x,y]=center(r);
     const [dx,dy]={north:[0,1],east:[1,0],south:[0,-1],west:[-1,0]}[side];
     const id=closed?'former-entrance':'current-entrance';
-    if(formerEntrance)draw(annotation,r,{'data-entry-detail':id,fill:closed?'#a94a19':'#d6f0e6',
+    const overlappingWindow=combinedProposal&&closed&&graph.windows?.some(w=>w.id===windowProposal&&w.host===portal.host&&
+      w.center_mm+w.width_mm/2>lo&&w.center_mm-w.width_mm/2<hi);
+    if(formerEntrance)draw(annotation,r,{'data-entry-detail':id,fill:closed?(overlappingWindow?'none':'#a94a19'):'#d6f0e6',
       stroke:closed?'#a94a19':'#155b49','stroke-width':size/10,
       'stroke-dasharray':closed?`${size/4} ${size/7}`:'none'});
-    annotation.append(text(x+dx*pad*.36,y+dy*pad*.36,caption,{'data-plan-entry':id,'data-side':side,
+    const offset=overlappingWindow?.70:.36;
+    annotation.append(text(x+dx*pad*offset,y+dy*pad*offset,caption,{'data-plan-entry':id,'data-side':side,
       'font-weight':700,'font-size':formerEntrance?size*.72:size,fill:closed?'#893300':'#155b49'}));
   }
   for(const wall of graph.walls){
@@ -2644,7 +2686,7 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
   if(formerEntrance){
     const prior=formerEntrance.portals.find(p=>p.id==='portal_entry');
     const wall=graph.walls.find(w=>w.id===prior?.host);
-    if(prior&&wall)entryMark(wall.rect_mm,prior,formerEntrance.input.entry_side,'CLOSE ENTRY',true);
+    if(prior&&wall)entryMark(wall.rect_mm,prior,formerEntrance.input.entry_side,combinedProposal?'OLD ENTRY':'CLOSE ENTRY',true);
   }
   const screen=graph.interior_screen, screenNotes=[];
   if(screen){

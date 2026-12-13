@@ -215,10 +215,10 @@ def validate_saved_review(record, model, revision, operation):
     elif current["source"]=="restored_revision":
         restored_from=current.get("restored_from")
         if (type(restored_from) is not int or not 1<=restored_from<revision
-                or operation["type"]=="courtyard_entry_relocate"):
+                or operation["type"] in ("courtyard_entry_relocate","courtyard_entry_window_batch")):
             raise CourtyardError("Invalid historical entrance provenance.")
         expected["current_entry"]={"side":actual,"source":"restored_revision","restored_from":restored_from}
-    elif current["source"]!="reviewed_initial" or operation["type"]=="courtyard_entry_relocate" or actual!=initial:
+    elif current["source"]!="reviewed_initial" or operation["type"] in ("courtyard_entry_relocate","courtyard_entry_window_batch") or actual!=initial:
         raise CourtyardError("Saved initial entrance evidence is invalid.")
     if record!=expected:
         raise CourtyardError("Saved courtyard review evidence differs from canonical values.")
