@@ -34,6 +34,8 @@ remove the partition to create another saved revision. See the
 python -m unittest discover -s tests -v
 ```
 
+For the synthetic measured-courtyard engineering gate, see [local developer acceptance](docs/courtyard-local-acceptance.md).
+
 ## Scope
 
 - Editable walls, slab, and rectangular openings in a constrained one-storey envelope.
