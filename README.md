@@ -1,0 +1,43 @@
+# Archi
+
+Archi is an independently built CAD workspace prototype. It converts dimensioned
+rectangular-room drawings into editable solid models and coordinated sheets.
+It runs on localhost and is not ready for general drawing intake or construction use.
+
+## Run locally
+
+Requires Python 3.12 with a supported CadQuery wheel. Tesseract with English data
+is optional for the supported image-only drawing profile.
+
+```sh
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python tests/sample_drawing.py example.pdf
+python archi/app.py --host 127.0.0.1 --port 8765 --data ./local-projects
+```
+
+Open http://127.0.0.1:8765 and upload the generated PDF. In the scoped edit panel,
+enter `Move D01 300 mm east`, preview the proposed change, then apply it. Download
+the STEP, GLB, or 1:50 plan and section sheets. Restore revision 1 to verify history.
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+## Scope
+
+- Editable walls, slab, and rectangular openings in constrained drawing profiles.
+- Exact, revision-checked opening moves. A bounded local parser previews a single
+  plain-English move; it does not guess units or directions, use a model, or commit
+  changes itself.
+- Browser solid preview, independently generated PDF sheets, STEP, GLB, and restore.
+- Optional unverified GPT-6.3 Astra extraction cross-check for vector drawings,
+  enabled only when `STUDIO_ASTRA_VERIFY=1` and an API key is configured.
+  It sends extracted text to the API and can incur charges. Do not enable it on
+  confidential drawings without permission. No API calls occur by default.
+
+Archi does not support arbitrary PDFs, native Revit/Grasshopper interoperability,
+or construction-grade documents yet. The local service has no account or tenant
+isolation; do not expose it publicly. Third-party benchmark materials and
+credentials are not part of this repository.
