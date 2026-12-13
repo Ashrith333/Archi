@@ -58,6 +58,30 @@ def export_query(raw, current_revision, kind):
         raise InputError("Choose one or more distinct layer IDs: south, north, east, west, slab.")
     return int(wanted[0]), tuple(key for key in LAYER_LABELS if key in keys)
 
+SECTION_DECIMAL = re.compile(r"[+-]?(?:[0-9]{1,7}(?:\.[0-9]{1,9})?|\.[0-9]{1,9})")
+
+def section_query(raw, current_revision):
+    try:
+        query = parse_qs(raw, keep_blank_values=True, strict_parsing=True,
+                         errors="strict", max_num_fields=3)
+    except ValueError:
+        raise InputError("Invalid section options. Use axis, coordinate_mm, and optionally revision.") from None
+    if set(query)-{"axis","coordinate_mm","revision"} or any(len(value)!=1 for value in query.values()):
+        raise InputError("Use one axis, one coordinate_mm, and at most one revision.")
+    axis = query.get("axis", [""])[0]
+    if axis not in ("x","y","z"):
+        raise InputError("Section axis must be x, y, or z.")
+    value = query.get("coordinate_mm", [""])[0]
+    if not SECTION_DECIMAL.fullmatch(value):
+        raise InputError("Section coordinate_mm must be a finite decimal in millimetres.")
+    coordinate = float(value)
+    if not -1_000_000 <= coordinate <= 1_000_000:
+        raise InputError("Section coordinate_mm exceeds the local CAD bounds.")
+    rev = query.get("revision", [str(current_revision)])[0]
+    if not re.fullmatch(r"[1-9][0-9]{0,10}", rev):
+        raise InputError("Invalid revision.")
+    return axis, coordinate, int(rev)
+
 def integer(v,name):
     if type(v) is not int or v < 1:
         raise InputError(name+" must be a positive integer.")
@@ -180,7 +204,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -188,6 +212,14 @@ class Handler(BaseHTTPRequestHandler):
         if method=="GET":
             if not action:
                 self.json(capabilities(read_rev(project,n))); return
+            if action=="section":
+                axis,coordinate,revision=section_query(u.query,n)
+                model=read_rev(project,revision)["model"]
+                from section_view import cut_section
+
+                with LOCK:
+                    output=cut_section(solids(model),axis=axis,coordinate_mm=coordinate,revision=revision)
+                self.json(output); return
             if action.startswith("export/"):
                 kind=action.split("/")[1]
                 revision,layers=export_query(u.query,n,kind)

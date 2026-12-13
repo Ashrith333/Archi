@@ -126,6 +126,85 @@ async function request(url,options={}){
 }
 const send=(url,d)=>request(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});
 function route(suffix=""){return `/api/projects/${project.id}${suffix}`;}
+let sectionRequest=0;
+const sectionPanel=$("section-tools"), sectionSvg=$("section-diagram");
+const sectionAxis=$("section-axis"), sectionPosition=$("section-position"), sectionRevision=$("section-revision");
+const sectionStatus=$("section-status"), sectionLayers=$("section-layers");
+function sectionSuggestion(){
+  if(!project)return;
+  const model=project.model;
+  const size={x:model.length,y:model.depth,z:model.height}[sectionAxis.value];
+  sectionPosition.value=String(Math.round(size*0.53*1000)/1000);
+}
+function clearSection(message="Choose a plane and coordinate."){
+  sectionRequest++;
+  sectionSvg.replaceChildren();sectionSvg.setAttribute("hidden","");
+  sectionLayers.replaceChildren();sectionLayers.hidden=true;
+  sectionStatus.textContent=message;
+  sectionStatus.dataset.error="false";
+  $("section-run").disabled=!project;
+}
+function setSectionOpen(open){
+  sectionPanel.hidden=!open;
+  $("view-section").setAttribute("aria-expanded",String(open));
+  if(open)sectionAxis.focus({preventScroll:true});
+}
+$("view-section").addEventListener("click",()=>setSectionOpen(sectionPanel.hidden));
+sectionAxis.addEventListener("change",()=>{sectionSuggestion();clearSection();});
+for(const control of [sectionPosition,sectionRevision])control.addEventListener("input",()=>clearSection());
+function presentSection(data){
+  const grouped=new Map(), coords=[];
+  for(const loop of data.paths||[]){
+    if(!Array.isArray(loop.points_mm)||loop.points_mm.length<3||
+       !loop.points_mm.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))continue;
+    coords.push(...loop.points_mm);
+    const key=JSON.stringify([loop.layer,loop.region]);
+    const existing=grouped.get(key)||{layer:loop.layer,loops:[]};
+    existing.loops.push(loop.points_mm);grouped.set(key,existing);
+  }
+  if(!coords.length)throw Error("No closed section contour was returned.");
+  const xs=coords.map(p=>p[0]), ys=coords.map(p=>-p[1]);
+  const left=Math.min(...xs), top=Math.min(...ys), width=Math.max(...xs)-left, height=Math.max(...ys)-top;
+  const pad=Math.max(width,height,1)*.08;
+  sectionSvg.setAttribute("viewBox", [left-pad,top-pad,width+2*pad,height+2*pad].join(" "));
+  sectionSvg.dataset.revision=data.source_revision;
+  sectionSvg.dataset.areaMm2=data.section_area_mm2;
+  sectionSvg.dataset.axis=data.plane.axis;
+  const colors={north:"#a7c1b8",east:"#bed2c8",south:"#9db8ad",west:"#c1d6cc",slab:"#7eaa9c"};
+  const paths=[];
+  for(const {layer,loops} of grouped.values()){
+    const node=document.createElementNS("http://www.w3.org/2000/svg","path");
+    node.dataset.layer=String(layer);
+    node.setAttribute("d",loops.map(loop=>"M "+loop.map(([u,v])=>u+" "+(-v)).join(" L ")+" Z").join(" "));
+    node.setAttribute("fill-rule","evenodd");
+    node.setAttribute("fill",colors[layer]||"#a7c1b8");
+    paths.push(node);
+  }
+  sectionSvg.replaceChildren(...paths);
+  sectionSvg.removeAttribute("hidden");
+  const format=new Intl.NumberFormat(undefined,{maximumFractionDigits:4});
+  const area=n=>format.format(Number(n)/1e6)+" m²";
+  sectionLayers.replaceChildren(...Object.entries(data.layer_area_mm2||{}).map(([layer,n])=>{
+    const li=document.createElement("li");li.textContent=layerLabel(layer)+": "+area(n);return li;
+  }));
+  sectionLayers.hidden=false;
+  const plane=data.plane;
+  sectionStatus.textContent=`Revision ${data.source_revision} · ${String(plane.axis).toUpperCase()} = ${format.format(plane.coordinate_mm)} mm · ${String(plane.u_world_axis).toUpperCase()}–${String(plane.v_world_axis).toUpperCase()} view · Cut area ${area(data.section_area_mm2)}`;
+}
+$("section-form").addEventListener("submit",async e=>{
+  e.preventDefault();
+  if(!project||busy)return;
+  const token=++sectionRequest;
+  $("section-run").disabled=true;sectionStatus.dataset.error="false";
+  sectionStatus.textContent="Slicing exact solid geometry…";
+  sectionSvg.setAttribute("hidden","");sectionLayers.hidden=true;
+  try{
+    const query=new URLSearchParams({axis:sectionAxis.value,coordinate_mm:sectionPosition.value,revision:sectionRevision.value});
+    const data=await request(route("/section")+"?"+query);
+    if(token===sectionRequest)presentSection(data);
+  }catch(err){if(token===sectionRequest){sectionStatus.textContent=err.message;sectionStatus.dataset.error="true";}}
+  finally{if(token===sectionRequest)$("section-run").disabled=false;}
+});
 async function load(data){
   const reset=project?.id!==data.id;
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
@@ -137,6 +216,10 @@ async function load(data){
   }
   $("revision").textContent="REVISION "+data.revision;
   $("revision").dataset.revision=data.revision;
+  $("view-section").disabled=false;
+  sectionRevision.max=data.revision;sectionRevision.value=data.revision;
+  if(reset||!sectionPosition.value)sectionSuggestion();
+  clearSection("Choose a plane and coordinate for this revision.");
   $("result").hidden=false;
   $("opening").replaceChildren(...data.model.openings.map(o=>new Option(`${o.id} · ${o.wall} · center ${o.center} mm`,o.id)));
   $("restore-revision").max=data.revision;

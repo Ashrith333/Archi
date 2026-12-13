@@ -55,6 +55,6 @@ or construction-grade documents yet. The local service has no account or tenant
 isolation; do not expose it publicly. Third-party benchmark materials and
 credentials are not part of this repository.
 
-See [workspace design and handoff](docs/workspace-design.md),
+See [exact section viewing](docs/sections.md), [workspace design and handoff](docs/workspace-design.md),
 [verification and build choices](docs/engineering-baseline.md), and
 [public release gates](docs/release-gates.md).
