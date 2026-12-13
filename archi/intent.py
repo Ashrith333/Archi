@@ -307,6 +307,9 @@ def operation_summary(operation):
         return "Enabled Keep exterior unchanged." if operation["exterior_locked"] else "Disabled Keep exterior unchanged."
     if kind=="import":
         return "Created the project."
+    if kind=="courtyard_court_resize":
+        l,d=operation["to_mm"]
+        return f"Resized the open court to {l:g} × {d:g} mm. Room and walk boundaries change; the outside enclosure stays fixed."
     if kind=="courtyard_underlay_add":
         return "Attached a read-only DXF control outline. Model geometry and native exports are unchanged."
     if kind=="courtyard_restore":

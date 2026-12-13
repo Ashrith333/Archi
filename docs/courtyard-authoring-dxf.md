@@ -20,3 +20,19 @@ In this table `<side>` is an uppercase cardinal direction. Supply individual pla
 - `WINDOW W12 SILL=90 HEIGHT=110` for each corresponding measured window mark (illustrated in a centimetre drawing).
 
 Archi measures the planar rectangles and checks them against the complete supported topology. Heights and window sill/head calculations come from declared notes, not inferred 3D survey data. Missing, extra, conflicting, or unsupported entities stop intake. Preview compares the normalized plan and measurements before the explicitly reviewed local file creates a project. The original DXF and its author fields are not stored. Native exports are generated from the reviewed model, not copies of the source CAD.
+
+## Editing the centered open court
+
+On a project created through this profile, a complete command such as
+`Resize the open court to 4.6 m east-west by 270 cm north-south` proposes
+new clear dimensions. The preview shows the affected solids and room areas.
+The outside footprint, exterior walls, entry and window apertures do not
+move. The inner walk-facing walls, canopy and room/court boundaries may
+change; the original source dimensions and archive stay tied to intake.
+
+The coarse exterior lock protects the open-walk boundaries and blocks this
+operation. Unlock it explicitly only if those changes are wanted. You may
+retain an Enclosure group lock on the unchanged outer solids. Other layer
+locks still apply; a Walk lock, an existing separate room roof, or resulting
+clearance conflicts may block the resize. Sign and save adds a new
+revision; restore still respects current locks.

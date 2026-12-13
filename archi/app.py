@@ -24,6 +24,7 @@ from window_assembly import PROFILE as FRAME_PROFILE, PRESET as FRAME_PRESET, la
 import courtyard_interior as interior
 import courtyard_underlay as underlay
 import courtyard_authoring as authoring
+import courtyard_resize as court_resize
 import courtyard_snapshot as snapshot
 import layer_locks
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
@@ -124,7 +125,7 @@ def capabilities(revision):
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
-        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"courtyard_underlay":True,"courtyard_snapshot":True,"structural_edit":False,"restore":True,"courtyard_restore":True,
+        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"courtyard_court_resize":revision["source"]["kind"]==authoring.SOURCE and not model.get("room_roof"),"courtyard_underlay":True,"courtyard_snapshot":True,"structural_edit":False,"restore":True,"courtyard_restore":True,
                                            "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_width":True,"courtyard_window_capacity":WINDOW_CAP,"courtyard_window_per_host_capacity":WINDOW_HOST_CAP,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     if is_courtyard(model):
@@ -938,6 +939,12 @@ class Handler(BaseHTTPRequestHandler):
                     require_exterior_editable(active)
                     model,operation=relocate_entry(head["model"],side)
                     notes=entry_approach_warning(model,context_for(head))
+                elif target_court:=court_resize.recognize(instruction):
+                    if head["source"]["kind"]!=authoring.SOURCE:
+                        raise InputError("Court resize requires a measured courtyard DXF project.")
+                    if active["exterior_locked"]:
+                        raise InputError("The exterior is locked. The court resize changes room-to-open-walk boundaries; use Unlock exterior to review it.")
+                    model,operation=court_resize.prepare(head["model"],target_court)
                 elif screen_request:=interior.parse_interior(instruction):
                     model,operation=interior.prepare(head["model"],screen_request)
                     interior.check_scope(head["model"],model)
@@ -968,7 +975,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise InputError("That W mark remains reserved by the project history. Choose a new mark.")
                     model,operation=add_courtyard_window(head["model"],request)
                 else:
-                    raise InputError("Specify a courtyard entrance move, an exterior aperture, one named window width, a timber grid, glazing for one framed mark, a two-window move, a concept room roof, or one in-room screen or passage edit.")
+                    raise InputError("Specify a courtyard entrance move, an exterior aperture, one named window width, a timber grid, glazing for one framed mark, a two-window move, a concept room roof, a measured open court resize, or one in-room screen or passage edit.")
                 review_models=[head["model"],model]
             elif style:=parse_window_style(instruction,head["model"]):
                 require_exterior_editable(active)
@@ -988,7 +995,7 @@ class Handler(BaseHTTPRequestHandler):
             token=chat_token(pid,n,instruction,operation,review_models=review_models)
             if apply and not hmac.compare_digest(supplied,token):
                 raise InputError("This proposal cannot be used for that instruction and revision. Review a new proposal.")
-            if review_models is not None and (model.get("windows") or model.get("room_roof") or model.get("interior_screen")):
+            if review_models is not None and (model.get("windows") or model.get("room_roof") or model.get("interior_screen") or operation["type"]==court_resize.TYPE):
                 from courtyard_window_sheets import drawing_preflight
                 drawing_preflight(model,n)
                 if model.get("room_roof") and roof_export_ready("drawing-set"):
@@ -1000,6 +1007,9 @@ class Handler(BaseHTTPRequestHandler):
                     summary=operation_summary(operation)
                 elif operation["type"]=="courtyard_window_glaze":
                     preview=courtyard_glazing_preview(head["model"],model,operation,n)
+                    summary=operation_summary(operation)
+                elif operation["type"]==court_resize.TYPE:
+                    preview=court_resize.preview(head["model"],model,operation,n)
                     summary=operation_summary(operation)
                 elif operation["type"] in ("courtyard_interior_screen_add","courtyard_interior_passage_move"):
                     preview=interior.preview(head["model"],model,operation,n)
@@ -1112,8 +1122,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise InputError("Choose an earlier revision, not the current revision.")
             historical=read_project_revision(self.server.data,pid,target,include_provenance=True)
             after=historical["model"]
-            if (head["source"]!=historical["source"]
-                    or any(before["input"][k]!=after["input"][k] for k in ("dimensions_mm","room_names"))):
+            if head["source"]["kind"]==authoring.SOURCE:
+                consistent=(court_resize.unchanged_baseline(before,after)
+                            and head["authoring_provenance"]==historical.get("authoring_provenance"))
+            else:
+                consistent=all(before["input"][k]==after["input"][k] for k in ("dimensions_mm","room_names"))
+            if head["source"]!=historical["source"] or not consistent:
                 raise InputError("That revision does not preserve this project's original reviewed source.")
             original,other=head.get("courtyard_review",{}),historical.get("courtyard_review",{})
             if {k:v for k,v in original.items() if k!="current_entry"}!={k:v for k,v in other.items() if k!="current_entry"}:

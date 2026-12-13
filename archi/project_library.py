@@ -14,6 +14,7 @@ from intent import move_context, operation_summary
 import courtyard_interior as interior
 import courtyard_underlay as underlay
 import courtyard_authoring as authoring
+import courtyard_resize as court_resize
 import courtyard_snapshot as snapshot
 from rules import policy_for
 from layer_locks import target as layer_lock_target, catalog as layer_lock_catalog
@@ -205,6 +206,12 @@ def _operation(op,n):
         return {"type":kind,"target":{"kind":k,"id":i},"locked":op["locked"]}
     if kind=="courtyard_underlay_add" and n>1 and op.get("profile")==underlay.PROFILE:
         return {"type":kind,"profile":underlay.PROFILE}
+    if kind==court_resize.TYPE and n>1 and op.get("origin")=="chat":
+        a,b=op.get("from_mm"),op.get("to_mm")
+        if (not all(isinstance(pair,list) and len(pair)==2 and all(_is_number(v,30_000) and v>=800 for v in pair)
+                    for pair in (a,b)) or max(abs(x-y) for x,y in zip(a,b))<=1e-6):
+            raise _BadRecord("Invalid measured court resize operation.")
+        return {"type":kind,"origin":"chat","from_mm":a,"to_mm":b}
     if kind=="courtyard_restore":
         r=op.get("restored_from")
         if type(r) is int and 0<r<n:
@@ -367,8 +374,12 @@ def _manifest(project, pid, n, *, include_provenance=False):
             validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
-        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore","courtyard_underlay_add"):
+        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore","courtyard_underlay_add",court_resize.TYPE):
             raise _BadRecord("This courtyard schema does not support the archived operation.")
+        if operation["type"]==court_resize.TYPE and (
+                not is_courtyard(model) or _source_kind(doc["source"])!=authoring.SOURCE
+                or model.get("room_roof") or court_resize.dims(model)!=operation["to_mm"]):
+            raise _BadRecord("Measured court resize operation conflicts with its archived model or source.")
         if operation["type"]=="courtyard_restore" and not is_courtyard(model):
             raise _BadRecord("Courtyard restore requires a courtyard project.")
         if operation["type"] in ("courtyard_interior_screen_add","courtyard_interior_passage_move"):
@@ -414,7 +425,7 @@ def _manifest(project, pid, n, *, include_provenance=False):
             if not set(operation["openings"])<=wall_marks & frames:
                 raise _BadRecord("Window assembly operation disagrees with the saved geometry.")
         rule=policy_for(doc)
-        if operation["type"] in ("courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply") and rule["exterior_locked"]:
+        if operation["type"] in ("courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply",court_resize.TYPE) and rule["exterior_locked"]:
             raise _BadRecord("A courtyard exterior change cannot occur while exterior is locked.")
         if operation["type"]=="layer_lock_update":
             key=layer_lock_target(operation["target"])
@@ -545,6 +556,8 @@ def _project_history(root,pid,*,chat=False):
                         row["exterior_locked"]=operation["exterior_locked"]
                     if operation["type"]=="courtyard_entry_relocate":
                         row.update(from_side=operation["from_side"],to_side=operation["to_side"])
+                    if operation["type"]==court_resize.TYPE:
+                        row.update(from_mm=operation["from_mm"],to_mm=operation["to_mm"])
                     if operation["type"]=="courtyard_underlay_add":
                         row["profile"]=underlay.PROFILE
                     if operation["type"]=="courtyard_interior_screen_add":
