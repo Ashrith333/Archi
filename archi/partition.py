@@ -1,4 +1,4 @@
-"""Validated freestanding interior partitions for the rectangular authoring graph."""
+"""Validated explicit interior partitions for the rectangular authoring graph."""
 from __future__ import annotations
 
 import math
@@ -31,6 +31,26 @@ def partition_layer_id(mark):
     return "partition_"+mark.lower()
 
 
+def _validate_spanning(graph, part, footprint):
+    """Confirm exact full-span butt ends and avoid every exterior aperture band."""
+    t,L,D=graph["thickness"],graph["length"],graph["depth"]
+    x0,y0,x1,y1=footprint
+    if part["axis"]=="x":
+        aligned=x0==t and x1==L-t and t+_EPS<y0<y1<D-t-_EPS
+        hosts,lo,hi=("west","east"),y0,y1
+    else:
+        aligned=y0==t and y1==D-t and t+_EPS<x0<x1<L-t-_EPS
+        hosts,lo,hi=("south","north"),x0,x1
+    if not aligned:
+        raise InputError("Spanning divider requires exact opposite inner-face endpoints and positive corner clearance.")
+    for aperture in graph["openings"]:
+        if aperture["wall"] in hosts:
+            left=aperture["center"]-aperture["width"]/2
+            right=aperture["center"]+aperture["width"]/2
+            if lo<=right+_EPS and left<=hi+_EPS:
+                raise InputError(f'Spanning divider join cannot meet the projected exterior opening band {aperture["id"]}.')
+
+
 def validate_partitions(graph):
     parts=graph.get("partitions",[])
     if not isinstance(parts,list) or len(parts)>_MAX_PARTITIONS:
@@ -40,7 +60,7 @@ def validate_partitions(graph):
     door_ids={item["id"] for item in graph["openings"]}
     t,L,D=graph["thickness"],graph["length"],graph["depth"]
     for p in parts:
-        if not isinstance(p,dict) or not _PART_FIELDS<=p.keys() or set(p)-_PART_FIELDS-{"doorway"}:
+        if not isinstance(p,dict) or not _PART_FIELDS<=p.keys() or set(p)-_PART_FIELDS-{"doorway","topology"}:
             raise InputError("Partition requires ID, axis, start, end, centerline, thickness and height.")
         mark=p["id"]
         if not isinstance(mark,str) or not _P.fullmatch(mark) or mark in ids:
@@ -52,7 +72,11 @@ def validate_partitions(graph):
         if p["end"]-p["start"]<=_EPS or p["height"]>graph["height"]:
             raise InputError(f"{mark} must have increasing endpoints and not exceed envelope wall height.")
         x0,y0,x1,y1=partition_footprint(p)
-        if not (t+_EPS<x0<x1<L-t-_EPS and t+_EPS<y0<y1<D-t-_EPS):
+        if "topology" in p:
+            if p["topology"]!="spanning" or len(parts)!=1 or "doorway" not in p:
+                raise InputError("Envelope V3 permits one explicit spanning divider with one doorway and no other partitions.")
+            _validate_spanning(graph,p,(x0,y0,x1,y1))
+        elif not (t+_EPS<x0<x1<L-t-_EPS and t+_EPS<y0<y1<D-t-_EPS):
             raise InputError(f"{mark} must stay strictly inside the clear exterior-wall boundary.")
         for prior,(a,b,c,d) in outlines:
             if not (x1+_EPS<a or c+_EPS<x0 or y1+_EPS<b or d+_EPS<y0):
@@ -76,10 +100,10 @@ def validate_partitions(graph):
 
 
 def add_partition_solids(graph, built):
-    """Populate the named solids with validated freestanding partition B-reps.
+    """Populate the named solids with validated partition B-reps.
 
     Rectangle footprints are proven separate by validate_partitions, so the
-    exact rectangular bodies (minus bounded openings) cannot overlap.
+    exact bodies cannot overlap in volume. Spanning ends contact shell faces.
     """
     for p in validate_partitions(graph):
         mark=p["id"]

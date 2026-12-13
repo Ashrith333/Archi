@@ -39,7 +39,7 @@ _BRIEF_METHOD = "deterministic-written-brief-v1"
 _IFC_SCALES = {"mm": 1, "cm": 10, "m": 1000, "inch": 25.4, "inches": 25.4,
                "foot": 304.8, "feet": 304.8}
 _DXF_SCALES = {"mm": 1, "cm": 10, "m": 1000, "in": 25.4, "ft": 304.8}
-_DXF_PROFILES = ("ARCHI ENVELOPE V1", "ARCHI ENVELOPE V2")
+_DXF_PROFILES = ("ARCHI ENVELOPE V1", "ARCHI ENVELOPE V2", "ARCHI ENVELOPE V3")
 _WALL_IDS = {"south", "north", "west", "east"}
 _ASSET_LIMITS = {"mesh.json": 16*1024**2, "model.step": 64*1024**2,
                  "sheets.pdf": 16*1024**2, "model.glb": 32*1024**2}
@@ -390,6 +390,10 @@ def _manifest(project, pid, n, *, include_provenance=False):
             if "window_assemblies" in raw:
                 model["window_assemblies"]=raw["window_assemblies"]
             validate(model)
+            spanning=any(part.get("topology")=="spanning" for part in model.get("partitions",[]))
+            source_claim=_source(doc["source"],model,include_provenance=True)
+            if spanning!=(source_claim.get("dxf",{}).get("profile")=="ARCHI ENVELOPE V3"):
+                raise _BadRecord("Spanning divider requires matching authored Envelope V3 source evidence.")
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
         if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore","courtyard_underlay_add",court_resize.TYPE,room_link.TYPE,atomic.TYPE):

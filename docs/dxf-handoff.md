@@ -96,3 +96,27 @@ A separate parser reopened the presentation plan and checked the native
 wall layers and actual gaps. Invalid, unitless, incomplete, or out-of-profile
 uploads did not save a project. This is file-based validation, not a full
 AutoCAD Desktop test or proof that arbitrary DXF imports work.
+
+## Envelope V3: one measured spanning divider
+
+Envelope V3 is a separate, opt-in profile for an orthogonal one-storey shell
+with one interior divider and one threshold-free rectangular doorway. Use
+the same exact layers and notes as V2, with `ARCHI ENVELOPE V3` instead of V2
+and a single `SPANNING_PARTITION P17` note matching the partition mark.
+Do not supply other partitions. The divider must run precisely between
+opposite inner exterior wall faces, in X or Y, with positive corner
+clearance. The importer never snaps the end stations. A butt end cannot
+cross or touch the plan projection of any exterior opening on its host,
+even if the opening is above the divider. No room names, room geometry,
+structural detail, or door leaf is inferred.
+
+The ordinary DXF upload creates the first revision with the exterior locked.
+Review a signed doorway move in chat with its exact mark, distance, units
+and along-wall direction; the exterior stays locked. The typed partition
+controls cannot create or remove a spanning divider. Existing V1/V2
+freestanding geometry rules are unchanged.
+
+`dxf-model` exports a normalized millimetre V3 drawing for re-import as a
+new project, not a transfer of project history. The separate projected DXF
+and PDF are plan documentation, not authoring inputs. This profile does
+not infer an editable layout from an untagged DXF, DWG or survey.

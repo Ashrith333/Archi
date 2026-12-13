@@ -112,21 +112,25 @@ def _number(value):
 
 
 def write_dxf_exchange(model, path):
-    """Write a strict ASCII Archi Envelope V1 or V2 drawing for validated reimport."""
+    """Write a strict ASCII Archi Envelope V1, V2 or V3 drawing for validated reimport."""
     parts=model.get("partitions",[])
     if parts:
         validate(model)
+    spanning=next((part["id"] for part in parts if part.get("topology")=="spanning"),None)
+    profile=3 if spanning else 2 if parts else 1
     doc, msp = _new_drawing()
     length, depth = (model[k] for k in ("length", "depth"))
     doc.layers.new("ARCHI_OUTLINE", dxfattribs={"color": 7})
     _rectangle(msp, "ARCHI_OUTLINE", 0, 0, length, depth)
     doc.layers.new("ARCHI_NOTES", dxfattribs={"color": 8})
     notes = [
-        "ARCHI ENVELOPE V2" if parts else "ARCHI ENVELOPE V1", "FFL=0",
+        f"ARCHI ENVELOPE V{profile}", "FFL=0",
         f"WALL_THICKNESS={_number(model['thickness'])}",
         f"WALL_HEIGHT={_number(model['height'])}",
         f"SLAB_THICKNESS={_number(model['slab'])}",
     ]
+    if spanning:
+        notes.append(f"SPANNING_PARTITION {spanning}")
     if not model["openings"]:
         notes.append("OPENINGS=NONE")
     for opening in model["openings"]:

@@ -2291,6 +2291,9 @@ action("restore-form","Restoring the selected revision…",()=>send(route("/rest
 const partitionMode=$("partition-mode"), partitionChoice=$("partition-choice"), partitionAxis=$("partition-axis");
 const partitionForm=$("partition-add"), partitionChange=$("partition-change");
 const partitionStatus=$("partition-status");
+const partitionIntro=$("partition-tools").querySelector(".partition-note");
+const partitionDefaultIntro=partitionIntro.textContent;
+let partitionModeBeforeSpanning=null;
 function partitionSay(message,error=false){
   partitionStatus.textContent=message;
   partitionStatus.dataset.error=String(error);
@@ -2314,6 +2317,20 @@ function refreshPartitionChoice(){
     `${p.doorway.id} is at ${p.doorway.center} mm on ${p.axis.toUpperCase()}. Positive increases the coordinate.`:"";
 }
 function refreshPartitionMode(){
+  const spanning=!isHistorical(project)&&Boolean(project?.model?.partitions?.some(p=>p.topology==="spanning"));
+  for(const option of partitionMode.options){
+    option.hidden=option.disabled=spanning&&option.value!=="move";
+  }
+  if(spanning){
+    partitionModeBeforeSpanning??=partitionMode.value||"add";
+    partitionMode.value="move";
+  }else if(partitionModeBeforeSpanning!==null){
+    partitionMode.value=partitionModeBeforeSpanning;
+    partitionModeBeforeSpanning=null;
+  }
+  partitionIntro.textContent=spanning?
+    "The authored divider stays fixed. Move its doorway without changing the exterior.":
+    partitionDefaultIntro;
   const mode=partitionMode.value, isAdd=mode==="add", isMove=mode==="move";
   const list=(project?.model.partitions||[]).filter(p=>!isMove||p.doorway);
   const selected=partitionChoice.value;

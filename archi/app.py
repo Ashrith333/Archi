@@ -450,6 +450,8 @@ def partition_edit(old, action, body):
         if body.keys()!={"revision","partition"} or not isinstance(body["partition"],dict):
             raise InputError("Supply one typed partition and the current revision.")
         new=body["partition"]
+        if "topology" in new:
+            raise InputError("The spanning divider is authored only through an explicit Envelope V3 DXF.")
         mark=new.get("id")
         if not valid_partition_mark(mark) or mark in registry["parts"]:
             raise InputError("Choose a new distinct partition mark such as P01. Previously used marks are reserved.")
@@ -472,6 +474,8 @@ def partition_edit(old, action, body):
         if part is None:
             raise InputError("That partition is not present in the current revision.")
         if mode=="remove":
+            if part.get("topology")=="spanning":
+                raise InputError("Removing the authored spanning divider is not supported.")
             if body.keys()!={"revision"}:
                 raise InputError("Partition removal accepts only the current revision.")
             items.remove(part)
@@ -783,6 +787,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 draft={"id":pid,"revision":1,"model":model,"warnings":warnings,"planner":planner,
                        "source":source,"operation":{"type":"import"}}
+                if source.get("kind")=="dxf" and source.get("dxf",{}).get("profile")=="ARCHI ENVELOPE V3":
+                    draft["policy"]={"exterior_locked":True}
                 if reviewed_data is not None:
                     draft["courtyard_review"]=reviewed_data
                 return commit(project,draft)
@@ -1619,7 +1625,8 @@ class Handler(BaseHTTPRequestHandler):
                 elif kind=="dxf" and is_courtyard(model):
                     name=f"archi-courtyard-plan-r{revision}.dxf"
                 elif kind=="dxf-model" and model.get("partitions"):
-                    name="archi-envelope-v2.dxf"
+                    profile=3 if any(part.get("topology")=="spanning" for part in model["partitions"]) else 2
+                    name=f"archi-envelope-v{profile}.dxf"
                 extra={"Content-Disposition":f'attachment; filename="{name}"'} if kind!="mesh" else None
                 self.send_bytes(body,mime,headers=extra); return
         if method=="POST" and action=="context":
