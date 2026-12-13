@@ -50,7 +50,8 @@
       </form>
       <div id="brief-tools" class="brief-tools" hidden>
         <form id="brief-form">
-          <label for="brief-input">Describe a rectangular shell with exact dimensions</label>
+          <label for="brief-input">Describe a rectangular shell or courtyard concept with exact dimensions</label>
+          <button id="courtyard-example" type="button">Use courtyard example</button>
           <textarea id="brief-input" rows="5" maxlength="2000" required placeholder="Rectangular shell 6.4 m by 4.4 m; walls 180 mm thick and 2.9 m high; slab 160 mm thick"></textarea>
           <button id="brief-preview" type="submit">Preview brief</button>
         </form>
@@ -61,7 +62,7 @@
     </section>
     <section class="sidebar-section assistant-section" aria-label="Instruction and exact edit">
       <div class="section-title"><h2>Chat with this model</h2></div>
-      <p>Move an opening or add a timber grid. Review before saving.</p>
+      <p id="edit-capability">Move an opening or add a timber grid. Review before saving.</p>
       <details id="project-rules" class="project-rules">
         <summary>Project rules <span id="rule-lock-chip" class="rule-chip" hidden>Exterior locked</span></summary>
         <p id="rules-description" class="subtle"></p>
@@ -140,6 +141,7 @@
     <div class="canvas-head">
       <div class="canvas-tabs" aria-label="Workspace views">
         <button id="workspace-model" type="button" aria-pressed="true">Model</button>
+        <button id="workspace-plan" type="button" aria-pressed="false" hidden>Plan</button>
         <button id="workspace-sheets" type="button" aria-pressed="false" disabled>Sheets</button>
       </div>
       <div class="revision-tools"><span id="proposal-badge" class="badge proposal-badge" hidden>UNSAVED PREVIEW</span><span id="revision" class="badge">NO REVISION</span>
@@ -158,6 +160,7 @@
       <div id="no-layers" class="empty-state" hidden><strong>No visible layers</strong><span>Use Show all in the Layers panel to bring them back.</span></div>
       <div class="viewport-footer"><span id="proposal-guide" class="hint" hidden>AMBER = PROPOSED CHANGE · NOT SAVED</span><span id="orbit-guide" class="hint">DRAG TO ORBIT · MM</span><span id="view-layer-count" class="hint">NO SOLIDS</span></div>
     </div>
+    <section id="courtyard-plan-view" aria-label="Courtyard concept plan" hidden></section>
     <section id="sheet-view" class="sheet-view" aria-label="Saved drawing sheet" hidden>
       <div class="sheet-view-header">
         <div><strong id="active-sheet-title">Drawing sheet</strong><small id="active-sheet-meta"></small></div>

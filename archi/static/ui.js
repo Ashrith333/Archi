@@ -7,12 +7,15 @@ let project=null, meshes=[], azimuth=INITIAL_AZIMUTH, elevation=INITIAL_ELEVATIO
 let sourceTitle="", layerData=[], visibility=new Map(), layerElements=new Map();
 let selectedLayer=null, isolatedLayer=null, preIsolate=null;
 let reviewedBrief=null, reviewedChat=null, chatSerial=0, savedChangeSummaries=new Map(), showProposedGeometry=false;
+let courtyardReview=null;
 let viewerMode="model", sheetCatalog=[], activeSheet="A101", sheetSeq=0, sheetZoom=100, returnInspector="layers";
 const exportScope=$("export-scope");
 function layerId(mesh){return mesh.layer||mesh.name;}
 function isPartitionLayer(id){return id.startsWith("partition_");}
 function isFrameLayer(id){return id.startsWith("assembly_");}
 function hasFrames(view=project){return Boolean(view?.model?.window_assemblies?.length);}
+function courtyardGraph(view=project){return view?.model?.schema==="courtyard-ring-v1"?view.model:null;}
+function modelDimensions(m){const d=m.input?.dimensions_mm;return m.schema==="courtyard-ring-v1"?{length:d.length,depth:d.depth,height:d.wall_height,slab:d.slab}:m;}
 function layerLabel(id){return layerData.find(l=>l.id===id)?.label||(isPartitionLayer(id)?"Partition "+id.slice(10).toUpperCase():
   isFrameLayer(id)?"Timber grid "+id.slice(9).toUpperCase():id);}
 function proposalMeshes(preview=reviewedChat?.preview){
@@ -53,7 +56,12 @@ function setupLayers(metadata,reset){
   const wrapper=$("layer-list");
   wrapper.replaceChildren();
   layerElements=new Map();
-  const groups=[
+  const groups=courtyardGraph()?[
+    ["EXTERIOR WALLS",layerData.filter(l=>l.id.startsWith("outside_"))],
+    ["INTERIOR WALLS",layerData.filter(l=>/^(walk_wall|room_divider)_/.test(l.id))],
+    ["FLOOR SLAB",layerData.filter(l=>l.id.startsWith("floor_"))],
+    ["CANOPY",layerData.filter(l=>l.id.startsWith("canopy_"))]
+  ]:[
     ["EXTERIOR WALLS",layerData.filter(l=>WALLS.includes(l.id))],
     ["INTERIOR PARTITIONS",layerData.filter(l=>isPartitionLayer(l.id))],
     ["WINDOW FRAMES",layerData.filter(l=>isFrameLayer(l.id))],
@@ -123,12 +131,16 @@ function updateExports(){
     const fullOnly=["pdf","drawing-set","ifc","dxf","dxf-model"].includes(format);
     const link=$("export-"+format);
     const enabled=available.includes(format)&&(fullOnly||!scoped||visible.length>0);
-    link.hidden=framed&&!available.includes(format);
+    link.hidden=(framed||Boolean(courtyardGraph()))&&!available.includes(format);
     link.setAttribute("aria-disabled",String(!enabled));
     if(!enabled){link.removeAttribute("href");continue;}
     let href=route("/export/"+format)+"?revision="+project.revision;
     if(scoped&&!fullOnly)href+="&layers="+visible.map(encodeURIComponent).join(",");
     link.href=href;
+  }
+  if(courtyardGraph()){
+    $("export-scope-note").textContent=(scoped?"Visible layers only.":"All saved layers.")+" STEP preserves exact solids; GLB is a viewer mesh. Printable sheets are not available for this concept.";
+    return;
   }
   if(framed){
     const scope=!scoped?"3D geometry: all saved layers.":visible.length?`3D geometry: ${visible.length} visible saved layer${visible.length===1?"":"s"}.`:
@@ -216,13 +228,17 @@ function setBusy(v){
   $("brief-preview").disabled=v;
   $("brief-build").disabled=v||reviewedBrief===null;
   const historical=isHistorical(project);
+  const courtyard=Boolean(courtyardGraph());
   $("partition-controls").disabled=v||!project||historical;
   $("chat-save").disabled=v||!reviewedChat||historical;
   $("rule-lock-action").disabled=v||!project||historical;
   $("context-controls").disabled=v||!project||historical;
   $("ask-assumptions").disabled=v||!project||historical;
-  $("workspace-sheets").disabled=v||!project;
-  for(const id of ["instruction","plan-edit"])$(id).disabled=v||!project||historical;
+  $("workspace-sheets").disabled=v||!project||courtyard;
+  $("workspace-plan").disabled=v;
+  $("workspace-plan").hidden=!courtyardReview&&!courtyard;
+  $("workspace-sheets").hidden=courtyard||Boolean(courtyardReview);
+  for(const id of ["instruction","plan-edit"])$(id).disabled=v||!project||historical||courtyard;
   for(const id of ["opening","delta","apply-edit"])$(id).disabled=v||!project||historical||Boolean(project?.policy?.exterior_locked);
   for(const id of ["restore-revision","restore","return-latest"]) $(id).disabled=v||!project;
 }
@@ -240,7 +256,7 @@ const sectionAxis=$("section-axis"), sectionPosition=$("section-position"), sect
 const sectionStatus=$("section-status"), sectionLayers=$("section-layers");
 function sectionSuggestion(){
   if(!project)return;
-  const model=project.model;
+  const model=modelDimensions(project.model);
   const size={x:model.length,y:model.depth,z:model.height}[sectionAxis.value];
   sectionPosition.value=String(Math.round(size*0.53*1000)/1000);
 }
@@ -448,6 +464,10 @@ async function load(data){
   const reset=project?.id!==data.id;
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
   project=data;
+  courtyardReview=null;
+  const courtyard=Boolean(courtyardGraph(data));
+  for(const id of ["plan-form","project-rules","exact-edit-panel","partition-tools","restore-tools"])$(id).hidden=courtyard;
+  $("edit-capability").textContent=courtyard?"Courtyard concepts support Plan, Model and STEP/GLB export. Structural edits and printable sheets aren’t available yet.":"Move an opening or add a timber grid. Review before saving.";
   syncCompareRevisions([]);
   loadWorkspaceChrome(reset);
   $("return-latest").hidden=!isHistorical(data);
@@ -495,11 +515,12 @@ async function load(data){
   if(reset||!sectionPosition.value)sectionSuggestion();
   clearSection("Choose a plane and coordinate for this revision.");
   $("result").hidden=false;
-  $("opening").replaceChildren(...data.model.openings.map(o=>new Option(`${o.id} · ${o.wall}`,o.id)));
+  $("opening").replaceChildren(...(data.model.openings||[]).map(o=>new Option(`${o.id} · ${o.wall}`,o.id)));
   $("restore-revision").max=latestRevision(data);
   $("restore-revision").value=isHistorical(data)?data.revision:Math.max(1,data.revision-1);
   $("warnings").replaceChildren(...data.warnings.map(w=>{const li=document.createElement("li");li.textContent=w;return li;}));
-  $("dimensions").textContent=`${data.model.length} × ${data.model.depth} mm exterior · ${data.checks.solids} valid solids · ${(data.checks.volume_mm3/1e9).toFixed(4)} m³`;
+  const d=modelDimensions(data.model);
+  $("dimensions").textContent=`${d.length} × ${d.depth} mm exterior · ${data.checks.solids} valid solids · ${(data.checks.volume_mm3/1e9).toFixed(4)} m³`;
   meshes=nextMeshes;
   canvas.dataset.ready=true;
   canvas.dataset.parts=meshes.length;
@@ -507,7 +528,8 @@ async function load(data){
   setupLayers(data.layers,reset);
   const op=data.operation;
   if(!historyPanel.hidden)refreshHistory();
-  if(viewerMode==="sheets")loadSheets(data);
+  if(courtyard||viewerMode==="plan")switchViewer(courtyard?"plan":"model");
+  else if(viewerMode==="sheets")loadSheets(data);
   status(isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${op.from_mm} → ${op.to_mm} mm. Revision validated.`:
     op.type==="window_group_shift"?`Moved ${op.members.length} windows on the ${op.wall} wall in one revision.`:
     op.type==="window_assembly_apply"?`Timber grid saved for ${op.openings.join(", ")}. Opening dimensions unchanged.`:
@@ -540,12 +562,17 @@ action("upload-form","Reading drawings and building solids…",body=>{
 const briefInput=$("brief-input"), briefStatus=$("brief-status"), briefDims=$("brief-dimensions");
 function clearBrief(){
   reviewedBrief=null;
+  const wasReview=Boolean(courtyardReview);courtyardReview=null;
+  if(wasReview&&viewerMode==="plan")switchViewer(courtyardGraph()?"plan":"model");
   briefDims.hidden=true;
   briefDims.replaceChildren();
   briefStatus.textContent="Use exact dimensions. No model is created until you confirm the preview.";
   briefStatus.dataset.error="false";
   $("brief-build").disabled=true;
+  setBusy(busy);
 }
+const courtyardExample="Courtyard concept 14 m east-west by 12 m north-south; open court 5 m by 4 m; covered walk 1.6 m clear; walls 180 mm thick and 3 m high; floor slab 180 mm thick; canopy 140 mm thick, underside 2.8 m; rooms north Studio, east Dining, south Entry, west Reading; entrance south; doors 900 mm wide and 2100 mm high.";
+$("courtyard-example").addEventListener("click",()=>{clearBrief();briefInput.value=courtyardExample;briefInput.focus();});
 briefInput.addEventListener("input",clearBrief);
 function showBriefError(error){briefStatus.textContent=error.message;briefStatus.dataset.error="true";}
 $("brief-form").addEventListener("submit",async event=>{
@@ -557,12 +584,17 @@ $("brief-form").addEventListener("submit",async event=>{
     const preview=await send("/api/brief/preview",{brief});
     if(briefInput.value!==brief)return;
     const m=preview.model;
-    const rows=[`Exterior: ${m.length} × ${m.depth} mm`,`Wall height: ${m.height} mm · Walls: ${m.thickness} mm thick · Slab: ${m.slab} mm`,
+    const rows=m.schema==="courtyard-ring-v1"?[...(preview.warnings||[])]:[`Exterior: ${m.length} × ${m.depth} mm`,`Wall height: ${m.height} mm · Walls: ${m.thickness} mm thick · Slab: ${m.slab} mm`,
       ...m.openings.map(o=>`${o.id} · ${o.wall} · center ${o.center} mm · ${o.width} × ${o.height} mm · sill ${o.base} mm`),
       ...(Array.isArray(preview.warnings)?preview.warnings:[])];
     briefDims.replaceChildren(...rows.map(row=>{const li=document.createElement("li");li.textContent=row;return li;}));
     briefDims.hidden=false;
-    briefStatus.textContent="Preview only. Check these dimensions before you create the model.";
+    briefStatus.textContent=m.schema==="courtyard-ring-v1"?"Review the courtyard plan below. Nothing has been saved.":"Preview only. Check these dimensions before you create the model.";
+    if(m.schema==="courtyard-ring-v1"){
+      if(typeof preview.review_token!=="string")throw Error("This courtyard needs a fresh review.");
+      courtyardReview={model:m,token:preview.review_token};
+      switchViewer("plan");
+    }
     reviewedBrief=brief;
   }catch(error){if(briefInput.value===brief)showBriefError(error);}
   finally{setBusy(false);}
@@ -572,8 +604,8 @@ $("brief-build").addEventListener("click",async()=>{
   const brief=reviewedBrief;
   setBusy(true);briefStatus.textContent="Building the reviewed model…";
   try{
-    const next=await send("/api/projects/from-brief",{brief});
-    sourceTitle="Written brief";
+    const next=await send("/api/projects/from-brief",{brief,...(courtyardReview?{review_token:courtyardReview.token}:{})});
+    sourceTitle=courtyardReview?"Courtyard concept":"Written brief";
     await load(next);
     clearBrief();
     briefStatus.textContent="Model built from the reviewed dimensions.";
@@ -617,6 +649,7 @@ function chatSay(message,error=false){
 async function refreshChat(view){
   const token=++chatSerial, list=$("chat-turns"), context=$("chat-context");
   list.replaceChildren();list.hidden=true;context.textContent="";
+  if(courtyardGraph(view))return;
   if(isHistorical(view)){
     context.textContent="This version is read-only. Return to latest to continue the chat.";
     return;
@@ -750,13 +783,22 @@ $("chat-save").addEventListener("click",async()=>{
   finally{setBusy(false);}
 });
 function switchViewer(which,inspectorChange=true){
+  const plan=which==="plan", graph=courtyardReview?.model||courtyardGraph();
+  if((plan&&!graph)||(which==="sheets"&&courtyardGraph()))which="model";
   const sheets=which==="sheets";
   viewerMode=which;
-  $("solid-view").hidden=sheets;
+  $("solid-view").hidden=which!=="model";
+  $("courtyard-plan-view").hidden=which!=="plan";
   $("sheet-view").hidden=!sheets;
-  $("workspace-model").setAttribute("aria-pressed",String(!sheets));
+  $("workspace-model").setAttribute("aria-pressed",String(which==="model"));
+  $("workspace-plan").setAttribute("aria-pressed",String(which==="plan"));
   $("workspace-sheets").setAttribute("aria-pressed",String(sheets));
-  $("proposal-badge").hidden=sheets||!showProposedGeometry;
+  $("proposal-badge").hidden=which==="plan"?!courtyardReview:sheets||!showProposedGeometry;
+  if(which==="plan"){
+    document.body.dataset.planReady="true";
+    try{renderCourtyardPlan($("courtyard-plan-view"),graph,{revision:project?.revision,proposed:Boolean(courtyardReview)});}
+    catch(err){$("courtyard-plan-view").textContent=err.message;}
+  }else{delete document.body.dataset.planReady;}
   if(sheets){
     const current=workspace.dataset.inspector;
     if(current!=="sheets"&&current!=="closed")returnInspector=current;
@@ -848,6 +890,7 @@ $("sheet-plus").addEventListener("click",()=>{sheetZoom=Math.min(225,sheetZoom+2
 $("sheet-fit").addEventListener("click",()=>{sheetZoom=100;sheetSize();});
 $("workspace-model").addEventListener("click",()=>switchViewer("model"));
 $("workspace-sheets").addEventListener("click",()=>{if(project&&!busy)switchViewer("sheets");});
+$("workspace-plan").addEventListener("click",()=>{if(!busy)switchViewer("plan");});
 $("chat-open-drawings").addEventListener("click",()=>{if(project&&!busy)switchViewer("sheets");});
 function contextSay(message,error=false){
   const node=$("context-feedback");
@@ -1074,7 +1117,7 @@ $("measure-form").addEventListener("submit",async e=>{
 });
 function projector(){
   const {width:w,height:h}=canvas;
-  const m=project.model,c=Math.cos(azimuth),s=Math.sin(azimuth),v=Math.cos(elevation),t=Math.sin(elevation);
+  const m=modelDimensions(project.model),c=Math.cos(azimuth),s=Math.sin(azimuth),v=Math.cos(elevation),t=Math.sin(elevation);
   const scale=fitFrameElevation ? .78*Math.min(w/(Math.abs(c)*m.length+Math.abs(s)*m.depth),h/(m.height+m.slab)) :
     .74*Math.min(w,h)/Math.max(Math.hypot(m.length,m.depth),m.height);
   return ([a,b,z])=>{
@@ -1149,3 +1192,71 @@ canvas.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","A
 
 const resumeProject=new URL(window.location.href).searchParams.get("project");
 if(resumeProject&&/^[a-f0-9]{32}$/.test(resumeProject))openSavedProject(resumeProject);
+
+/* Render the validated courtyard-ring-v1 graph in a common world-mm viewport. */
+function renderCourtyardPlan(target, graph, {revision, proposed=false}={}) {
+  const doc=target.ownerDocument, ns='http://www.w3.org/2000/svg';
+  const make=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;};
+  const svg=(tag,attrs,text)=>{const n=doc.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text)n.textContent=text;return n;};
+  if(graph?.schema!=='courtyard-ring-v1'||graph.units!=='mm')throw Error('No supported courtyard plan.');
+  const dims=graph.input.dimensions_mm, {length:L,depth:D}=dims;
+  if(![L,D].every(x=>Number.isFinite(x)&&x>0))throw Error('Invalid plan dimensions.');
+  const rect=r=>Array.isArray(r)&&r.length===4&&r.every(Number.isFinite)&&r[0]<r[2]&&r[1]<r[3]&&r[0]>=0&&r[1]>=0&&r[2]<=L&&r[3]<=D;
+  if(!rect(graph.court.rect_mm)||![...graph.rooms,...graph.walls,...graph.circulation.bands,...graph.panels].every(s=>rect(s.rect_mm)))throw Error('Invalid courtyard bounds.');
+  const pad=Math.max(L,D)*.1, size=pad*.23, format=(n)=>new Intl.NumberFormat('en',{maximumFractionDigits:3}).format(n);
+  const label=proposed?'Proposed courtyard plan (not saved)':`Courtyard plan · saved revision ${revision}`;
+  const heading=make('h2',label);
+  const plan=svg('svg',{viewBox:`${-pad} ${-pad} ${L+2*pad} ${D+2*pad}`,
+    role:'img','aria-label':label+'. North up. Refer to the plan legend and room list below.'});
+  plan.style.cssText='display:block;width:100%;max-height:68vh;background:#fbfaf6;';
+  const rr=(r,attrs)=>svg('rect',{x:r[0],y:D-r[3],width:r[2]-r[0],height:r[3]-r[1],...attrs});
+  const path=(x,y,xx,yy,attrs)=>svg('line',{x1:x,y1:D-y,x2:xx,y2:D-yy,...attrs});
+  const text=(x,y,str,attrs={})=>svg('text',{x,y:D-y,'font-size':size,'text-anchor':'middle','dominant-baseline':'central',fill:'#192c28',...attrs},str);
+  const center=r=>[(r[0]+r[2])/2,(r[1]+r[3])/2];
+  const draw=(group,r,attrs)=>group.append(rr(r,attrs));
+  const panels=svg('g',{}), court=svg('g',{}), canopy=svg('g',{}), ink=svg('g',{}), annotation=svg('g',{});
+  plan.append(panels,court,canopy,ink,annotation);
+  for(const floor of graph.panels.filter(p=>p.id.startsWith('floor_')))draw(panels,floor.rect_mm,{fill:'#eee9dd'});
+  for(const band of graph.circulation.bands)draw(panels,band.rect_mm,{fill:'#e4ecf3'});
+  for(const room of graph.rooms)draw(panels,room.rect_mm,{fill:'#faf0dc'});
+  draw(court,graph.court.rect_mm,{fill:'#eff5e9',stroke:'#4c6257','stroke-width':size/14,'stroke-dasharray':`${size*.33} ${size*.25}`});
+  for(const panel of graph.panels.filter(p=>p.id.startsWith('canopy_')))draw(canopy,panel.rect_mm,{fill:'none',stroke:'#3e5f8d','stroke-width':size/10,'stroke-dasharray':`${size*.42} ${size*.31}`});
+  const portals=new Map(graph.portals.map(p=>[p.host,p]));
+  const wallColor={fill:'#2b3330'};
+  for(const wall of graph.walls){
+    const r=wall.rect_mm,p=portals.get(wall.id);
+    if(!p){draw(ink,r,wallColor);continue;}
+    const i=p.axis==='x'?0:p.axis==='y'?1:null,[low,high]=p.station_mm;
+    if(i===null||!(r[i]<low&&low<high&&high<r[i+2]))throw Error('Invalid hosted portal.');
+    const before=[...r],after=[...r];before[i+2]=low;after[i]=high;
+    draw(ink,before,wallColor);draw(ink,after,wallColor);
+    if(p.nodes.includes('outdoors')){
+      const [x,y]=center(r), a=i===0?[(low+high)/2,y]:[x,(low+high)/2];
+      const side=graph.input.entry_side;
+      const d={north:[0,1],east:[1,0],south:[0,-1],west:[-1,0]}[side];
+      annotation.append(text(a[0]+d[0]*pad*.44,a[1]+d[1]*pad*.44,'ENTRY',{'font-weight':700}));
+    }
+  }
+  const rooms=make('ul');
+  for(const [idx,room] of graph.rooms.entries()){
+    const r=room.rect_mm, [x,y]=center(r), n=idx+1;
+    const str=`${n} ${room.name}`;
+    const short=str.length*size*.62<=r[2]-r[0]-size*.4?str:String(n);
+    annotation.append(text(x,y,short,{'font-weight':650}));
+    rooms.append(make('li',`${str} (${room.id.replace('room_','')}) · ${format((r[2]-r[0])/1000)} × ${format((r[3]-r[1])/1000)} m clear · ${format(room.area_mm2/1e6)} m²`));
+  }
+  annotation.append(text(...center(graph.court.rect_mm),'C',{'font-weight':700}));
+  annotation.append(text(L+pad*.47,D+pad*.56,'N',{'font-weight':700}));
+  annotation.append(path(L+pad*.47,D+pad*.03,L+pad*.47,D+pad*.38,{stroke:'#192c28','stroke-width':size/10}));
+  annotation.append(svg('polygon',{points:`${L+pad*.47},${-pad*.42} ${L+pad*.4},${-pad*.25} ${L+pad*.54},${-pad*.25}`,fill:'#192c28'}));
+  const bar=L>=8000?2000:1000, y=-pad*.55;
+  annotation.append(path(0,y,bar,y,{stroke:'#192c28','stroke-width':size/8}),text(bar+size*2,y,`${bar/1000} m`));
+  const toggle=make('input');toggle.type='checkbox';toggle.checked=true;
+  const toggleLabel=make('label');toggleLabel.append(toggle,doc.createTextNode(' Show canopy projection'));
+  toggle.addEventListener('change',()=>{canopy.style.display=toggle.checked?'':'none';});
+  const [a,b,c,d]=graph.court.rect_mm;
+  const summary=make('p',`C: open-to-sky courtyard · ${format((c-a)/1000)} × ${format((d-b)/1000)} m clear · no floor slab. Covered walk: ${format(graph.circulation.clear_width_mm/1000)} m clear. Exterior entrance: ${graph.input.entry_side}.`);
+  const legend=make('p','Wall gaps show exact clear openings, not door swings. Dashed blue outlines show canopy projections. The Plan shows the entire layout; the Layers panel controls the Model view.');
+  target.replaceChildren(heading,toggleLabel,plan,legend,summary,rooms);
+  return plan;
+}

@@ -8,7 +8,8 @@ import stat
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from model import InputError, validate
+from model import InputError, is_courtyard, validate
+from courtyard_ring import METHOD as COURTYARD_METHOD, SOLID_CAP as COURTYARD_SOLIDS, validate_graph as courtyard_validate
 from intent import move_context, operation_summary
 from rules import policy_for
 from window_assembly import PROFILE, MARK as WINDOW_MARK
@@ -145,8 +146,9 @@ def _source(raw, model, *, include_provenance=False):
     if include_provenance is not True:
         return src
     src["sha256"] = raw["sha256"]
-    if kind == "brief" and raw.get("method") == _BRIEF_METHOD:
-        src["method"] = _BRIEF_METHOD
+    brief_method=COURTYARD_METHOD if is_courtyard(model) else _BRIEF_METHOD
+    if kind == "brief" and raw.get("method") == brief_method:
+        src["method"] = brief_method
     if kind=="dxf" and isinstance(raw.get("dxf"),dict):
         info=raw["dxf"]
         profile,unit,scale=(info.get(k) for k in ("profile","source_length_unit","mm_per_source_unit"))
@@ -245,21 +247,30 @@ def _manifest(project, pid, n, *, include_provenance=False):
         if not isinstance(doc,dict) or doc.get("id")!=pid or type(doc.get("revision")) is not int or doc["revision"]!=n:
             raise _BadRecord("Manifest does not match the project and revision.")
         raw=doc["model"]
-        model={k:raw[k] for k in _GRAPH_DIMS}
-        model["openings"]=[]
-        if not isinstance(raw["openings"],list) or len(raw["openings"])>60:
-            raise _BadRecord("Invalid opening list.")
-        for op in raw["openings"]:
-            if not isinstance(op.get("id"),str) or not _MARK.fullmatch(op["id"]):
-                raise _BadRecord("Invalid opening identifier.")
-            model["openings"].append({k:op[k] for k in ("id","wall",*_OPENING_DIMS)})
-        if "partitions" in raw:
-            model["partitions"]=raw["partitions"]
-        if "window_assemblies" in raw:
-            model["window_assemblies"]=raw["window_assemblies"]
-        validate(model)
+        if is_courtyard(raw):
+            model=courtyard_validate(raw)
+            if _source_kind(doc["source"])!="brief" or doc["source"].get("method")!=COURTYARD_METHOD:
+                raise _BadRecord("Courtyard source must be a reviewed written concept brief.")
+        else:
+            if "schema" in raw:
+                raise _BadRecord("Unknown saved model schema.")
+            model={k:raw[k] for k in _GRAPH_DIMS}
+            model["openings"]=[]
+            if not isinstance(raw["openings"],list) or len(raw["openings"])>60:
+                raise _BadRecord("Invalid opening list.")
+            for op in raw["openings"]:
+                if not isinstance(op.get("id"),str) or not _MARK.fullmatch(op["id"]):
+                    raise _BadRecord("Invalid opening identifier.")
+                model["openings"].append({k:op[k] for k in ("id","wall",*_OPENING_DIMS)})
+            if "partitions" in raw:
+                model["partitions"]=raw["partitions"]
+            if "window_assemblies" in raw:
+                model["window_assemblies"]=raw["window_assemblies"]
+            validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
+        if is_courtyard(model) and operation["type"] not in ("import","design_context_update"):
+            raise _BadRecord("This courtyard schema does not support the archived operation.")
         if operation["type"]=="window_group_shift" and move_context(model,operation) is None:
             raise _BadRecord("Window group members disagree with the saved geometry.")
         if operation["type"]=="window_assembly_apply":
@@ -275,7 +286,9 @@ def _manifest(project, pid, n, *, include_provenance=False):
             raise _BadRecord("Saved rule operation and project policy disagree.")
         checks=doc["checks"]
         solid_count,volume=checks["solids"],checks["volume_mm3"]
-        if type(solid_count) is not int or solid_count!=5+len(model.get("partitions",[]))+len(model.get("window_assemblies",[])) or not _is_number(volume,1e18) or volume<=0:
+        expected_count=(COURTYARD_SOLIDS if is_courtyard(model)
+                        else 5+len(model.get("partitions",[]))+len(model.get("window_assemblies",[])))
+        if type(solid_count) is not int or solid_count!=expected_count or not _is_number(volume,1e18) or volume<=0:
             raise _BadRecord("Invalid saved geometry checks.")
         summary={
             "id":pid,"title":_title(pid),"revision":n,"model":model,
@@ -338,6 +351,8 @@ def _project_history(root,pid,*,chat=False):
                     r=int(match[1])
                     try:
                         doc,mtime=head if r==n else _manifest(project,pid,r)
+                        if doc["model"].get("schema")!=head[0]["model"].get("schema"):
+                            continue
                     except _BadRecord:
                         continue
                     operation=doc["operation"]
@@ -388,6 +403,8 @@ def read_project_revision(root,pid,revision=None,*,include_provenance=False):
                     raise _BadRecord("Revision is not committed.")
                 doc=(head if revision is None or revision==n else
                      _manifest(project,pid,revision,include_provenance=include_provenance)[0])
+                if doc["model"].get("schema")!=head["model"].get("schema"):
+                    raise _BadRecord("Project revisions must share one model schema.")
         except _BadRecord as exc:
             raise FileNotFoundError("Project or revision not found.") from exc
     return {**doc,"current_revision":n}
@@ -407,9 +424,11 @@ def read_project_asset(root,pid,revision,name):
                 selected=n if revision is None else revision
                 if selected>n:
                     raise _BadRecord("Revision is not committed.")
-                _manifest(project,pid,n)
+                head,_=_manifest(project,pid,n)
                 if selected!=n:
-                    _manifest(project,pid,selected)
+                    asset_rev,_=_manifest(project,pid,selected)
+                    if asset_rev["model"].get("schema")!=head["model"].get("schema"):
+                        raise _BadRecord("Project revisions must share one model schema.")
                 with _directory(f"revision-{selected}",project) as folder:
                     return _read_regular(folder,name,_ASSET_LIMITS[name])[0]
         except _BadRecord as exc:

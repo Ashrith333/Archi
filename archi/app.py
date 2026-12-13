@@ -6,7 +6,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
-                   export_step, glb, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
+                   export_step, glb, is_courtyard, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
+from courtyard_ring import METHOD as COURTYARD_METHOD, parse_brief as parse_courtyard_brief
 from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, operation_summary, parse_chat_group_move, parse_chat_move, parse_move, parse_window_style, wall_windows
 from partition import partition_layer_id, valid_partition_mark, valid_partition_door_mark
 from drawing_set import gallery, render_sheet_png, sheet_index
@@ -31,6 +32,13 @@ LOCK=threading.RLock()
 # An uncommitted proposal lasts for this service process only. Committed
 # context is independent of this secret and survives an app restart.
 CHAT_SIGNING_KEY=secrets.token_bytes(32)
+COURTYARD_REVIEW_KEY=secrets.token_bytes(32)
+COURTYARD_PLANNER="Deterministic courtyard concept brief"
+COURTYARD_WARNINGS=(
+    "Single-storey concept: four named rooms, open-to-sky courtyard and a covered walkway. No ground surface is modeled inside the courtyard.",
+    "Canopy and walls show concept geometry only; supports, site levels, drainage, accessibility and compliance are not verified.",
+    "Exact STEP, GLB and section views are supported; structural edits and printable drawings are not supported for this concept schema.",
+)
 BRIEF_METHOD="deterministic-written-brief-v1"
 BRIEF_PLANNER="Deterministic written brief"
 BRIEF_WARNINGS=(
@@ -48,15 +56,19 @@ def import_formats():
 def capabilities(revision):
     model=revision["model"]
     formats=export_formats(model)
-    if not model.get("window_assemblies"):
-        formats.extend(("dxf","dxf-model","drawing-set"))
-        if ifc_supported():
-            formats.append("ifc")
-    else:
-        formats.append("drawing-set")
+    if not is_courtyard(model):
+        if not model.get("window_assemblies"):
+            formats.extend(("dxf","dxf-model","drawing-set"))
+            if ifc_supported():
+                formats.append("ifc")
+        else:
+            formats.append("drawing-set")
     latest=revision.get("current_revision",revision["revision"])
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
+    if is_courtyard(model):
+        response.update(project_features={"drawings":False,"structural_edit":False,"restore":False},
+                        warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))
     if model.get("partitions"):
@@ -67,8 +79,21 @@ def capabilities(revision):
     return response
 
 def require_frame_output(model, kind):
+    if is_courtyard(model) and kind not in ("step","glb","mesh"):
+        raise InputError("This export is unsupported for courtyard concepts. Use STEP or GLB.")
     if model.get("window_assemblies") and kind not in ("step","glb","mesh","drawing-set"):
         raise InputError("This output does not yet represent timber-grid frames. Use STEP, GLB or the dimensioned drawing set for this revision.")
+
+
+def require_structural_edits(model):
+    if is_courtyard(model):
+        raise InputError("Structural editing and restore are not available for courtyard concepts.")
+
+
+def courtyard_review_signature(pid, digest, model):
+    message=json.dumps([pid,digest,model],sort_keys=True,ensure_ascii=True,allow_nan=False,
+                       separators=(",",":")).encode("ascii")
+    return hmac.new(COURTYARD_REVIEW_KEY,message,hashlib.sha256).hexdigest()
 
 
 def drawing_set_bytes(item):
@@ -398,26 +423,58 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeError): raise InputError("Expected valid JSON.") from None
         if not isinstance(d,dict): raise InputError("Expected a JSON object.")
         return d
-    def create_project(self, model, warnings, planner, source):
-        pid=uuid.uuid4().hex
+    def create_project(self, model, warnings, planner, source, *, reviewed_id=None):
+        pid=reviewed_id or uuid.uuid4().hex
         project=self.server.data/pid
-        project.mkdir(mode=0o700)
-        try:
-            with LOCK:
+        with LOCK:
+            try:
+                project.mkdir(mode=0o700)
+            except FileExistsError:
+                if reviewed_id is None:
+                    raise
+                # Repeating a reviewed creation is idempotent. Verify the
+                # anchored manifest and original concept before returning it.
+                existing=read_project_revision(self.server.data,pid,1,include_provenance=True)
+                if existing["source"]!=source or existing["model"]!=model:
+                    raise InputError("The reviewed concept does not match the saved project.")
+                return read_project_revision(self.server.data,pid,include_provenance=True)
+            try:
                 return commit(project,{"id":pid,"revision":1,"model":model,"warnings":warnings,"planner":planner,
                                        "source":source,"operation":{"type":"import"}})
-        except Exception:
-            shutil.rmtree(project)
-            raise
+            except Exception:
+                shutil.rmtree(project)
+                raise
     def written_brief(self, *, preview):
         request=self.get_json(unique_keys=True)
-        if set(request)!={"brief"} or type(request["brief"]) is not str or not request["brief"].strip():
+        brief=request.get("brief")
+        if type(brief) is not str or not brief.strip():
             raise InputError("Supply one nonempty written brief in the brief field.")
-        brief=request["brief"]
+        courtyard=re.match(r"\s*courtyard\s+concept\b",brief,re.I) is not None
+        expected={"brief","review_token"} if courtyard and not preview else {"brief"}
+        if request.keys()!=expected:
+            if courtyard and not preview:
+                raise InputError("Review the courtyard brief before creating the project.")
+            raise InputError("Supply one nonempty written brief in the brief field.")
         try:
             digest=hashlib.sha256(brief.encode("utf-8")).hexdigest()
         except UnicodeError:
             raise InputError("The written brief contains invalid Unicode text.") from None
+        if courtyard:
+            model=parse_courtyard_brief(brief)
+            if preview:
+                with LOCK:
+                    solids(model)
+                pid=uuid.uuid4().hex
+                return {"model":model,"warnings":list(COURTYARD_WARNINGS),"planner":COURTYARD_PLANNER,
+                        "kind":"courtyard_review","review_token":pid+"."+courtyard_review_signature(pid,digest,model)}
+            token=request["review_token"]
+            if not isinstance(token,str) or not re.fullmatch(r"[0-9a-f]{32}\.[0-9a-f]{64}",token):
+                raise InputError("Review the courtyard brief before creating the project.")
+            pid,signature=token.split(".")
+            if not hmac.compare_digest(signature,courtyard_review_signature(pid,digest,model)):
+                raise InputError("The courtyard review has changed or expired. Review the brief again.")
+            source={"kind":"brief","method":COURTYARD_METHOD,"sha256":digest}
+            return self.create_project(model,list(COURTYARD_WARNINGS),COURTYARD_PLANNER,source,reviewed_id=pid)
         from text_brief import parse_text_brief
 
         model,_=parse_text_brief(brief)
@@ -425,13 +482,9 @@ class Handler(BaseHTTPRequestHandler):
         validate_sheet_window(model)
         warnings=list(BRIEF_WARNINGS)
         if preview:
-            # Verify B-reps in memory, without opening a project directory or
-            # creating any of the normal persisted export artifacts.
             with LOCK:
                 solids(model)
             return {"model":model,"warnings":warnings,"planner":BRIEF_PLANNER}
-        # Keep only the normalized graph and generic warnings at rest, never
-        # parser evidence that may echo a user's private input.
         source={"kind":"brief","method":BRIEF_METHOD,"sha256":digest}
         return self.create_project(model,warnings,BRIEF_PLANNER,source)
     def chat_edit(self, pid, project, action):
@@ -463,6 +516,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.json({"kind":"context_answer","id":pid,"revision":n,
                            "summary":assumption_summary(context_for(head)),"committed":False})
                 return
+            require_structural_edits(head["model"])
             if apply:
                 supplied=body["proposal_token"]
                 if not isinstance(supplied,str) or not re.fullmatch(r"[0-9a-f]{64}",supplied):
@@ -510,6 +564,7 @@ class Handler(BaseHTTPRequestHandler):
             if target!=n:
                 self.json({"error":"Current revision has changed. Reload before editing rules.","revision":n},409)
                 return
+            require_structural_edits(head["model"])
             active,operation=changed_exterior_rules(policy_for(head),body["exterior_locked"])
             old=read_rev(project,n)
             result=commit(project,{**old,"model":head["model"],"revision":n+1,
@@ -749,6 +804,7 @@ class Handler(BaseHTTPRequestHandler):
                 n=head["revision"]
                 if target!=n:
                     self.json({"error":"Current revision has changed. Reload before editing.","revision":n},409); return
+                require_structural_edits(head["model"])
                 old=read_rev(project,n)
                 model,op,registry=partition_edit(old,action,body)
                 result=commit(project,{**old,"model":model,"revision":n+1,"operation":op,"partition_registry":registry})
@@ -759,6 +815,7 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 head=read_project_revision(self.server.data,pid)
                 n=head["revision"]
+                require_structural_edits(head["model"])
                 active=policy_for(head)
                 if action in ("edit","plan"):
                     if target!=n:

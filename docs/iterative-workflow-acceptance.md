@@ -63,6 +63,22 @@ Use a new synthetic benchmark, not a private design from another product.
   the legacy two-sheet PDF, DXF, Rhino and IFC. Earlier unframed versions
   retain their drawing and export options.
 
-The full courtyard concept, general restyling from ambiguous language and
-broad DWG workflows are still unverified. Do not describe the complete
-benchmark sequence as released.
+### Bounded courtyard concept
+
+The `Courtyard concept` brief explicitly names four rooms, the entrance
+side and exact dimensions. The review shows a centred open-to-sky court,
+a continuous covered walk, and one real portal into each room plus the
+entrance. Saving retains the exact model under one project. Reopen its
+labelled plan, 3D model or a section, or export STEP and GLB. The court
+is a modeled void, not a floor painted a different color.
+
+This is a single-storey concept, not a construction or accessibility
+design. It does not infer room programs, roof slopes, structure, surveyed
+site data, or building rules. Courtyard structural edits, restore, PDF,
+DXF, Rhino and IFC are gated. The older rectangular models and their
+editing and drawing workflows remain available separately.
+
+Combining courtyard generation, general restyling from ambiguous
+language, dimensioned sheet handoff and broad DWG workflows in the same
+project has not yet been verified. Do not describe the complete benchmark
+sequence as released.

@@ -11,6 +11,7 @@ except ImportError:
     rhino3dm = None
 
 from intake import InputError, parse_drawing
+from courtyard_ring import SCHEMA as COURTYARD_SCHEMA, validate_graph as courtyard_validate, solids as courtyard_solids
 from partition import add_partition_solids, partition_footprint, partition_layer_id, validate_partitions
 from window_assembly import add_window_assembly_solids, layer_id as frame_layer_id, validated_window_assemblies
 from drawing_projection import partition_plan_rectangles, partition_plan_marks, partition_section_yz
@@ -21,7 +22,14 @@ LAYER_LABELS = {
     "west": "West wall", "slab": "Floor slab",
 }
 
+def is_courtyard(model):
+    return (model or {}).get("schema")==COURTYARD_SCHEMA
+
+
 def layer_catalog(model=None):
+    if is_courtyard(model):
+        return [{"id": row["id"],"label": row["id"].replace("_"," ").title()}
+                for row in [*model["walls"],*model["panels"]]]
     layers=[{"id": key, "label": label} for key, label in LAYER_LABELS.items()]
     layers.extend({"id":partition_layer_id(p["id"]),"label":f'Partition {p["id"]}'}
                   for p in (model or {}).get("partitions",[]))
@@ -30,7 +38,7 @@ def layer_catalog(model=None):
     return layers
 
 def export_formats(model=None):
-    if (model or {}).get("window_assemblies"):
+    if is_courtyard(model) or (model or {}).get("window_assemblies"):
         return ["step","glb"]
     formats=["step","glb","pdf"]
     if rhino3dm is not None: formats.append("3dm")
@@ -107,6 +115,11 @@ def parse(data, width_source=None):
     return model, warnings, planner
 
 def validate(m):
+    if is_courtyard(m):
+        courtyard_validate(m)
+        return
+    if "schema" in m:
+        raise InputError("Unknown model schema.")
     for k in ("length","depth","thickness","height","slab"):
         v=m[k]
         if type(v) not in (int,float) or not math.isfinite(v) or not 0<v<1000000:
@@ -142,6 +155,8 @@ def box(x,y,z,w,d,h):
     return cq.Solid.makeBox(w,d,h,cq.Vector(x,y,z))
 
 def solids(m):
+    if is_courtyard(m):
+        return courtyard_solids(m)
     L,D,T,H,S = (m[k] for k in ("length","depth","thickness","height","slab"))
     shapes = dict(south=box(0,0,0,L,T,H), north=box(0,D-T,0,L,T,H),
         west=box(0,T,0,T,D-2*T,H), east=box(L-T,T,0,T,D-2*T,H),
@@ -303,6 +318,8 @@ def validate_sheet_window(m):
 
 def sheets(m,path,revision,*,design_context=None,drawing_set=False):
     # Two A3 landscape vector sheets. Never scale to fit: choose 1:50 or warn.
+    if is_courtyard(m):
+        raise InputError("Printable drawing sheets are not supported for this courtyard schema.")
     if m.get("window_assemblies") and not drawing_set:
         raise InputError("Use the dimensioned drawing set for timber-grid frames.")
     validate_sheet_window(m)
@@ -545,6 +562,6 @@ def export_all(m, directory, revision, *, design_context=None):
     mesh=mesh_data(s)
     (directory/"mesh.json").write_text(json.dumps(mesh,separators=(",",":")))
     (directory/"model.glb").write_bytes(glb(mesh))
-    if not m.get("partitions") and not m.get("window_assemblies"):
+    if not is_courtyard(m) and not m.get("partitions") and not m.get("window_assemblies"):
         sheets(m,directory/"sheets.pdf",revision,design_context=design_context)
     return {"solids":len(s),"volume_mm3":sum(v.Volume() for v in s.values())}

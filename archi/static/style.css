@@ -60,7 +60,16 @@ body[data-stage=model] .workspace-layout[data-inspector=closed]{grid-template-co
   body[data-stage=model] .workspace-command{padding:5px 8px}
   body[data-stage=model] .workflow{order:2}
 }
-body[data-stage=start] .canvas-panel:has(#status[data-idle=true]){display:none}
+body[data-stage=start]:not([data-plan-ready]) .canvas-panel:has(#status[data-idle=true]){display:none}
+body[data-stage=start][data-plan-ready] .workspace-layout{grid-template-columns:minmax(0,850px);margin:24px auto}
+body[data-stage=start][data-plan-ready] .canvas-panel .model-info{display:none}
+#courtyard-plan-view{padding:16px;display:grid;gap:10px;color:var(--ink)}
+#courtyard-plan-view[hidden]{display:none}
+#courtyard-plan-view h2{font-size:16px}
+#courtyard-plan-view p,#courtyard-plan-view ul{font-size:13px;line-height:1.45}
+#courtyard-plan-view ul{margin:0;padding-left:22px}
+#courtyard-plan-view label{width:max-content;max-width:100%;display:flex;align-items:center;gap:8px}
+#courtyard-plan-view input{width:auto}
 .project-library{max-width:600px;margin:14px auto 0;padding:18px;background:var(--panel);border:1px solid var(--line-strong);border-radius:12px}
 .project-library-header,.revision-tools{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .project-library-header h2{font-size:19px}
