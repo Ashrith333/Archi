@@ -8,6 +8,7 @@ let sourceTitle="", layerData=[], visibility=new Map(), layerElements=new Map();
 let selectedLayer=null, isolatedLayer=null, preIsolate=null;
 let reviewedBrief=null, reviewedChat=null, chatSerial=0, savedChangeSummaries=new Map(), showProposedGeometry=false;
 let courtyardReview=null;
+let chatProposalSerial=0,entryClarification=null;
 let viewerMode="model", sheetCatalog=[], activeSheet="A101", sheetSeq=0, sheetZoom=100, returnInspector="layers";
 const exportScope=$("export-scope");
 const defaultExportDetails=$("export-details-text").textContent;
@@ -240,6 +241,7 @@ $("open-export").addEventListener("click",()=>inspectFromHeader("export"));
 $("open-history").addEventListener("click",()=>inspectFromHeader("history"));
 $("open-context").addEventListener("click",()=>inspectFromHeader("context"));
 $("new-model").addEventListener("click",()=>{
+  clearEntryClarification();
   sourceSection.hidden=!sourceSection.hidden;
   $("new-model").setAttribute("aria-expanded",String(!sourceSection.hidden));
   if(!sourceSection.hidden){
@@ -270,6 +272,7 @@ function setBusy(v){
   const courtyard=Boolean(courtyardGraph());
   $("partition-controls").disabled=v||!project||historical;
   $("chat-save").disabled=v||!reviewedChat||historical;
+  for(const button of $("entry-clarification-options").querySelectorAll("button"))button.disabled=v||historical;
   $("rule-lock-action").disabled=v||!project||historical;
   $("context-controls").disabled=v||!project||historical;
   $("ask-assumptions").disabled=v||!project||historical;
@@ -384,6 +387,7 @@ function setGalleryOpen(open){
 }
 async function openSavedProject(id,revision,title){
   if(busy)return;
+  clearEntryClarification();
   setBusy(true);
   const fromGallery=!gallery.hidden;
   try{
@@ -399,6 +403,7 @@ async function openSavedProject(id,revision,title){
 }
 async function showGallery(){
   if(!gallery.hidden){setGalleryOpen(false);return;}
+  clearEntryClarification();
   setGalleryOpen(true);
   const token=++galleryToken;
   galleryStatus.textContent="Loading projects…";projectList.replaceChildren();
@@ -793,7 +798,41 @@ function showGeometryProposal(show){
   $("no-layers").hidden=!project||shownLayers().length!==0||showProposedGeometry;
   if(viewerMode==="plan")paintCourtyardPlan();else draw();
 }
+function clearEntryClarification(){
+  chatProposalSerial++;
+  entryClarification=null;
+  $("entry-clarification").hidden=true;
+  $("entry-clarification-options").replaceChildren();
+}
+function showEntryClarification(result,requestId){
+  const {id,revision,current_side,choices}=result;
+  const allowed=new Set(["north","east","south","west"]);
+  if(!courtyardGraph()||result.committed!==false||id!==project.id||revision!==project.revision||
+    current_side!==project.model.input.entry_side||!Array.isArray(choices)||!choices.length||choices.length>3||
+    new Set(choices.map(c=>c?.side)).size!==choices.length||
+    choices.some(c=>!allowed.has(c?.side)||c.side===current_side||
+      c.instruction!==`Move the entrance to the ${c.side} side`||typeof c.label!=="string"||!c.label.trim()))
+    throw Error("These entrance choices could not be matched to the saved revision.");
+  entryClarification={id,revision,requestId};
+  const options=$("entry-clarification-options");
+  options.replaceChildren(...choices.map(choice=>{
+    const button=document.createElement("button");
+    button.type="button";
+    button.dataset.entrySide=choice.side;
+    button.textContent=choice.label;
+    button.disabled=busy;
+    button.addEventListener("click",()=>{
+      if(busy||!entryClarification||isHistorical(project)||entryClarification.id!==project?.id||
+        entryClarification.revision!==project?.revision||entryClarification.requestId!==requestId)return;
+      $("instruction").value=choice.instruction;
+      $("plan-form").requestSubmit();
+    });
+    return button;
+  }));
+  $("entry-clarification").hidden=false;
+}
 function clearChatProposal(){
+  clearEntryClarification();
   reviewedChat=null;
   $("instruction-preview").hidden=true;
   $("chat-save").disabled=true;
@@ -869,9 +908,17 @@ $("plan-form").addEventListener("submit",async e=>{
   e.preventDefault();if(busy||!project||isHistorical(project))return;
   const instruction=$("instruction").value;
   clearChatProposal();
+  const requestId=chatProposalSerial, projectId=project.id, sourceRevision=project.revision;
   setBusy(true);chatSay("Checking this change…");
   try{
-    const result=await send(route("/chat/propose"),{instruction,revision:project.revision});
+    const result=await send(route("/chat/propose"),{instruction,revision:sourceRevision});
+    if(requestId!==chatProposalSerial||project?.id!==projectId||project?.revision!==sourceRevision)return;
+    if(result.kind==="courtyard_entry_clarification"){
+      showEntryClarification(result,requestId);
+      chatSay("");
+      status("Choose a wall to preview the entrance move. Nothing has changed.");
+      return;
+    }
     if(result.kind==="context_answer"){
       chatSay(result.summary);
       status("Read the current project brief. No model change.");
@@ -991,7 +1038,7 @@ $("plan-form").addEventListener("submit",async e=>{
       $("preview-change").textContent=groupProposal?`Centres measured ${groupAxis==="x"?"east":"north"} from the southwest corner. ${hasFrames()?"The timber grid moves with its window. ":""}Both opening sizes stay unchanged.`:
         courtFrameProposal?"Amber shows the new frame only. The aperture stays unchanged; no glazing.":
         windowProposal?(project.model.windows?.length?"Only this wall changes; the existing aperture stays. No frame or glazing for the new aperture.":"Only this wall changes. No frame or glazing."):entryProposal?
-        "Only these two exterior walls change. Room doors, canopy and court stay unchanged.":
+        "Only the exterior entrance moves. Room names, uses, and the saved site approach stay unchanged.":
       frameProposal?
         "Amber shows the proposed frames, with no glazing or opening changes.":
         affected.length===1?`Amber shows the proposal for ${affected[0]}. Only this layer changes.`:
@@ -1008,7 +1055,11 @@ $("plan-form").addEventListener("submit",async e=>{
       op.type==="window_group_shift"?`Proposed: ${op.members.length} windows on the ${op.wall} wall. No change yet. Save to apply.`:
       frameProposal?`Timber grid preview for ${op.openings.join(", ")}. No change yet. Save to apply.`:
       `Proposed: ${op.opening} ${op.from_mm} → ${op.to_mm} mm. No change yet. Save to apply.`);
-  }catch(e){chatSay(e.message,true);status(e.message,true);}finally{setBusy(false);}
+  }catch(e){if(requestId===chatProposalSerial){chatSay(e.message,true);status(e.message,true);}}
+  finally{
+    setBusy(false);
+    if(entryClarification?.requestId===requestId)$("entry-clarification-options").querySelector("button")?.focus();
+  }
 });
 $("chat-save").addEventListener("click",async()=>{
   if(busy||!project||!reviewedChat||isHistorical(project))return;

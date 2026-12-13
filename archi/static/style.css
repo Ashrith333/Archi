@@ -96,6 +96,9 @@ body[data-stage=start][data-plan-ready] .canvas-panel .model-info{display:none}
 #partition-controls{margin:6px 0 0;padding:0;border:0;min-width:0}.partition-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}.partition-check{display:flex;align-items:center;gap:6px;margin-top:12px}.partition-check input{width:auto;accent-color:var(--accent)}.partition-note{margin:6px 0 2px}.partition-note[data-error=true]{color:#a1382a}
 
 .chat-turns{list-style:none;margin:10px 0 7px;padding:0;display:grid;gap:4px;max-height:186px;overflow:auto}.chat-turns li{display:grid;gap:2px;border:1px solid var(--line);border-radius:6px;background:#f6faf8;padding:6px 7px;color:var(--ink);font-size:11px}.chat-turns li small{color:var(--muted)}.chat-context{margin:6px 0 2px}.chat-context:empty{display:none}.chat-context[data-error=true]{color:#7e2419}.chat-review{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}
+.entry-clarification{margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--tint)}
+.entry-clarification strong{display:block;font-size:12px}
+.entry-clarification .chat-review button{flex:1 1 100%;text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:0}
 
 .proposal-badge{background:#f6ebdb;color:#77451c;border-color:#d7b688}.history-menu button{display:grid;gap:3px}.history-menu button small{color:var(--muted);font-weight:500}.history-menu{max-height:390px;overflow:auto}.preview-copy{margin:6px 0 0}.preview-copy[hidden]{display:none!important}
 

@@ -107,6 +107,13 @@ window appears on the right elevation (C403 if neither existing side
 shows it) and in native STEP, GLB, Rhino and IFC exports when available.
 No frame or glazing is modeled by this operation.
 
+If the side is unclear, ask to move the entrance. Archi names only
+walls the current courtyard can accept; choosing one opens the usual
+two-wall preview and does not save anything. Approve that preview to
+close the old opening and open the new one. Room names, uses and
+the separately saved site approach stay unchanged. Extra tasks such
+as swapping rooms aren't part of an entrance move.
+
 A courtyard may have two separately named windows on the same exterior
 wall. Review each new aperture against the clear space beside the other
 window and entrance. An existing frame stays attached to its named

@@ -7,13 +7,13 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, is_courtyard, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
-from courtyard_ring import METHOD as COURTYARD_METHOD, parse_brief as parse_courtyard_brief, relocate_entry
+from courtyard_ring import METHOD as COURTYARD_METHOD, SIDES as COURTYARD_SIDES, parse_brief as parse_courtyard_brief, relocate_entry
 from courtyard_window import apply_window as add_courtyard_window, parse_instruction as parse_courtyard_window
 from courtyard_frame import apply_frame as fit_courtyard_frame, parse_style as parse_courtyard_style, validated_frames
 from courtyard_group_shift import is_group_request, prepare_group as prepare_courtyard_group, preview_group as preview_courtyard_group
 from short_courtyard_brief import (METHOD as SHORT_COURTYARD_METHOD, apply_review_overrides,
                                    initial_review_record, is_short_request, normalized_overrides)
-from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
+from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, is_unspecified_courtyard_entry, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
 from partition import partition_layer_id, valid_partition_mark, valid_partition_door_mark
 from drawing_set import gallery, render_sheet_png, sheet_index
 from design_context import assumption_summary, context_for, open_checks, validate_context
@@ -77,7 +77,7 @@ def capabilities(revision):
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
         response.update(project_features={"drawings":True,"structural_edit":False,"restore":False,
-                                           "courtyard_entry_edit":True,"courtyard_window_add":True,"courtyard_window_capacity":2,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"exterior_rules":True},
+                                           "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_capacity":2,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))
@@ -413,6 +413,34 @@ def courtyard_frame_preview(base,candidate,operation,revision):
             "change":{"method":diff["method"],**{k:v for k,v in change.items() if k!="layer"}}}
 
 
+def courtyard_entry_clarification(head,pid):
+    from courtyard_window_sheets import drawing_preflight
+
+    model,revision=head["model"],head["revision"]
+    current=model["input"]["entry_side"]
+    choices=[]
+    for side in COURTYARD_SIDES:
+        if side==current:
+            continue
+        try:
+            candidate,_=relocate_entry(model,side)
+            # No candidate mesh, token or persisted proposal on a question.
+            # Recheck the actual fixed native cuts without choosing a side.
+            drawing_preflight(candidate,revision)
+        except InputError:
+            continue
+        room=model["input"]["room_names"][side]
+        choices.append({"side":side,"label":f"{side.title()} wall into {room}",
+                        "instruction":f"Move the entrance to the {side} side"})
+    if not choices:
+        raise InputError("None of the other walls can accept this exterior entrance without a geometry conflict.")
+    return {"kind":"courtyard_entry_clarification","id":pid,"revision":revision,"current_side":current,
+            "summary":"Which wall should the exterior entrance move to? This moves only the opening. Rooms and the saved site approach stay unchanged.",
+            "scope":{"changes":"exterior_entrance_only",
+                     "preserves":["room_program","site_approach","court","walk","canopy","interior_portals","windows_and_frame"]},
+            "choices":choices,"committed":False}
+
+
 def courtyard_entry_preview(base,candidate,operation,revision):
     from revision_diff import compare_revisions
 
@@ -632,6 +660,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.json({"kind":"context_answer","id":pid,"revision":n,
                            "summary":assumption_summary(context_for(head)),"committed":False})
                 return
+            if is_courtyard(head["model"]) and is_unspecified_courtyard_entry(instruction):
+                require_exterior_editable(policy_for(head))
+                if apply:
+                    raise InputError("A clarification cannot be applied. Choose an exterior wall and review the resulting proposal first.")
+                self.json(courtyard_entry_clarification(head,pid))
+                return
             if apply:
                 supplied=body["proposal_token"]
                 if not isinstance(supplied,str) or not re.fullmatch(r"[0-9a-f]{64}",supplied):
@@ -694,7 +728,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif review_models is not None:
                     preview=courtyard_entry_preview(head["model"],model,operation,n)
                     room=preview["entry"]["room"]
-                    summary=f"Close the {operation['from_side']} entrance and open the {operation['to_side']} entrance through {room}."
+                    summary=f"Close the {operation['from_side']} entrance and open the {operation['to_side']} entrance through {room}. Rooms and the saved site approach stay unchanged."
                 else:
                     preview=None if rule_only else chat_geometry_preview(head["model"],model,operation,n)
                     summary=operation_summary(operation)

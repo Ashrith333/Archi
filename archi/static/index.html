@@ -89,6 +89,11 @@
         <div class="composer-tools"><small id="composer-example">Try “Move D01 300 mm east” or “Apply timber grid to W01”</small><button class="primary" id="plan-edit" type="submit" aria-label="Preview instruction" disabled>Preview</button></div>
       </form>
       <p id="chat-status" class="subtle chat-context" role="status" aria-live="polite" hidden></p>
+      <div id="entry-clarification" class="entry-clarification" role="group" aria-labelledby="entry-clarification-question" aria-describedby="entry-clarification-scope" hidden>
+        <strong id="entry-clarification-question">Which wall should the exterior entrance move to?</strong>
+        <p id="entry-clarification-scope" class="subtle">This only moves the exterior opening. Room names, uses, and the saved site approach stay unchanged. Choose a wall to preview the change.</p>
+        <div id="entry-clarification-options" class="chat-review"></div>
+      </div>
       <div id="chat-drawing-actions" class="chat-review" hidden><button id="chat-open-drawings" type="button">Open sheets</button>
         <a id="chat-drawing-set" class="chat-download"></a></div>
       <button id="chat-latest" type="button" hidden>Load latest saved version</button>

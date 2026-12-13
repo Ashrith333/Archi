@@ -217,8 +217,17 @@ def parse_window_style(instruction, model):
     return None
 
 
+_ENTRY_COURTESY=(r"(?:please\s+|(?:can|could|would)\s+(?:you|we)\s+(?:please\s+)?"
+                 r"|i\s+(?:want|need|would\s+like)\s+to\s+|i[’']d\s+like\s+to\s+|let[’']s\s+)?")
+_ENTRY_DESIRE=r"(?:i\s+(?:want|need|would\s+like)|i[’']d\s+like)\s+"
+_ENTRY_NOUN=r"(?:the\s+)?(?:(?:front|exterior|external)\s+)?(?:entrance|entry)(?:\s+door)?|(?:the\s+)?(?:front|exterior|external)\s+door"
+_ENTRY_TARGET=r"(?:"+_ENTRY_NOUN+r")"
+_ENTRY_DIRECTIVE=r"(?:move|relocate|place|put|shift|change)\s+"+_ENTRY_TARGET
+_ENTRY_END=r"(?:\s*,?\s+please)?\s*[.?]?"
+_ENTRY_SIDE=r"\s+(?:to|on|onto)\s+(?:the\s+)?(north|east|south|west)(?:ern|-facing)?\s+(?:side|wall)"
 _COURTYARD_ENTRY=re.compile(
-    r"(?:please\s+)?move\s+the\s+entrance\s+to\s+the\s+(north|east|south|west)\s+side\s*\.?",re.I)
+    r"(?:"+_ENTRY_COURTESY+_ENTRY_DIRECTIVE+r"|"+_ENTRY_DESIRE+_ENTRY_TARGET+r"(?:\s+(?:moved|relocated))?)"
+    +_ENTRY_SIDE+_ENTRY_END,re.I)
 
 
 def parse_courtyard_entry(instruction):
@@ -226,6 +235,19 @@ def parse_courtyard_entry(instruction):
         return None
     match=_COURTYARD_ENTRY.fullmatch(instruction.strip())
     return match[1].lower() if match is not None else None
+
+
+_UNSPECIFIED_COURTYARD_ENTRY=re.compile(
+    _ENTRY_COURTESY+r"(?:"+_ENTRY_DIRECTIVE+r"(?:\s+(?:to|on|onto)\s+(?:a\s+different|another)\s+(?:side|wall))?|change\s+"+_ENTRY_TARGET+r"\s+(?:location|position)"
+    r"|change\s+the\s+(?:location|position)\s+of\s+"+_ENTRY_TARGET
+    +r"|change\s+which\s+(?:side|wall)\s+"+_ENTRY_TARGET+r"\s+is\s+on"
+    +r"|change\s+where\s+"+_ENTRY_TARGET+r"\s+is(?:\s+located)?)"
+    +_ENTRY_END,re.I)
+
+
+def is_unspecified_courtyard_entry(instruction):
+    return (isinstance(instruction,str) and len(instruction)<=200
+            and _UNSPECIFIED_COURTYARD_ENTRY.fullmatch(instruction.strip()) is not None)
 
 
 def operation_summary(operation):
