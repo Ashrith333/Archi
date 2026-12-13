@@ -167,9 +167,9 @@ function resetResolution(){$("conflict-resolution").hidden=true;$("door-width-so
 $("pdf-file").addEventListener("change",resetResolution);
 action("upload-form","Reading drawings and building solids…",body=>{
   const file=body.get("pdf");
-  const isDxf=/\.dxf$/i.test(file?.name||"");
-  sourceTitle=file?.name?.replace(/\.(?:pdf|dxf)$/i,"").replaceAll("_"," ")||"Drawing project";
-  if(isDxf){body.delete("pdf");body.delete("door_width_source");body.set("dxf",file);}
+  const ext=file?.name?.match(/\.(dxf|ifc)$/i)?.[1].toLowerCase();
+  sourceTitle=file?.name?.replace(/\.(?:pdf|dxf|ifc)$/i,"").replaceAll("_"," ")||"Drawing project";
+  if(ext){body.delete("pdf");body.delete("door_width_source");body.set(ext,file);}
   return request("/api/projects",{method:"POST",body});
 });
 action("edit-form","Regenerating scoped geometry…",()=>send(route("/edit"),{opening:$("opening").value,delta_mm:Number($("delta").value),revision:project.revision}));

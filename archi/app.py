@@ -10,6 +10,7 @@ from model import (InputError, LAYER_LABELS, export_all, export_formats, export_
 from intent import parse_move
 from dxf_import import parse_dxf
 from dxf_export import write_dxf_plan, write_dxf_exchange
+from ifc_import import ifc_intake_available, read_ifc
 
 try:
     import ifc_export
@@ -26,11 +27,14 @@ EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","applicati
 def ifc_supported():
     return ifc_export is not None and ifc_export.ifc_available()
 
+def import_formats():
+    return ["pdf", "dxf"] + (["ifc"] if ifc_intake_available() else [])
+
 def capabilities(revision):
     formats = export_formats() + ["dxf", "dxf-model"]
     if ifc_supported():
         formats.append("ifc")
-    return {**revision, "layers": layer_catalog(), "export_formats": formats}
+    return {**revision, "layers": layer_catalog(), "import_formats": import_formats(), "export_formats": formats}
 
 def export_query(raw, current_revision, kind):
     try:
@@ -121,12 +125,12 @@ class Handler(BaseHTTPRequestHandler):
         return d
     def upload(self):
         if self.headers.get_content_type()!="multipart/form-data":
-            raise InputError("Upload a multipart PDF in the pdf field or an ASCII DXF in the dxf field.")
+            raise InputError("Upload one multipart PDF, Envelope V1 DXF, or supported IFC4 file in the pdf, dxf, or ifc field.")
         raw=self.body(LIMIT)
         field=BytesParser(policy=policy.default).parsebytes(b"Content-Type: "+self.headers["Content-Type"].encode()+b"\r\n\r\n"+raw)
         parts=[(p.get_param("name",header="content-disposition"),p) for p in field.iter_parts()]
-        drawing=[(name,part) for name,part in parts if name in ("pdf","dxf")]
-        if len(drawing)!=1: raise InputError("Supply exactly one PDF or ASCII DXF in the pdf or dxf field.")
+        drawing=[(name,part) for name,part in parts if name in ("pdf","dxf","ifc")]
+        if len(drawing)!=1: raise InputError("Supply exactly one PDF, Envelope V1 DXF, or supported IFC4 drawing.")
         kind,part=drawing[0]
         data=part.get_payload(decode=True)
         if not data: raise InputError("Drawing file is empty.")
@@ -134,7 +138,20 @@ class Handler(BaseHTTPRequestHandler):
         if len(resolution)>1 or resolution and resolution[0] not in (b"",b"A101",b"A201"):
             raise InputError("door_width_source must be A101 or A201.")
         source=resolution[0].decode("ascii") if resolution else None
-        if kind=="dxf":
+        source_info={"sha256":hashlib.sha256(data).hexdigest(),"kind":kind}
+        if kind=="ifc":
+            if source: raise InputError("PDF door-width clarification does not apply to IFC.")
+            result=read_ifc(data)
+            model=result["model"]
+            source_info["ifc"]=result["provenance"]
+            warnings=[
+                "IFC geometry and hosted voids were checked against the one-storey rectangular envelope profile.",
+                "Coordinates were normalized to local southwest origin and slab-top finished floor. A source world origin is recorded for reference, not preserved as georeferencing.",
+                "Source IDs are recorded for reference. Materials, property sets, fills, and native authoring history are not reconstructed.",
+            ]
+            planner="Deterministic IFC4 envelope intake"
+            validate(model)
+        elif kind=="dxf":
             if source: raise InputError("PDF door-width clarification does not apply to DXF.")
             model,warnings,planner=parse_dxf(data)
         else:
@@ -146,7 +163,7 @@ class Handler(BaseHTTPRequestHandler):
         project=self.server.data/pid
         project.mkdir(mode=0o700)
         try:
-            d=commit(project,{"id":pid,"revision":1,"model":model,"warnings":warnings,"planner":planner,"source":{"sha256":hashlib.sha256(data).hexdigest(),"kind":kind},"operation":{"type":"import"}})
+            d=commit(project,{"id":pid,"revision":1,"model":model,"warnings":warnings,"planner":planner,"source":source_info,"operation":{"type":"import"}})
         except Exception:
             shutil.rmtree(project)
             raise
@@ -158,7 +175,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_bytes((APP/"static"/name).read_bytes(),mime)
             return
         if method=="GET" and u.path=="/api/health":
-            self.json({"status":"ok"}); return
+            self.json({"status":"ok","import_formats":import_formats()}); return
         if method=="POST" and self.headers.get("Origin") not in (None,f"http://{self.headers.get('Host')}"):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
         if method=="POST" and u.path=="/api/projects":
