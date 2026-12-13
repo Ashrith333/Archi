@@ -103,10 +103,11 @@ class TimberGridWindows(unittest.TestCase):
         self.assertEqual(next(m for m in self.call(at+'/export/mesh') if m['layer']=='assembly_w37'),
                          next(m for m in proposal['preview']['meshes'] if m['layer']=='assembly_w37'))
         frozen = self.snapshot()
-        for fmt in ('pdf','drawing-set','3dm','dxf','dxf-model','ifc'):
+        for fmt in ('pdf','3dm','dxf','dxf-model','ifc'):
             self.assertNotIn(fmt,approved['export_formats'])
             self.reject(at+'/export/'+fmt+'?revision=2',None,422)
-        self.reject(at+'/drawings?revision=2',None,422)
+        self.assertIn('drawing-set',approved['export_formats'])
+        self.assertEqual(self.call(at+'/drawings?revision=2')['revision'],2)
         self.assertTrue(self.call(at+'/export/pdf?revision=1').startswith(b'%PDF-'))
         self.assertEqual(self.snapshot(),frozen)
         move = {'revision':2, 'instruction':'Move W37 245 mm east'}

@@ -55,10 +55,14 @@ Use a new synthetic benchmark, not a private design from another product.
   preset adds a solid inside up to two eligible openings; it does not change
   their dimensions or add glazing. The frame follows its host on a later
   move. Changing the visible exterior still requires an unlocked project.
-- Framed revisions support STEP and GLB. They do not offer PDF sheets, DXF,
-  Rhino or IFC until those formats represent the frame accurately. Unframed
-  versions retain the existing drawing and export options.
+- Framed revisions support STEP, GLB and the 1:50 A3 vector drawing set. The
+  plan distinguishes projected frame outlines from cut material; the section
+  shows only intersected frame material; and the elevation shows all six
+  pane voids. If the frames are not on the approach wall, A402 adds their
+  exterior elevation without replacing A401. Framed revisions still gate
+  the legacy two-sheet PDF, DXF, Rhino and IFC. Earlier unframed versions
+  retain their drawing and export options.
 
-The full courtyard concept, general restyling from ambiguous language,
-dimensioned handoff of a framed revision and broad DWG workflows are still
-unverified. Do not describe the complete benchmark sequence as released.
+The full courtyard concept, general restyling from ambiguous language and
+broad DWG workflows are still unverified. Do not describe the complete
+benchmark sequence as released.

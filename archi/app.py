@@ -9,7 +9,7 @@ from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
 from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, operation_summary, parse_chat_group_move, parse_chat_move, parse_move, parse_window_style, wall_windows
 from partition import partition_layer_id, valid_partition_mark, valid_partition_door_mark
-from drawing_set import SHEET_COUNT, gallery, render_sheet_png
+from drawing_set import gallery, render_sheet_png, sheet_index
 from design_context import assumption_summary, context_for, open_checks, validate_context
 from window_assembly import PROFILE as FRAME_PROFILE, PRESET as FRAME_PRESET, layer_id as frame_layer_id, validated_window_assemblies
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
@@ -52,6 +52,8 @@ def capabilities(revision):
         formats.extend(("dxf","dxf-model","drawing-set"))
         if ifc_supported():
             formats.append("ifc")
+    else:
+        formats.append("drawing-set")
     latest=revision.get("current_revision",revision["revision"])
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
@@ -61,12 +63,12 @@ def capabilities(revision):
         response["warnings"]=[w for w in revision.get("warnings",[]) if w!=BRIEF_WARNINGS[1]]
         response["warnings"].append("Interior partitions are isolated, nonstructural geometry. Archi’s current IFC importer accepts shell-only models.")
     if model.get("window_assemblies"):
-        response["warnings"]=[*response.get("warnings",[]),"Timber grid is frame only, with no glazing. This revision supports STEP and GLB; drawing and BIM outputs are unavailable."]
+        response["warnings"]=[*response.get("warnings",[]),"Timber grid is frame only, with no glazing. This revision supports STEP, GLB and the dimensioned drawing set; legacy PDF and BIM outputs are unavailable."]
     return response
 
 def require_frame_output(model, kind):
-    if model.get("window_assemblies") and kind not in ("step","glb","mesh"):
-        raise InputError("This output does not yet represent timber-grid frames. Use STEP or GLB for this revision.")
+    if model.get("window_assemblies") and kind not in ("step","glb","mesh","drawing-set"):
+        raise InputError("This output does not yet represent timber-grid frames. Use STEP, GLB or the dimensioned drawing set for this revision.")
 
 
 def drawing_set_bytes(item):
@@ -451,9 +453,9 @@ class Handler(BaseHTTPRequestHandler):
                 if apply:
                     raise InputError("A drawing set request is read-only and cannot be applied.")
                 self.json({"kind":"drawing_set","id":pid,"revision":n,
-                           "summary":f"Download the dimensioned plan, north-south section and approach elevation for revision {n}.",
+                           "summary":f"Download the dimensioned plan, north-south section and elevations for revision {n}.",
                            "artifact":{"format":"drawing-set","url":f"/api/projects/{pid}/export/drawing-set?revision={n}",
-                                       "sheet_count":SHEET_COUNT},"committed":False})
+                                       "sheet_count":len(sheet_index(head["model"],context_for(head)))},"committed":False})
                 return
             if is_assumptions_question(instruction):
                 if apply:
@@ -595,7 +597,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|context|drawings(?:/A(?:101|301|401))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|context|drawings(?:/A(?:101|301|401|402))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -605,10 +607,14 @@ class Handler(BaseHTTPRequestHandler):
                 item=read_project_revision(self.server.data,pid,open_revision_query(u.query))
                 require_frame_output(item["model"],"drawing-set")
                 if action=="drawings":
-                    self.json(gallery(pid,item["revision"],context_for(item)))
+                    self.json(gallery(pid,item["revision"],item["model"],context_for(item)))
                 else:
                     with LOCK:
-                        image=render_sheet_png(drawing_set_bytes(item),action.split("/")[1])
+                        sheet_id=action.split("/")[1]
+                        items=sheet_index(item["model"],context_for(item))
+                        if sheet_id not in dict(items):
+                            raise FileNotFoundError("Drawing sheet not found.")
+                        image=render_sheet_png(drawing_set_bytes(item),sheet_id,items)
                     self.send_bytes(image,"image/png")
                 return
             if action=="context":

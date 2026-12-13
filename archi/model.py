@@ -303,14 +303,17 @@ def validate_sheet_window(m):
 
 def sheets(m,path,revision,*,design_context=None,drawing_set=False):
     # Two A3 landscape vector sheets. Never scale to fit: choose 1:50 or warn.
-    if m.get("window_assemblies"):
-        raise InputError("These drawings do not yet represent timber-grid frames.")
+    if m.get("window_assemblies") and not drawing_set:
+        raise InputError("Use the dimensioned drawing set for timber-grid frames.")
     validate_sheet_window(m)
     pt=72/25.4
     k=pt/50
     cw,ch=420*pt,297*pt
     L,D,T,H,S=(m[k] for k in ("length","depth","thickness","height","slab"))
     parts=m.get("partitions",[])
+    from drawing_set import draw_approach, draw_plan_frames, frame_section, material_path, sheet_index
+    from design_context import context_for
+    frames=validated_window_assemblies(m) if drawing_set else []
     invariant={"invariant":1} if parts or drawing_set else {}
     c=canvas.Canvas(os.fspath(path) if isinstance(path, os.PathLike) else path, pagesize=(cw,ch), **invariant)
     c.setTitle("Archi | Dimensioned drawing set" if drawing_set else "Archi | Coordinated drawings")
@@ -376,7 +379,10 @@ def sheets(m,path,revision,*,design_context=None,drawing_set=False):
     main_door = next((o for o in m["openings"] if o["id"].startswith("D") and o["wall"] in ("south","north")),None)
     cut = main_door["center"] if main_door else L/2
     label = main_door["id"] if main_door else "midspan"
-    title("A101  Ground floor plan","Opening labels show plan centerlines and clear widths.")
+    plan_note="Opening labels show plan centerlines and clear widths."
+    if frames:
+        plan_note+=" Dashed timber-grid outlines are projected frame footprints, not cut material."
+    title("A101  Ground floor plan",plan_note)
     x,y=125,200
     for wall in WALLS:
         eastwest=wall in ("north","south")
@@ -393,6 +399,8 @@ def sheets(m,path,revision,*,design_context=None,drawing_set=False):
             if eastwest: c.drawCentredString(x+o["center"]*k,y+(D*k+22 if wall=="north" else -18),f'{o["id"]} / {o["width"]:g} clear')
             else: c.drawString(x+(L*k+12 if wall=="east" else -100),y+o["center"]*k,f'{o["id"]} / {o["width"]:g} clear')
         seg(start,end)
+    if frames:
+        draw_plan_frames(c,frames,x,y,k)
     if parts:
         display_parts=[]
         for part in parts:
@@ -430,8 +438,14 @@ def sheets(m,path,revision,*,design_context=None,drawing_set=False):
         c.setFont("Helvetica-Bold",8)
         c.drawString(xc+4,y-34,"A")
     c.showPage()
-    orientation="Y increases right." if parts else "Looking east."
-    title("A301  North–south section",f"Cut A–A through {label}, X = {cut:g} mm from outside SW corner. {orientation}")
+    orientation="Y increases right." if parts or frames else "Looking east."
+    section_regions,on_face=frame_section(frames,cut)
+    section_note=f"Cut A–A through {label}, X = {cut:g} mm from outside SW corner. {orientation}"
+    if frames:
+        section_note+=(" Frame face included at coincident cut." if on_face else
+                       " Timber-grid material shown where cut." if section_regions else
+                       " No timber-grid frame intersects this cut.")
+    title("A301  North–south section",section_note)
     x,y=125,250
     body(x,y-S*k,D*k,S*k)
     exterior_marks=[]
@@ -449,6 +463,8 @@ def sheets(m,path,revision,*,design_context=None,drawing_set=False):
                 c.setFont("Helvetica",10); c.drawString(x+pos*k+T*k+12,y+(z1+z2)/2*k,f'{o["id"]} clear height {o["height"]:g}')
             bottom=z2
         if bottom<H: body(x+pos*k,y+bottom*k,T*k,(H-bottom)*k)
+    for region in section_regions:
+        material_path(c,region,x,y,k)
     if parts:
         cut_parts=[(part,item) for part in parts if (item:=partition_section_yz(part,cut)) is not None]
         geometry_boxes=[]
@@ -513,9 +529,13 @@ def sheets(m,path,revision,*,design_context=None,drawing_set=False):
     c.drawString(x+D*k+24,y-S*k-12,f"Underside -{S:g}")
     c.showPage()
     if drawing_set:
-        from drawing_set import draw_approach
-        draw_approach(c,m,design_context,k=k,title=title,body=body,dim=dim)
+        design=context_for({"design_context":design_context}) if design_context is not None else context_for({})
+        draw_approach(c,m,design,k=k,title=title,body=body,dim=dim,frames=frames)
         c.showPage()
+        if len(sheet_index(m,design))==4:
+            draw_approach(c,m,design,k=k,title=title,body=body,dim=dim,
+                          sheet_id="A402",framed_side=frames[0][1]["wall"],frames=frames)
+            c.showPage()
     c.save()
 
 def export_all(m, directory, revision, *, design_context=None):

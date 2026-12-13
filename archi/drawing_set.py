@@ -1,35 +1,113 @@
 """Approach facade projection for the bounded axis-aligned envelope."""
 from design_context import context_for
+from intake import InputError
+from window_assembly import validated_window_assemblies
 
 PAPER = "A3"
 SCALE = "1:50"
 PREVIEW_DPI = 144
 _SHEETS = (("A101", "Ground floor plan"), ("A301", "North–south section"), ("A401", None))
-SHEET_COUNT = len(_SHEETS)
+FRAME_STROKE = (.38,.23,.14)
+FRAME_FILL = (.78,.59,.40)
 
 
-def gallery(pid, revision, design):
+def sheet_index(model, design):
+    approach = design["approach_side"] or "south"
+    frames = validated_window_assemblies(model)
+    side = frames[0][1]["wall"] if frames else None
+    items = [(sid, name or f"{approach.title()} elevation") for sid,name in _SHEETS]
+    if side is not None and side != approach:
+        items.append(("A402",f"{side.title()} framed-wall elevation"))
+    return items
+
+
+def frame_contours(geom, info):
+    u,_,z,w,_,h,panes = geom
+    pw,ph = info["pane_width_mm"],info["pane_height_mm"]
+    return [(u,z,u+w,z+h),*((a,b,a+pw,b+ph) for a,b in panes)]
+
+
+def material_path(c, rectangles, x, y, k):
+    path = c.beginPath()
+    for u,z,U,Z in rectangles:
+        path.rect(x+u*k,y+z*k,(U-u)*k,(Z-z)*k)
+    c.saveState()
+    c.setStrokeColorRGB(*FRAME_STROKE)
+    c.setFillColorRGB(*FRAME_FILL)
+    c.setLineWidth(.75)
+    c.drawPath(path,fill=1,stroke=1,fillMode=0)
+    c.restoreState()
+
+
+def draw_plan_frames(c, frames, x, y, k):
+    c.saveState()
+    c.setStrokeColorRGB(*FRAME_STROKE)
+    c.setLineWidth(.75)
+    c.setDash(2,1)
+    for _,host,(u,n,_,w,d,_,_),_ in frames:
+        rect=(u,n,w,d) if host["wall"] in ("north","south") else (n,u,d,w)
+        a,b,width,height=rect
+        c.rect(x+a*k,y+b*k,width*k,height*k,stroke=1,fill=0)
+    c.restoreState()
+
+
+def frame_section(frames, cut):
+    """Closed-solid intersection, excluding only interiors of the six holes."""
+    regions=[]
+    on_face=False
+
+    def includes_face(edges):
+        # Distinct planes closer than the section kernel tolerance cannot
+        # safely be described as either a visible gap or a coincident face.
+        if any(0 < abs(cut-edge) <= 1e-6 for edge in edges):
+            raise InputError("The drawing section is too close to a timber-grid face to resolve exactly.")
+        return cut in edges
+
+    for _,host,geom,info in frames:
+        u,n,z,w,d,h,_=geom
+        if host["wall"] in ("east","west"):
+            face=includes_face((n,n+d))
+            if n<=cut<=n+d:
+                regions.append(frame_contours(geom,info))
+                on_face |= face
+            continue
+        face=includes_face((u,u+w))
+        if not u<=cut<=u+w:
+            continue
+        _,*holes=frame_contours(geom,info)
+        on_face |= face | includes_face(tuple(e for a,_,b,_ in holes for e in (a,b)))
+        removed=sorted((lo,hi) for a,lo,b,hi in holes if a<cut<b)
+        bottom=z
+        for lo,hi in removed:
+            if bottom<lo:
+                regions.append([(n,bottom,n+d,lo)])
+            bottom=max(bottom,hi)
+        if bottom<z+h:
+            regions.append([(n,bottom,n+d,z+h)])
+    return regions,on_face
+
+
+
+def gallery(pid, revision, model, design):
     base = f"/api/projects/{pid}"
     suffix = f"?revision={revision}"
-    side = design["approach_side"] or "south"
     return {"id": pid, "revision": revision, "scale": SCALE, "paper": PAPER,
             "dpi": PREVIEW_DPI,
-            "sheets": [{"id": sid, "title": title or f"{side.title()} elevation",
+            "sheets": [{"id": sid, "title": title,
                         "preview_url": f"{base}/drawings/{sid}{suffix}"}
-                       for sid, title in _SHEETS],
+                       for sid, title in sheet_index(model,design)],
             "download_url": f"{base}/export/drawing-set{suffix}"}
 
 
-def render_sheet_png(pdf_bytes, sheet_id):
+def render_sheet_png(pdf_bytes, sheet_id, sheet_items):
     import fitz
-    from model import InputError
 
-    ids = [sid for sid, _ in _SHEETS]
+    ids = [sid for sid, _ in sheet_items]
     if sheet_id not in ids:
         raise FileNotFoundError("Drawing sheet not found.")
     try:
         with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
-            if len(doc) != SHEET_COUNT:
+            if len(doc) != len(ids):
                 raise InputError("Drawing set does not contain the expected sheets.")
             page = doc[ids.index(sheet_id)]
             rect = page.rect
@@ -49,15 +127,19 @@ _VIEWS = {"south": ("west", "east", "length", False),
           "east": ("south", "north", "depth", False)}
 
 
-def draw_approach(c, m, design, *, k, title, body, dim):
+def draw_approach(c, m, design, *, k, title, body, dim, sheet_id="A401", framed_side=None, frames=()):
     design = context_for({"design_context": design}) if design is not None else context_for({})
-    side = design["approach_side"] or "south"
+    side = framed_side or design["approach_side"] or "south"
     start, end, field, reflected = _VIEWS[side]
     length, height, slab = m[field], m["height"], m["slab"]
     basis = {"unknown": "default south; approach not specified", "assumed": "assumed approach",
              "user_confirmed": "approach confirmed by user"}[design["approach_basis"]]
-    title(f"A401  {side.title()} elevation",
-          f"Exterior view | {start.title()} to {end} | {basis} | walls, slab and opening voids only")
+    visible_frames={host["id"]:(record,geom,info) for record,host,geom,info in frames if host["wall"]==side}
+    content="walls, slab, openings and timber-grid frames, no glazing" if visible_frames else "walls, slab and opening voids only"
+    if framed_side is not None:
+        basis="timber-grid host side"
+    name=f"{side.title()} framed-wall elevation" if framed_side is not None else f"{side.title()} elevation"
+    title(f"{sheet_id}  {name}",f"Exterior view | {start.title()} to {end} | {basis} | {content}")
     x, y = 112, 230
     holes = []
     for o in m["openings"]:
@@ -87,8 +169,19 @@ def draw_approach(c, m, design, *, k, title, body, dim):
     for a,b,z0,z1,_,o in holes:
         c.rect(x+a*k,y+z0*k,(b-a)*k,(z1-z0)*k,stroke=1,fill=0)
         c.setFont("Helvetica-Bold",8)
-        if (b-a)*k>c.stringWidth(o["id"],"Helvetica-Bold",8)+6 and (z1-z0)*k>16:
+        if o["id"] not in visible_frames and (b-a)*k>c.stringWidth(o["id"],"Helvetica-Bold",8)+6 and (z1-z0)*k>16:
             c.drawCentredString(x+(a+b)*k/2,y+(z0+z1)*k/2-3,o["id"])
+    for _,geom,info in visible_frames.values():
+        rects=frame_contours(geom,info)
+        if reflected:
+            rects=[(length-b,lo,length-a,hi) for a,lo,b,hi in rects]
+        material_path(c,rects,x,y,k)
+    if visible_frames:
+        # Separate notes near lower border, outside the exact facade/schedule.
+        c.setFont("Helvetica",8)
+        for i,(mark,(record,_,info)) in enumerate(sorted(visible_frames.items())):
+            pw,ph=info["pane_width_mm"],info["pane_height_mm"]
+            c.drawString(x+i*430,113,f'{mark} timber grid, 6 pane voids {pw:.9g} x {ph:.9g} mm; reveal {record["reveal"]:g} mm, depth {record["depth"]:g} mm')
     # Dimensions stay outside the true projection; list exact stations, void
     # widths, heights and sill levels in a separate bounded schedule.
     dim(x,130,x+length*k,130,f"{length:g} {start.upper()} TO {end.upper()}")

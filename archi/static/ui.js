@@ -131,9 +131,10 @@ function updateExports(){
     link.href=href;
   }
   if(framed){
-    const scope=!scoped?"All saved layers.":visible.length?`${visible.length} visible saved layer${visible.length===1?"":"s"}.`:
+    const scope=!scoped?"3D geometry: all saved layers.":visible.length?`3D geometry: ${visible.length} visible saved layer${visible.length===1?"":"s"}.`:
       "No visible layers. Show a layer or choose Entire model.";
-    $("export-scope-note").textContent=scope+" STEP and GLB include the timber grids.";
+    const drawing=available.includes("drawing-set")?" The drawing set covers the entire saved revision.":"";
+    $("export-scope-note").textContent=scope+drawing;
     return;
   }
   const lockedFormats=Boolean(project.model.partitions?.length);
@@ -814,9 +815,11 @@ async function loadSheets(view){
     if(serial!==sheetSeq||project?.id!==view.id||project?.revision!==view.revision||viewerMode!=="sheets")return;
     if(response.id!==view.id||response.revision!==view.revision||!Array.isArray(response.sheets))
       throw Error("This sheet list does not match the selected revision.");
-    sheetCatalog=response.sheets.filter(item=>["A101","A301","A401"].includes(item.id)&&item.preview_url===url+"/"+item.id+suffix);
+    const sheetIds=["A101","A301","A401","A402"];
+    sheetCatalog=sheetIds.map(id=>response.sheets.find(item=>item?.id===id&&item.preview_url===url+"/"+id+suffix)).filter(Boolean);
     if(!sheetCatalog.length)throw Error("No saved drawing sheets found.");
-    $("sheets-note").textContent=`Saved revision ${view.revision} · ${response.paper} · ${response.scale}`;
+    const count=sheetCatalog.length;
+    $("sheets-note").textContent=`Saved revision ${view.revision} · ${count} sheet${count===1?"":"s"} · ${response.paper} · ${response.scale}`;
     if(response.download_url===route("/export/drawing-set")+suffix){
       $("sheet-download").href=response.download_url;$("sheet-download").hidden=false;
     }
