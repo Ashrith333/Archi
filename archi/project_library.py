@@ -27,6 +27,7 @@ from courtyard_window import FIELDS as COURTYARD_WINDOW_FIELDS
 from courtyard_glazing import PROFILE as COURTYARD_GLAZING_PROFILE, pane_ids as glazing_pane_ids, scope_id as glazing_scope_id
 from courtyard_roof import PROFILE as COURTYARD_ROOF_PROFILE, SCOPE as COURTYARD_ROOF_SCOPE, ROOF_LAYERS
 from window_assembly import PROFILE as COURTYARD_FRAME_PROFILE, layer_id as courtyard_frame_layer
+import pdf_width_review as vector_width
 from partition import partition_profile, valid_partition_mark, valid_partition_door_mark
 
 _UUID4 = re.compile(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
@@ -159,6 +160,8 @@ def _source(raw, model, *, include_provenance=False):
     if include_provenance is not True:
         return src
     src["sha256"] = raw["sha256"]
+    if kind=="pdf" and "pdf_width_review" in raw:
+        src["pdf_width_review"]=vector_width.provenance(raw["pdf_width_review"],model)
     brief_methods=(COURTYARD_METHOD,SHORT_COURTYARD_METHOD) if is_courtyard(model) else (_BRIEF_METHOD,)
     if kind=="brief" and raw.get("method") in brief_methods:
         src["method"]=raw["method"]
@@ -396,6 +399,10 @@ def _manifest(project, pid, n, *, include_provenance=False):
             authored=source_profile in ("ARCHI ENVELOPE V3","ARCHI ENVELOPE V4")
             if (topology>=3 or authored) and source_profile!=f"ARCHI ENVELOPE V{topology}":
                 raise _BadRecord("Authored divider topology requires matching Envelope V3/V4 source evidence.")
+        if "pdf_width_review" in doc["source"]:
+            if _source_kind(doc["source"])!="pdf" or is_courtyard(model):
+                raise _BadRecord("Width adjudication requires matching vector PDF model evidence.")
+            vector_width.provenance(doc["source"]["pdf_width_review"],model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
         if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore","courtyard_underlay_add",court_resize.TYPE,room_link.TYPE,atomic.TYPE):

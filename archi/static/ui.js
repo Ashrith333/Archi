@@ -5,6 +5,7 @@ const INITIAL_AZIMUTH=-0.64, INITIAL_ELEVATION=0.61;
 const WALLS=["north","east","south","west"], FORMAT_FALLBACK=["step","glb","pdf"];
 let project=null, meshes=[], azimuth=INITIAL_AZIMUTH, elevation=INITIAL_ELEVATION, fitFrameElevation=false, frameFocus=null, busy=false;
 let sourceTitle="", layerData=[], visibility=new Map(), layerElements=new Map();
+let pdfWidthReview=null, pdfWidthEpoch=0;
 let selectedLayer=null, isolatedLayer=null, preIsolate=null;
 let reviewedBrief=null, reviewedChat=null, chatSerial=0, savedChangeSummaries=new Map(), showProposedGeometry=false;
 let courtyardReview=null;
@@ -303,6 +304,7 @@ const projectCommands=["new-model","open-context","open-layers","open-history","
 const sourceSection=$("source-section"), historyPanel=$("history-panel");
 const workspace=$("geometry").closest("main"), inspector=$("inspector-title").closest("aside");
 function showStartMode(mode){
+  if(mode!=="upload") clearPdfWidthReview();
   const brief=mode==="brief";
   const authoring=mode==="authoring", snapshot=mode==="snapshot"||authoring;
   if(!snapshot||mode!==separateSourceMode){clearSnapshotReview();$("snapshot-file").value="";}
@@ -361,6 +363,7 @@ $("open-export").addEventListener("click",()=>inspectFromHeader("export"));
 $("open-history").addEventListener("click",()=>inspectFromHeader("history"));
 $("open-context").addEventListener("click",()=>inspectFromHeader("context"));
 $("new-model").addEventListener("click",()=>{
+  clearPdfWidthReview();
   clearEntryClarification();
   clearCourtyardRestore();
   clearSnapshotReview();
@@ -389,6 +392,7 @@ function loadWorkspaceChrome(reset){
 function status(message,error=false){$("status").textContent=message;$("status").dataset.error=error;$("status").dataset.idle="false";}
 function setBusy(v){
   busy=v;$("upload-button").disabled=v;
+  syncPdfWidthControls();
   $("brief-preview").disabled=v;
   $("brief-build").disabled=v||reviewedBrief===null;
   $("snapshot-file").disabled=v;
@@ -691,6 +695,7 @@ function setGalleryOpen(open){
 }
 async function openSavedProject(id,revision,title){
   if(busy)return;
+  clearPdfWidthReview();
   clearUnderlayReview();
   clearSnapshotReview();
   clearCourtyardRestore();
@@ -1028,12 +1033,153 @@ function action(form,message,fn){
     e.preventDefault();if(busy)return;
     // Read FormData before disabling controls.
     const payload=new FormData(e.currentTarget);
+    const source=form==="upload-form"?$("pdf-file").files[0]:null;
+    if(form==="upload-form"){
+      if(pdfWidthReview)return;
+      clearPdfWidthReview();
+    }
     setBusy(true);status(message);
     try{await load(await fn(payload)); if(form==="upload-form") resetResolution();}
-    catch(e){status(e.message,true);if(form==="upload-form" && e.message.includes("Choose A101 or A201")) $("conflict-resolution").hidden=false;}finally{setBusy(false);}
+    catch(e){
+      status(e.message,true);
+      if(form==="upload-form"&&e.message.includes("Choose A101 or A201")) $("conflict-resolution").hidden=false;
+      else if(source?.name?.toLowerCase().endsWith(".pdf")&&source===$("pdf-file").files[0]&&
+        !$("upload-form").hidden&&!sourceSection.hidden&&/^Dimension conflict: [DW][0-9]{1,4} clear width:/.test(e.message)){
+        $("conflict-resolution").hidden=true;
+        pdfWidthReview={file:source,choices:null,page:null,preview:null};
+        $("pdf-width-panel").hidden=false;
+      }
+    }finally{setBusy(false);}
   });
 }
-function resetResolution(){$("conflict-resolution").hidden=true;$("door-width-source").value="";}
+function resetResolution(){
+  $("conflict-resolution").hidden=true;
+  $("door-width-source").value="";
+  clearPdfWidthReview();
+}
+function clearPdfWidthReview(){
+  pdfWidthEpoch++;
+  pdfWidthReview=null;
+  $("pdf-width-panel").hidden=true;
+  $("pdf-width-options").replaceChildren();
+  $("pdf-width-result").textContent="";
+  pdfWidthSay("");
+  syncPdfWidthControls();
+}
+function pdfWidthSay(message,error=false){
+  const el=$("pdf-width-status");
+  el.textContent=message;
+  el.dataset.error=String(error);
+}
+function syncPdfWidthControls(){
+  const r=pdfWidthReview;
+  $("upload-button").disabled=busy||Boolean(r);
+  $("pdf-width-discover").hidden=Boolean(r?.choices);
+  $("pdf-width-discover").disabled=busy||!r;
+  $("pdf-width-choices").hidden=!r?.choices;
+  $("pdf-width-choices").disabled=busy||!r?.choices;
+  $("pdf-width-preview").hidden=!r?.choices||Boolean(r.preview);
+  $("pdf-width-preview").disabled=busy||!r?.page;
+  $("pdf-width-create").hidden=!r?.preview;
+  $("pdf-width-create").disabled=busy||!r?.preview;
+  $("pdf-width-facts").hidden=!r?.preview;
+  $("pdf-width-cancel").disabled=busy;
+}
+function validPdfWidthChoices(doc){
+  return doc?.committed===false&&typeof doc.opening==="string"&&/^[DW][0-9]{1,4}$/.test(doc.opening)&&
+    Array.isArray(doc.choices)&&doc.choices.length===2&&
+    doc.choices.every(c=>Number.isInteger(c?.page)&&c.page>=1&&
+      typeof c.sheet==="string"&&c.sheet.length>0&&c.sheet.length<=100&&Number.isFinite(c.width_mm)&&c.width_mm>0)&&
+    doc.choices[0].page!==doc.choices[1].page&&doc.choices[0].width_mm!==doc.choices[1].width_mm;
+}
+function pdfWidthState(r,epoch){
+  return r===pdfWidthReview&&epoch===pdfWidthEpoch&&r.file===$("pdf-file").files[0]&&
+    !$("upload-form").hidden&&!sourceSection.hidden;
+}
+function pdfWidthForm(r,{page=false,apply=false}={}){
+  const body=new FormData();
+  body.set("pdf",r.file);
+  if(page)body.set("pdf_width_page",String(r.page));
+  if(apply)body.set("review_token",r.preview.review_token);
+  return body;
+}
+function showPdfWidthChoices(r){
+  $("pdf-width-legend").textContent=`Which width should Archi use for ${r.opening}?`;
+  const options=r.choices.map(choice=>{
+    const row=document.createElement("label"),input=document.createElement("input"),caption=document.createElement("span");
+    row.className="pdf-width-option";
+    input.type="radio";input.name="pdf-width-choice";input.value=String(choice.page);
+    caption.textContent=`${choice.sheet} · Page ${choice.page} · ${briefFormat.format(choice.width_mm)} mm`;
+    row.append(input,caption);
+    input.addEventListener("change",()=>{
+      if(busy||r!==pdfWidthReview||!input.checked)return;
+      r.page=choice.page;
+      r.preview=null;
+      $("pdf-width-result").textContent="";
+      pdfWidthSay("Selected. Preview this width before creating a project.");
+      syncPdfWidthControls();
+    });
+    return row;
+  });
+  $("pdf-width-options").replaceChildren(...options);
+}
+$("pdf-width-discover").addEventListener("click",async()=>{
+  const r=pdfWidthReview,epoch=pdfWidthEpoch;
+  if(busy||!r||r.choices||!pdfWidthState(r,epoch))return;
+  setBusy(true);pdfWidthSay("Checking the source pages…");
+  try{
+    const doc=await request("/api/pdf-width-review",{method:"POST",body:pdfWidthForm(r)});
+    if(!pdfWidthState(r,epoch))return;
+    if(doc.kind!=="pdf_width_choices"||!validPdfWidthChoices(doc))throw Error("The PDF did not return two reviewable width choices.");
+    r.choices=doc.choices;
+    r.opening=doc.opening;
+    showPdfWidthChoices(r);
+    pdfWidthSay("Choose one written width. The other dimensions must already agree.");
+    status("PDF width conflict ready for review. No project created.");
+  }catch(e){if(pdfWidthState(r,epoch))pdfWidthSay(e.message,true);}
+  finally{setBusy(false);}
+});
+$("pdf-width-preview").addEventListener("click",async()=>{
+  const r=pdfWidthReview,epoch=pdfWidthEpoch;
+  if(busy||!r?.page||!pdfWidthState(r,epoch))return;
+  const choice=r.choices.find(c=>c.page===r.page);
+  if(!choice)return;
+  setBusy(true);pdfWidthSay("Checking the model against the chosen width…");
+  try{
+    const doc=await request("/api/pdf-width-review",{method:"POST",body:pdfWidthForm(r,{page:true})});
+    if(!pdfWidthState(r,epoch))return;
+    const graph=doc.model, aperture=graph?.openings?.find(o=>o.id===r.opening);
+    if(doc.kind!=="pdf_width_preview"||!validPdfWidthChoices(doc)||doc.opening!==r.opening||
+      doc.selected_page!==choice.page||!r.choices.every(c=>doc.choices.some(d=>c.page===d.page&&c.sheet===d.sheet&&c.width_mm===d.width_mm))||
+      !/^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(doc.review_token)||aperture?.width!==choice.width_mm||
+      ![graph.length,graph.depth].every(n=>Number.isFinite(n)&&n>0))throw Error("Could not verify this width preview.");
+    r.preview=doc;
+    $("pdf-width-result").textContent=`${r.opening}: ${briefFormat.format(aperture.width)} mm clear width from ${choice.sheet}, page ${choice.page}. Exterior footprint ${briefFormat.format(graph.length)} × ${briefFormat.format(graph.depth)} mm.`;
+    pdfWidthSay("Preview only. Create a project to save this choice.");
+    status("PDF width preview checked. No project created.");
+  }catch(e){if(pdfWidthState(r,epoch))pdfWidthSay(e.message,true);}
+  finally{setBusy(false);}
+});
+$("pdf-width-create").addEventListener("click",async()=>{
+  const r=pdfWidthReview,epoch=pdfWidthEpoch;
+  if(busy||!r?.preview||r.page!==r.preview.selected_page||!pdfWidthState(r,epoch))return;
+  const body=pdfWidthForm(r,{page:true,apply:true});
+  r.preview=null;
+  setBusy(true);pdfWidthSay("Creating the reviewed project…");
+  try{
+    const doc=await request("/api/projects/from-pdf-width-review",{method:"POST",body});
+    sourceTitle=r.file.name.replace(/\.pdf$/i,"").replaceAll("_"," ")||"Drawing project";
+    resetResolution();
+    await load(doc);
+  }catch(e){if(pdfWidthState(r,epoch))pdfWidthSay(e.message,true);else status(e.message,true);}
+  finally{setBusy(false);}
+});
+$("pdf-width-cancel").addEventListener("click",()=>{
+  if(busy)return;
+  clearPdfWidthReview();
+  status("Review canceled. No project was created.");
+  $("pdf-file").focus();
+});
 $("pdf-file").addEventListener("change",resetResolution);
 action("upload-form","Reading drawings and building solids…",body=>{
   const file=body.get("pdf");

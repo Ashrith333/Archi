@@ -176,3 +176,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .canvas-tabs{display:flex;gap:4px;min-width:0}.canvas-tabs button{border-color:transparent;background:transparent;font-size:13px}.canvas-tabs button[aria-pressed=true]{background:var(--tint);border-color:#a6b3c9;color:var(--accent-deep)}.sheet-view{background:#ededea;border-block:1px solid var(--line);min-width:0}.sheet-view-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}.sheet-view-header small{display:block;color:var(--muted);font-size:10px}.sheet-zoom{display:flex;gap:3px}.sheet-zoom button{padding:4px 6px}.sheet-scroll{overflow:auto;max-height:70vh;min-height:180px;padding:12px}.sheet-scroll img{display:block;height:auto;box-shadow:0 1px 5px #0003;background:#fff}.sheet-view p{padding:0 12px 8px}.sheet-view p:empty{display:none}.chat-review .chat-download{margin:0}.sheet-view-header button:disabled{opacity:.55}
 
 .preview-members{padding:0;list-style:none;margin:7px 0;max-height:132px;overflow:auto}.preview-members li{display:flex;justify-content:space-between;gap:5px;border-bottom:1px solid #dfc9a8;padding:3px 1px;font-size:11px}.preview-members li span{white-space:nowrap}
+
+
+.pdf-width-panel #pdf-width-intro,.pdf-width-panel #pdf-width-status{margin:5px 0}
+.pdf-width-panel #pdf-width-status:empty{display:none}
+.pdf-width-panel #pdf-width-status[data-error="true"]{color:#9b3030}
+.pdf-width-panel fieldset{margin:7px 0 0;padding:0;border:0;min-width:0}
+.pdf-width-panel legend{font-weight:600;padding:0;margin-bottom:5px}
+.pdf-width-option{display:flex;gap:7px;align-items:flex-start;margin:4px 0;padding:6px;border:1px solid var(--line);border-radius:5px;background:#fff;overflow-wrap:anywhere}
+.pdf-width-option input{width:auto;min-width:0;padding:0;margin:2px 0;flex:none}
+.pdf-width-option span{flex:1;min-width:0;line-height:1.35}
+.pdf-width-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.pdf-width-actions button,#pdf-width-discover{text-align:left;white-space:normal}

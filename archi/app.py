@@ -29,6 +29,7 @@ import courtyard_resize as court_resize
 import courtyard_room_link as room_link
 import courtyard_snapshot as snapshot
 import layer_locks
+import pdf_width_review as vector_width
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
 from dxf_import import parse_dxf
 from dxf_export import write_dxf_plan, write_dxf_exchange
@@ -795,6 +796,63 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 shutil.rmtree(project)
                 raise
+    def pdf_width_review(self,apply):
+        """One stateless PDF width proposal; commit only the exact reviewed packet."""
+        if self.headers.get_content_type()!="multipart/form-data":
+            raise InputError("Send one PDF and the review fields as multipart/form-data.")
+        raw=self.body(LIMIT)
+        field=BytesParser(policy=policy.default).parsebytes(
+            b"Content-Type: "+self.headers["Content-Type"].encode()+b"\r\n\r\n"+raw)
+        if field.defects or not field.is_multipart():
+            raise InputError("Invalid width-review upload.")
+        parts={}
+        for part in field.iter_parts():
+            name=part.get_param("name",header="content-disposition")
+            if (part.defects or part.is_multipart() or part.get_content_disposition()!="form-data"
+                    or name not in ("pdf","pdf_width_page","review_token") or name in parts):
+                raise InputError("Supply each width-review field exactly once.")
+            payload=part.get_payload(decode=True)
+            if part.defects or not payload:
+                raise InputError("Empty or malformed width-review field.")
+            parts[name]=payload
+        valid=({"pdf","pdf_width_page","review_token"},) if apply else ({"pdf"},{"pdf","pdf_width_page"})
+        if set(parts) not in valid:
+            raise InputError("Supply the PDF, an optional reviewed page, and a review token only when creating.")
+        data=parts["pdf"]
+        page=vector_width.page_number(parts["pdf_width_page"]) if "pdf_width_page" in parts else None
+        if apply:
+            token=parts["review_token"]
+            if not re.fullmatch(rb"[0-9a-f]{32}\.[0-9a-f]{64}",token):
+                raise InputError("Review the exact PDF and selected page before creating its project.")
+            pid,claimed=token.decode("ascii").split(".")
+        else:
+            pid=uuid.uuid4().hex
+        evidence,models=vector_width.read(data)
+        if page is None:
+            self.json({"kind":vector_width.CHOICES,**evidence,"committed":False})
+            return
+        if page not in models:
+            raise InputError("Choose a page that supplies one of the two verified clear widths.")
+        model=models[page]
+        record=vector_width.provenance({**evidence,"selected_page":page},model)
+        digest=hashlib.sha256(data).hexdigest()
+        proof=chat_token(pid,1,digest,{"type":"pdf_width_review_v1","evidence":record},
+                         review_models=model)
+        if apply and not hmac.compare_digest(proof,claimed):
+            raise InputError("The reviewed PDF bytes or selected page changed; review again before saving.")
+        with LOCK:
+            # Independently prove the same graph can produce native CAD; nothing
+            # is written on preview, including when model validation refuses.
+            solids(model)
+            if not apply:
+                self.json({"kind":vector_width.PREVIEW,**record,"model":model,
+                           "review_token":pid+"."+proof,"committed":False})
+                return
+            result=self.create_project(model,list(vector_width.WARNINGS),vector_width.PLANNER,
+                                       {"kind":"pdf","sha256":digest,"pdf_width_review":record},
+                                       reviewed_id=pid)
+            self.json(capabilities(result),201)
+
     def courtyard_authoring(self,apply):
         body=self.get_json(unique_keys=True,limit=authoring.MAX_BODY)
         if body.keys()!=({"dxf_base64","review_token"} if apply else {"dxf_base64"}):
@@ -1457,6 +1515,11 @@ class Handler(BaseHTTPRequestHandler):
             self.json(list_projects(self.server.data)); return
         if method=="POST" and self.headers.get("Origin") not in (None,f"http://{self.headers.get('Host')}"):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
+        if method=="POST" and u.path in ("/api/pdf-width-review","/api/projects/from-pdf-width-review"):
+            if u.query:
+                raise InputError("PDF width review accepts multipart fields, not query options.")
+            self.pdf_width_review(u.path=="/api/projects/from-pdf-width-review")
+            return
         if method=="POST" and u.path in ("/api/courtyard-dxf/preview","/api/projects/from-courtyard-dxf"):
             if u.query: raise InputError("DXF authoring review accepts JSON, not query options.")
             self.courtyard_authoring(u.path=="/api/projects/from-courtyard-dxf")

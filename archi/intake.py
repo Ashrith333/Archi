@@ -23,9 +23,12 @@ FOOT = r"""(?:feet|foot|ft\.?|')"""
 INCH = r"""(?:inches|inch|in\b\.?|")"""
 METRIC = r"(?:millimet(?:er|re)s?|centimet(?:er|re)s?|met(?:er|re)s?|mm\b|cm\b|m\b)"
 UNIT = rf"(?:{METRIC}|{FOOT}|{INCH})"
-Q = rf"""(?:(?:(?:{NUMBER})\s*{FOOT})(?:\s*-?\s*(?:{NUMBER})\s*{INCH})?|(?:{NUMBER})(?:\s*{UNIT})?)"""
-# Do not parse a partial decimal/fraction or number embedded in an identifier.
-Q += r"(?![\d,/]|\.\d)"
+# Do not reinterpret an explicit signed/unit-bearing quantity as a
+# unitless prefix when punctuation follows it. Reject partial decimals,
+# fractions, and malformed comma grouping at the numeric boundary, but let
+# comma punctuation after a complete unit separate ordinary fields.
+_QNUM = rf"(?<![\d.,/])(?>{NUMBER})(?![\d/]|\.\d|,\s*\d)"
+Q = rf"""(?>(?:(?:{_QNUM})\s*{FOOT})(?:\s*-?\s*(?:{_QNUM})\s*{INCH})?|(?:{_QNUM})(?:\s*{UNIT})?)(?![\d/]|\.\d)"""
 DELIM = r"\s*[:=]?\s*"
 OPEN = r"(?<![\w-])([DW])\s*-?\s*(\d{1,4})(?!\w)"
 CENTER = r"(?:c\s*/\s*l|c\.?l\.?|cent(?:er|re)[ -]?line|cent(?:ered|red)|cent(?:er|re)(?:\s+offset)?|offset to cent(?:er|re)(?:[ -]?line)?)"
@@ -38,7 +41,8 @@ def align(s, ocr=False):
     # NFKC turns vulgar fractions into digits plus a fraction slash; split the
     # mixed fraction first so e.g. 6½ does not become 61/2.
     s = re.sub(r"(?<=\d)(?=[¼½¾⅐⅑⅒⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])", " ", s)
-    s = unicodedata.normalize("NFKC", s).translate(str.maketrans({
+    # NFKC expands the inches double-prime into two single primes.
+    s = unicodedata.normalize("NFKC", s.replace("″", '"')).translate(str.maketrans({
         "−":"-", "–":"-", "—":"-", "×":"x", "⁄":"/", "′":"'", "’":"'", "″":'"', "”":'"', "“":'"', "‘":"'",
     }))
     if ocr:
@@ -111,9 +115,10 @@ class Fact:
     sheet: str
     line: str
     reference: str | None = None
+    explicit_clear_width: bool = False
 
 
-def prepare(pages, ocr):
+def prepare(pages, ocr, *, strict_units=False):
     sheets=[]
     for i,text in enumerate(pages,1):
         lines=align(text,ocr)
@@ -123,6 +128,14 @@ def prepare(pages, ocr):
         for j,line in enumerate(lines):
             match=re.match(rf"(?:sheet\s*[:#]?\s*)?{SHEET_ID}(?:\s*[:|\-]\s*|\s+)(?=.*\b(?:plan|sched(?:ule)?|elev(?:ation)?|section|architectural)\b)",line,re.I)
             if match and j<8: label=match[1].upper()
+            if strict_units:
+                declared=re.match(
+                    r"^(?:drawing\s+units?|units|(?:all\s+)?(?:dimensions|measurements))"
+                    r"\s*(?:[:=]|are\s+(?:in|given in|shown in)\b|in\b)\s*(.+)$",line,re.I)
+                if declared and not re.fullmatch(
+                    rf"(?:{UNIT}|imperial)(?:\s+unless\s+(?:otherwise\s+)?(?:noted|specified))?\s*[.]?",
+                    declared[1],re.I):
+                    raise InputError(f"Unrecognized or ambiguous drawing-unit declaration on {label}.")
             for m in re.finditer(rf"\b(?:all\s+)?(?:dims?\.?|dimensions?|measurements?|drawing units?|units)\s*(?:are\s+)?(?:in\s+|given\s+in\s+|shown\s+in\s+|:\s*|=\s*)({UNIT})",line,re.I):
                 units.add(unit_key(m[1]))
             for m in re.finditer(rf"\b(?:all items|all dimensions|all measurements)\s+(?:on this sheet\s+)?(?:are|in|:)\s*({UNIT})",line,re.I):
@@ -209,16 +222,17 @@ def opening_ref(context):
 
 
 class Evidence:
-    def __init__(self, allow_width_resolution=False):
+    def __init__(self, allow_width_resolution=False, *, strict_units=False):
         self.allow_width_resolution=allow_width_resolution
+        self.strict_units=strict_units
         self.parts={}
         self.open_ids=set()
         self.origin=False
         self.no_openings=False
         self.notes=[]
 
-    def put(self,key,val,sheet,line,reference=None):
-        self.parts.setdefault(key,[]).append(Fact(val,sheet.label,line,reference))
+    def put(self,key,val,sheet,line,reference=None,*,explicit_clear_width=False):
+        self.parts.setdefault(key,[]).append(Fact(val,sheet.label,line,reference,explicit_clear_width))
 
     def read(self,key,label,required=True,transform=None,width_source=None):
         facts=self.parts.get(key,[])
@@ -268,6 +282,32 @@ def evidence_guard(e,line):
         raise InputError("Unsupported interior coordinate origin; use the exterior southwest corner.")
 
 
+def require_quantity_suffix(tail, *, envelope=False):
+    """Reject unrecognized units and a second unlabelled numerical value."""
+    if re.match(r"\s*(?:(?:[,;:+(/]|\bor\b)\s*)?[+-]?(?:[0-9]|\.[0-9])",tail,re.I):
+        raise InputError("Ambiguous written dimension: use one exact value per labeled field.")
+    # A legitimate pair separator must actually start another number.
+    if re.match(r"\s*x\s*[+-]?(?:[0-9]|\.[0-9])",tail,re.I):
+        return
+    if tail[:1].isalpha():
+        raise InputError("A written dimension contains an unrecognized attached unit.")
+    word=re.match(r"\s+([a-z]+)\b",tail,re.I|re.ASCII)
+    if not word:
+        if tail.lstrip()[:1].isalpha():
+            raise InputError("A written dimension contains an unrecognized unit or qualifier.")
+        return
+    if envelope and word[1].lower() in {"overall","outside","exterior","outer","external","gross",
+                                       "perimeter","wall","walls","floor","slab","top","underside",
+                                       "datum","level","elevation","dimensions","footprint","span",
+                                       "length","depth","e","n","s","w","east","west","south","north"}:
+        return
+    if (word[1].lower() not in {"from","off","of","at","and","to","on","in",
+             "clear","opening","width","w","height","h","wide","high","thick","head","sill",
+             "threshold","base","bottom","centerline","centreline","center","centre","offset",
+             "north","south","east","west","above","below","typ","typical","ffl"}):
+        raise InputError("A written dimension contains an unrecognized unit or qualifier.")
+
+
 def quantities(e,key,patterns,line,sheet,default):
     for m in matches(patterns,line):
         raw=m["v"]
@@ -275,7 +315,11 @@ def quantities(e,key,patterns,line,sheet,default):
         prefix=line[:m.start("v")]
         if re.match(r"\s*(?:±|\+/-|\bto\b\s*[-+]?\d|-\s*\d)",tail,re.I) or re.search(r"(?:~|≈|\bapprox\.?\s*|\babout\s*)$",prefix,re.I):
             raise InputError(f"Ambiguous or approximate dimension on {sheet.label}; provide a single exact value.")
-        e.put(key,amount(raw,default),sheet,line)
+        if isinstance(key,tuple) or e.strict_units:
+            require_quantity_suffix(tail,envelope=not isinstance(key,tuple))
+        clear=(isinstance(key,tuple) and key[1]=="width"
+               and re.search(r"(?<!\w)clear\s+width(?!\w)",m[0],re.I) is not None)
+        e.put(key,amount(raw,default),sheet,line,explicit_clear_width=clear)
 
 
 def pair(a,b,sheet,default):
@@ -302,8 +346,16 @@ ASSIGN_WALL = [
 COMPOUND_CLEAR = rf"^\s*[:=]?\s*(?P<x>{Q})\s*x\s*(?P<y>{Q})(?=\s*(?:\||$))"
 
 
+_OPENING_COMMA_ASSIGNMENT = re.compile(
+    rf"\b(?:(?:clear\s+|opening\s+)?(?:width|height|w|h)|{CENTER}|sill|threshold|opening base|head)"
+    r"(?!\w)\s*[:=]?\s*([+-]?[0-9]+(?:,\s*[0-9]+)+(?:\.[0-9]+)?)", re.I)
+
+
 def row_facts(e, oid, tail, sheet, line, default, header):
     mark=lambda k,v,ref=None:e.put((oid,k),v,sheet,line,ref)
+    for broken in _OPENING_COMMA_ASSIGNMENT.finditer(tail):
+        if not re.fullmatch(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?",broken[1]):
+            raise InputError("An opening dimension contains malformed thousands grouping.")
     if re.search(r"\b(?:interior|internal|partition)\b",tail,re.I):
         raise InputError(f"Unsupported host for {oid}: use one exterior cardinal wall.")
     # Only treat a bare direction as a host via a row marker/header or
@@ -319,12 +371,15 @@ def row_facts(e, oid, tail, sheet, line, default, header):
     for k, patterns in [("width",W_PATTERN),("height",H_PATTERN),("base",Z_PATTERN),("head",HEAD_PATTERN)]:
         quantities(e,(oid,k),patterns,tail,sheet,default)
     widths=re.match(FLAT_SIZE,tail,re.I)
-    if widths:mark("width",amount(widths["v"],default))
+    if widths:
+        clear=re.search(r"(?<!\w)clear\s+width(?!\w)",widths[0],re.I) is not None
+        e.put((oid,"width"),amount(widths["v"],default),sheet,line,explicit_clear_width=clear)
     for pattern in SIZE_PAIR+[COMPOUND_CLEAR]:
         for m in re.finditer(pattern,tail,re.I):
             a,b=pair(m["x"],m["y"],sheet,default)
             mark("width",a);mark("height",b)
     for m in matches([CENTER_AFTER,CENTER_BEFORE],tail):
+        require_quantity_suffix(tail[m.end("v"):])
         mark("center",amount(m["v"],default),opening_ref(tail[m.end():]))
     for m in re.finditer(rf"\boffset\b{DELIM}(?P<v>{Q})(?=\s+(?:from|east\s+of|north\s+of|west\s+of|south\s+of)\b)",tail,re.I):
         mark("center",amount(m["v"],default),opening_ref(tail[m.end():]))
@@ -365,8 +420,9 @@ def detect_header(line):
     return names
 
 
-def collect(pages,ocr):
-    sheets=prepare(pages,ocr); e=Evidence(allow_width_resolution=ocr)
+def collect(pages,ocr,*,strict_units=False):
+    sheets=prepare(pages,ocr,strict_units=strict_units)
+    e=Evidence(allow_width_resolution=ocr,strict_units=strict_units)
     for sheet in sheets:
         default=MM.get(sheet.unit)
         header=None
@@ -406,14 +462,20 @@ def collect(pages,ocr):
                 quantities(e,key,patterns,line,sheet,default)
             for pattern in FOOTPRINT:
                 for m in re.finditer(pattern,line,re.I):
+                    if e.strict_units:
+                        require_quantity_suffix(line[m.end("y"):],envelope=True)
                     a,b=pair(m["x"],m["y"],sheet,default)
                     e.put("length",a,sheet,line);e.put("depth",b,sheet,line)
             m=re.search(rf"\b(?:(?:finished\s+)?floor(?:\s+level)?|ffl)\s+and\s+(?:floor\s+)?slab top\s*(?:are\s+)?(?:at\s+|=\s*|:\s*)(?P<v>{Q})",line,re.I)
             if m:
+                if e.strict_units:
+                    require_quantity_suffix(line[m.end("v"):],envelope=True)
                 val=amount(m["v"],default)
                 e.put("slab_top",val,sheet,line);e.put("ffl",val,sheet,line)
             m=re.search(rf"\b(?:finished floor(?: level| datum)?|f\.?f\.?l\.?)\s*[:=]?\s*±\s*(?P<v>{Q})",line,re.I)
             if m:
+                if e.strict_units:
+                    require_quantity_suffix(line[m.end("v"):],envelope=True)
                 val=amount(m["v"],default)
                 if val!=0:raise InputError("Ambiguous nonzero finished-floor datum.")
                 e.put("ffl",val,sheet,line)
@@ -437,7 +499,11 @@ def choose_center(f,wall,length,depth):
 
 
 def parse_drawing(pages,ocr=False,width_source=None):
-    e=collect(pages,ocr)
+    return build_graph(collect(pages,ocr),width_source)
+
+
+def build_graph(e,width_source=None,*,reviewed_width=None):
+    """Build from collected evidence; only a prevalidated single width can be overridden."""
     if not e.origin:raise InputError("Missing written evidence: declare the exterior southwest corner as the local origin.")
     ffl=e.read("ffl","finished-floor datum")
     if ffl!=0:raise InputError("Unsupported nonzero finished-floor datum; use local FFL = 0.")
@@ -458,7 +524,10 @@ def parse_drawing(pages,ocr=False,width_source=None):
     for oid in sorted(e.open_ids):
         wall=e.read((oid,"wall"),oid+" exterior wall host")
         center=e.read((oid,"center"),oid+" centerline",transform=lambda f:choose_center(f,wall,length,depth))
-        w=e.read((oid,"width"),oid+" clear width",width_source=width_source)
+        if reviewed_width is not None and reviewed_width[0]==oid:
+            w=reviewed_width[1]
+        else:
+            w=e.read((oid,"width"),oid+" clear width",width_source=width_source)
         bottom=e.read((oid,"base"),oid+" sill/threshold datum")
         top=e.read((oid,"head"),oid+" head datum",required=False)
         h=e.read((oid,"height"),oid+" clear height",required=top is None)

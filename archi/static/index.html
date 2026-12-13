@@ -50,6 +50,25 @@
         </div>
         <button class="primary" id="upload-button" type="submit">Build model</button>
       </form>
+      <section id="pdf-width-panel" class="entry-clarification pdf-width-panel" aria-labelledby="pdf-width-title" hidden>
+        <strong id="pdf-width-title">Review conflicting PDF widths</strong>
+        <p id="pdf-width-intro" class="subtle">Check which written width to use. Nothing is saved until you create the project.</p>
+        <button id="pdf-width-discover" type="button">Review PDF width conflict</button>
+        <fieldset id="pdf-width-choices" hidden>
+          <legend id="pdf-width-legend">Which drawing width should Archi use?</legend>
+          <div id="pdf-width-options"></div>
+        </fieldset>
+        <div id="pdf-width-facts" class="instruction-preview" hidden>
+          <strong>Unsaved dimension preview</strong>
+          <p id="pdf-width-result"></p>
+        </div>
+        <p id="pdf-width-status" class="subtle" role="status" aria-live="polite"></p>
+        <div class="pdf-width-actions">
+          <button id="pdf-width-preview" type="button" hidden disabled>Preview chosen width</button>
+          <button id="pdf-width-create" type="button" class="primary" hidden disabled>Create project</button>
+          <button id="pdf-width-cancel" type="button">Cancel review</button>
+        </div>
+      </section>
       <div id="brief-tools" class="brief-tools" hidden>
         <form id="brief-form">
           <label for="brief-input">Describe a rectangular shell or courtyard concept</label>
