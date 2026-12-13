@@ -87,7 +87,7 @@ function updateLayers(){
   canvas.dataset.visibleParts=count;
   if(selectedLayer)canvas.dataset.selectedLayer=selectedLayer;else delete canvas.dataset.selectedLayer;
   $("no-layers").hidden=!project||count!==0;
-  updateExports();draw();
+  updateExports();if(!measurePanel.hidden) refreshMeasureChoices();draw();
 }
 $("layers-show-all").addEventListener("click",()=>{
   for(const l of layerData)visibility.set(l.id,true);
@@ -220,6 +220,8 @@ async function load(data){
   $("revision").textContent="REVISION "+data.revision;
   $("revision").dataset.revision=data.revision;
   $("view-section").disabled=false;
+  $("view-measure").disabled=false;
+  closeMeasure();
   sectionRevision.max=data.revision;sectionRevision.value=data.revision;
   if(reset||!sectionPosition.value)sectionSuggestion();
   clearSection("Choose a plane and coordinate for this revision.");
@@ -318,16 +320,114 @@ $("plan-form").addEventListener("submit",async e=>{
 });
 for(const field of ["instruction","opening","delta"]) $(field).addEventListener("input",()=>$("instruction-preview").hidden=true);
 action("restore-form","Restoring the selected revision…",()=>send(route("/restore"),{revision:Number($("restore-revision").value)}));
+const measurePanel=$("measure-tools"), measureA=$("measure-first"), measureB=$("measure-second");
+const measureStatus=$("measure-status"), measureRun=$("measure-run");
+let measureCatalog=[], measureSerial=0;
+const measureNumber=new Intl.NumberFormat(undefined,{maximumFractionDigits:4});
+function measureSay(message,error=false){
+  measureStatus.textContent=message;
+  measureStatus.dataset.error=String(error);
+  delete measureStatus.dataset.distanceMm;
+}
+function refreshMeasureChoices(){
+  const current=[measureA.value,measureB.value];
+  const visible=measureCatalog.filter(v=>visibility.get(v.layer));
+  for(const [i,select] of [measureA,measureB].entries()){
+    select.replaceChildren(new Option("Choose a vertex",""),...visible.map(v=>new Option(
+      layerLabel(v.layer)+" · "+v.world_mm.map(n=>measureNumber.format(n)).join(", ")+" mm",v.id)));
+    select.value=visible.some(v=>v.id===current[i])?current[i]:"";
+  }
+  measureRun.disabled=!measureA.value||!measureB.value||measureA.value===measureB.value;
+  if(current.some((id,i)=>id&&id!==[measureA.value,measureB.value][i])){
+    measureSerial++;measureSay("A selected point is hidden. Select two visible points again.");
+  }
+  return visible;
+}
+function closeMeasure(){
+  measureSerial++;measureCatalog=[];measurePanel.hidden=true;
+  $("view-measure").setAttribute("aria-expanded","false");
+  measureA.value="";measureB.value="";
+  measureSay("Select two native CAD vertices.");refreshMeasureChoices();
+}
+$("view-measure").addEventListener("click",async()=>{
+  if(!project||busy)return;
+  if(!measurePanel.hidden){closeMeasure();draw();return;}
+  measurePanel.hidden=false;$("view-measure").setAttribute("aria-expanded","true");
+  measureSay("Finding CAD vertices for this revision…");
+  const token=++measureSerial;
+  try{
+    const data=await request(route("/vertices")+"?revision="+project.revision);
+    if(token!==measureSerial)return;
+    measureCatalog=data.vertices;
+    refreshMeasureChoices();
+    measureSay("Select two native CAD vertices. Revision "+data.source_revision+".");
+    draw();
+  }catch(e){if(token===measureSerial)measureSay(e.message,true);}
+});
+function changedMeasurement(){
+  measureSerial++;
+  measureRun.disabled=!measureA.value||!measureB.value||measureA.value===measureB.value;
+  measureSay(measureRun.disabled?"Select two distinct native CAD vertices.":"Two vertices selected. Get distance to verify.");
+  draw();
+}
+for(const select of [measureA,measureB])select.addEventListener("change",changedMeasurement);
+$("measure-clear").addEventListener("click",()=>{measureA.value="";measureB.value="";changedMeasurement();});
+$("measure-form").addEventListener("submit",async e=>{
+  e.preventDefault();if(!project||busy||measureRun.disabled)return;
+  const token=++measureSerial;
+  measureRun.disabled=true;measureSay("Measuring exact model points…");
+  try{
+    const query=new URLSearchParams({revision:String(project.revision),first_id:measureA.value,second_id:measureB.value});
+    const data=await request(route("/measure")+"?"+query);
+    if(token!==measureSerial)return;
+    const delta=data.delta_mm,f=n=>measureNumber.format(n);
+    measureSay(`Distance: ${f(data.distance_mm)} mm · ΔX ${f(delta.x)}, ΔY ${f(delta.y)}, ΔZ ${f(delta.z)} mm · Revision ${data.source_revision}`);
+    measureStatus.dataset.distanceMm=data.distance_mm;
+  }catch(err){if(token===measureSerial)measureSay(err.message,true);}
+  finally{if(token===measureSerial)measureRun.disabled=!measureA.value||!measureB.value||measureA.value===measureB.value;}
+});
+function projector(){
+  const {width:w,height:h}=canvas;
+  const m=project.model,c=Math.cos(azimuth),s=Math.sin(azimuth),v=Math.cos(elevation),t=Math.sin(elevation);
+  const scale=.74*Math.min(w,h)/Math.max(Math.hypot(m.length,m.depth),m.height);
+  return ([a,b,z])=>{
+    const x=a-m.length/2,y=b-m.depth/2;z-=m.height/2;
+    const flat=x*s+y*c;
+    return [w/2+scale*(x*c-y*s),h/2-scale*(z*v+flat*t),flat*v-z*t];
+  };
+}
+function drawMeasure(projectPoint){
+  if(measurePanel.hidden)return;
+  const picks=[measureA.value,measureB.value];
+  const selected=[];
+  for(const v of measureCatalog){
+    if(!visibility.get(v.layer))continue;
+    const [x,y]=projectPoint(v.world_mm);const i=picks.indexOf(v.id);
+    ctx.beginPath();ctx.arc(x,y,i<0?3.3:7,0,Math.PI*2);
+    ctx.fillStyle=i<0?"#295d50":"#ffbf51";ctx.fill();
+    if(i>=0)selected[i]=[x,y];
+  }
+  if(selected[0]&&selected[1]){
+    ctx.beginPath();ctx.moveTo(...selected[0]);ctx.lineTo(...selected[1]);ctx.strokeStyle="#9b5d04";ctx.lineWidth=2.4;ctx.stroke();
+  }
+}
+function pickMeasure(e){
+  if(measurePanel.hidden||!project||!measureCatalog.length)return;
+  const box=canvas.getBoundingClientRect(),projectPoint=projector();
+  const candidates=measureCatalog.filter(v=>visibility.get(v.layer)).map(v=>{
+    const [x,y,z]=projectPoint(v.world_mm);
+    return {v,z,pixels:Math.hypot(box.left+x/canvas.width*box.width-e.clientX,box.top+y/canvas.height*box.height-e.clientY)};
+  }).filter(v=>v.pixels<=15).sort((a,b)=>a.pixels-b.pixels||a.z-b.z);
+  if(!candidates.length){measureSay("No CAD vertex nearby. Try a marked point or use the list.");return;}
+  const id=candidates[0].v.id;
+  if(!measureA.value||measureB.value){measureA.value=id;measureB.value="";}
+  else if(id!==measureA.value)measureB.value=id;
+  changedMeasurement();
+}
 function draw(){
   const {width:w,height:h}=canvas;
   ctx.clearRect(0,0,w,h);if(!meshes.length)return;
-  const m=project.model, c=Math.cos(azimuth),s=Math.sin(azimuth), v=Math.cos(elevation),t=Math.sin(elevation);
-  const scale=0.74*Math.min(w,h)/Math.max(Math.hypot(m.length,m.depth),m.height);
-  function projectPoint([a,b,z]){
-    const x=a-m.length/2,y=b-m.depth/2;z-=m.height/2;
-    let horizontal=x*c-y*s,flat=x*s+y*c;
-    return [w/2+scale*horizontal,h/2-scale*(z*v+flat*t),flat*v-z*t];
-  }
+  const projectPoint=projector();
   const faces=[];
   for(const p of meshes){
     const id=layerId(p);if(!visibility.get(id))continue;
@@ -345,9 +445,11 @@ function draw(){
     ctx.beginPath();f.pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
     ctx.fillStyle=ctx.strokeStyle=f.color;ctx.lineWidth=.7;ctx.fill();ctx.stroke();
   }
+  drawMeasure(projectPoint);
 }
-let drag=null;
-canvas.addEventListener("pointerdown",e=>{if(meshes.length){drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);}});
-canvas.addEventListener("pointermove",e=>{if(!drag)return;manualCamera();azimuth+=(e.clientX-drag[0])*.012;elevation=Math.min(1.4,Math.max(.13,elevation+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];draw();});
-for(const event of ["pointerup","pointercancel"])canvas.addEventListener(event,()=>drag=null);
+let drag=null,dragStart=null,dragged=false;
+canvas.addEventListener("pointerdown",e=>{if(meshes.length){drag=[e.clientX,e.clientY];dragStart=drag;dragged=false;canvas.setPointerCapture(e.pointerId);}});
+canvas.addEventListener("pointermove",e=>{if(!drag)return;if(Math.hypot(e.clientX-dragStart[0],e.clientY-dragStart[1])>4)dragged=true;if(!dragged)return;manualCamera();azimuth+=(e.clientX-drag[0])*.012;elevation=Math.min(1.4,Math.max(.13,elevation+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];draw();});
+canvas.addEventListener("pointerup",e=>{if(drag&&!dragged)pickMeasure(e);drag=null;dragStart=null;});
+canvas.addEventListener("pointercancel",()=>{drag=null;dragStart=null;});
 canvas.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)||!meshes.length)return;e.preventDefault();manualCamera();azimuth+=e.key==="ArrowLeft"?-.16:e.key==="ArrowRight"?.16:0;elevation=Math.min(1.4,Math.max(.13,elevation+(e.key==="ArrowUp"?.09:e.key==="ArrowDown"?-.09:0)));draw();});

@@ -88,6 +88,28 @@ def section_query(raw, current_revision):
         raise InputError("Invalid revision.")
     return axis, coordinate, int(rev)
 
+def measurement_query(raw, current_revision, *, measure):
+    try:
+        query = parse_qs(raw, keep_blank_values=True, strict_parsing=True,
+                         errors="strict", max_num_fields=3)
+    except ValueError:
+        raise InputError("Invalid CAD measurement options.") from None
+    allowed = {"revision","first_id","second_id"} if measure else {"revision"}
+    if set(query)-allowed or any(len(value)!=1 for value in query.values()):
+        message = "Use one first_id, one second_id, and at most one revision." if measure else "Use at most one revision."
+        raise InputError(message)
+    revision = query.get("revision",[str(current_revision)])[0]
+    if not re.fullmatch(r"[1-9][0-9]{0,10}",revision):
+        raise InputError("Invalid revision.")
+    if not measure:
+        return int(revision),None,None
+    first,second=(query.get(key,[""])[0] for key in ("first_id","second_id"))
+    if not all(re.fullmatch(r"v_[0-9a-f]{24}",item) for item in (first,second)):
+        raise InputError("Select two valid exact CAD vertex identifiers.")
+    if first==second:
+        raise InputError("Select two distinct CAD vertices.")
+    return int(revision),first,second
+
 def integer(v,name):
     if type(v) is not int or v < 1:
         raise InputError(name+" must be a positive integer.")
@@ -250,7 +272,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -258,6 +280,21 @@ class Handler(BaseHTTPRequestHandler):
         if method=="GET":
             if not action:
                 self.json(capabilities(read_rev(project,n))); return
+            if action in ("vertices","measure"):
+                if self.headers.get("Content-Length") not in (None,"0") or self.headers.get("Transfer-Encoding"):
+                    raise InputError("CAD measurement accepts query parameters only, not a request body.")
+                measure=action=="measure"
+                revision,first,second=measurement_query(u.query,n,measure=measure)
+                model=read_rev(project,revision)["model"]
+                from measure_view import measure_vertices, vertex_catalog
+
+                with LOCK:
+                    shapes=solids(model)
+                    if measure:
+                        output=measure_vertices(shapes,revision=revision,first_id=first,second_id=second)
+                    else:
+                        output=vertex_catalog(shapes,revision=revision)
+                self.json(output); return
             if action=="section":
                 axis,coordinate,revision=section_query(u.query,n)
                 model=read_rev(project,revision)["model"]

@@ -80,6 +80,7 @@
         <button id="view-plan" type="button" aria-pressed="false" title="Top plan view">Top</button>
         <button id="view-front" type="button" aria-pressed="false" title="Front elevation view">Front</button>
         <button id="view-section" type="button" aria-controls="section-tools" aria-expanded="false" disabled>Section</button>
+        <button id="view-measure" type="button" aria-controls="measure-tools" aria-expanded="false" disabled>Measure</button>
       </div>
       <canvas id="geometry" width="1100" height="700" aria-label="Interactive solid preview. Use arrow keys or drag to rotate." tabindex="0"></canvas>
       <div id="empty-view" class="empty-state"><div class="empty-symbol" aria-hidden="true"><svg viewBox="0 0 88 88" width="76" height="76" fill="none"><path d="M44 11 73 27v34L44 77 15 61V27L44 11Z" stroke="currentColor" stroke-width="1.5"/><path d="m15 27 29 17 29-17M44 44v33" stroke="currentColor" stroke-width="1.5"/><path d="M44 11v33m-29 17 29-17 29 17" stroke="currentColor" opacity=".35" stroke-dasharray="4 4"/></svg></div><strong>Make space for your drawing.</strong><span>Upload a supported PDF, DXF, or IFC4 to see the solids here.</span></div>
@@ -93,6 +94,17 @@
         <details id="model-notes"><summary>Assumptions and checks</summary><ul id="warnings"></ul></details>
       </div>
     </div>
+    <section id="measure-tools" class="section-tools" aria-labelledby="measure-title" hidden>
+      <div class="section-title"><span class="tag">INSPECT</span><h2 id="measure-title">Exact point-to-point distance</h2></div>
+      <p class="subtle">Click two marked points on visible layers, or choose their exact coordinates below. Drag to orbit.</p>
+      <form id="measure-form" class="measure-fields">
+        <div><label for="measure-first">Point A</label><select id="measure-first" required></select></div>
+        <div><label for="measure-second">Point B</label><select id="measure-second" required></select></div>
+        <button id="measure-run" type="submit" disabled>Get distance</button>
+        <button id="measure-clear" type="button">Clear</button>
+      </form>
+      <p id="measure-status" class="subtle" role="status" aria-live="polite">Select two native CAD vertices.</p>
+    </section>
     <section id="section-tools" class="section-tools" aria-labelledby="section-title" hidden>
       <div class="section-title"><span class="tag">INSPECT</span><h2 id="section-title">Exact section cut</h2></div>
       <p class="subtle">Slice the full solid model at a coordinate in millimetres. This does not change the model.</p>
