@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const canvas = $("geometry"), ctx = canvas.getContext("2d");
 const INITIAL_AZIMUTH=-0.64, INITIAL_ELEVATION=0.61;
 const WALLS=["north","east","south","west"], FORMAT_FALLBACK=["step","glb","pdf"];
-let project=null, meshes=[], azimuth=INITIAL_AZIMUTH, elevation=INITIAL_ELEVATION, busy=false;
+let project=null, meshes=[], azimuth=INITIAL_AZIMUTH, elevation=INITIAL_ELEVATION, fitFrameElevation=false, busy=false;
 let sourceTitle="", layerData=[], visibility=new Map(), layerElements=new Map();
 let selectedLayer=null, isolatedLayer=null, preIsolate=null;
 let reviewedBrief=null, reviewedChat=null, chatSerial=0, savedChangeSummaries=new Map(), showProposedGeometry=false;
@@ -11,17 +11,29 @@ let viewerMode="model", sheetCatalog=[], activeSheet="A101", sheetSeq=0, sheetZo
 const exportScope=$("export-scope");
 function layerId(mesh){return mesh.layer||mesh.name;}
 function isPartitionLayer(id){return id.startsWith("partition_");}
-function layerLabel(id){return layerData.find(l=>l.id===id)?.label||(isPartitionLayer(id)?"Partition "+id.slice(10).toUpperCase():id);}
+function isFrameLayer(id){return id.startsWith("assembly_");}
+function hasFrames(view=project){return Boolean(view?.model?.window_assemblies?.length);}
+function layerLabel(id){return layerData.find(l=>l.id===id)?.label||(isPartitionLayer(id)?"Partition "+id.slice(10).toUpperCase():
+  isFrameLayer(id)?"Timber grid "+id.slice(9).toUpperCase():id);}
+function proposalMeshes(preview=reviewedChat?.preview){
+  const records=Array.isArray(preview?.meshes)&&preview.meshes.length?preview.meshes:preview?.mesh?[preview.mesh]:[];
+  return new Map(records.filter(m=>m&&typeof layerId(m)==="string"&&Array.isArray(m.vertices)&&Array.isArray(m.triangles))
+    .map(m=>[layerId(m),m]));
+}
+function faceAssemblyWall(wall){
+  const direction={south:0,east:-Math.PI/2,north:Math.PI,west:Math.PI/2}[wall];
+  if(direction!==undefined){azimuth=direction;elevation=0;manualCamera();fitFrameElevation=true;}
+}
 function shownLayers(){return layerData.filter(l=>visibility.get(l.id)).map(l=>l.id);}
 function cameraPreset(id,a,e){
-  azimuth=a;elevation=e;
+  azimuth=a;elevation=e;fitFrameElevation=false;
   for(const preset of ["iso","plan","front"]) $("view-"+preset).setAttribute("aria-pressed",String(id===preset));
   draw();
 }
 $("view-iso").addEventListener("click",()=>cameraPreset("iso",INITIAL_AZIMUTH,INITIAL_ELEVATION));
 $("view-plan").addEventListener("click",()=>cameraPreset("plan",0,Math.PI/2));
 $("view-front").addEventListener("click",()=>cameraPreset("front",0,0));
-function manualCamera(){for(const preset of ["iso","plan","front"]) $("view-"+preset).setAttribute("aria-pressed","false");}
+function manualCamera(){fitFrameElevation=false;for(const preset of ["iso","plan","front"]) $("view-"+preset).setAttribute("aria-pressed","false");}
 function setupLayers(metadata,reset){
   const supplied=new Map((metadata||[]).map(l=>[l.id,l]));
   const ids=[...new Set(meshes.map(layerId))];
@@ -44,8 +56,9 @@ function setupLayers(metadata,reset){
   const groups=[
     ["EXTERIOR WALLS",layerData.filter(l=>WALLS.includes(l.id))],
     ["INTERIOR PARTITIONS",layerData.filter(l=>isPartitionLayer(l.id))],
+    ["WINDOW FRAMES",layerData.filter(l=>isFrameLayer(l.id))],
     ["FOUNDATION",layerData.filter(l=>l.id==="slab")],
-    ["OTHER GEOMETRY",layerData.filter(l=>!WALLS.includes(l.id)&&l.id!=="slab"&&!isPartitionLayer(l.id))]
+    ["OTHER GEOMETRY",layerData.filter(l=>!WALLS.includes(l.id)&&l.id!=="slab"&&!isPartitionLayer(l.id)&&!isFrameLayer(l.id))]
   ];
   for(const [name,layers] of groups){
     if(!layers.length)continue;
@@ -104,16 +117,24 @@ function updateExports(){
   const visible=shownLayers();
   const scoped=exportScope.value==="visible";
   const available=project.export_formats||FORMAT_FALLBACK;
+  const framed=hasFrames();
   exportScope.disabled=!layerData.length;
   for(const format of ["step","3dm","glb","ifc","dxf","dxf-model","pdf","drawing-set"]){
     const fullOnly=["pdf","drawing-set","ifc","dxf","dxf-model"].includes(format);
     const link=$("export-"+format);
     const enabled=available.includes(format)&&(fullOnly||!scoped||visible.length>0);
+    link.hidden=framed&&!available.includes(format);
     link.setAttribute("aria-disabled",String(!enabled));
     if(!enabled){link.removeAttribute("href");continue;}
     let href=route("/export/"+format)+"?revision="+project.revision;
     if(scoped&&!fullOnly)href+="&layers="+visible.map(encodeURIComponent).join(",");
     link.href=href;
+  }
+  if(framed){
+    const scope=!scoped?"All saved layers.":visible.length?`${visible.length} visible saved layer${visible.length===1?"":"s"}.`:
+      "No visible layers. Show a layer or choose Entire model.";
+    $("export-scope-note").textContent=scope+" STEP and GLB include the timber grids.";
+    return;
   }
   const lockedFormats=Boolean(project.model.partitions?.length);
   if(lockedFormats){
@@ -459,6 +480,10 @@ async function load(data){
   if(reset){
     $("project-title").textContent=sourceTitle||"Drawing project";
     azimuth=INITIAL_AZIMUTH;elevation=INITIAL_ELEVATION;manualCamera();$("view-iso").setAttribute("aria-pressed","true");
+    if(hasFrames(data)){
+      const first=data.model.window_assemblies[0].opening;
+      faceAssemblyWall(data.model.openings.find(item=>item.id===first)?.wall);
+    }
   }
   $("revision").textContent="REVISION "+data.revision;
   $("revision").dataset.revision=data.revision;
@@ -484,6 +509,7 @@ async function load(data){
   if(viewerMode==="sheets")loadSheets(data);
   status(isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${op.from_mm} → ${op.to_mm} mm. Revision validated.`:
     op.type==="window_group_shift"?`Moved ${op.members.length} windows on the ${op.wall} wall in one revision.`:
+    op.type==="window_assembly_apply"?`Timber grid saved for ${op.openings.join(", ")}. Opening dimensions unchanged.`:
     op.type==="restore"?`Restored revision ${op.restored_from} as revision ${data.revision}.`:
     op.type==="rules_update"?(op.exterior_locked?"Exterior locked. Geometry unchanged.":"Exterior unlocked. Geometry unchanged.") :
     op.type==="design_context_update"?"Project brief saved. Geometry unchanged.":
@@ -555,8 +581,8 @@ $("brief-build").addEventListener("click",async()=>{
 });
 function showGeometryProposal(show){
   const preview=reviewedChat?.preview;
-  showProposedGeometry=Boolean(show&&preview?.mesh);
-  const hasPreview=Boolean(preview?.mesh);
+  const meshList=proposalMeshes(preview),hasPreview=meshList.size>0;
+  showProposedGeometry=Boolean(show&&hasPreview);
   $("proposal-badge").hidden=!showProposedGeometry||viewerMode!=="model";
   $("proposal-guide").hidden=!showProposedGeometry;
   $("orbit-guide").hidden=showProposedGeometry;
@@ -566,6 +592,7 @@ function showGeometryProposal(show){
   $("view-section").disabled=!project||hasPreview;
   $("view-measure").disabled=!project||hasPreview;
   canvas.dataset.previewLayer=showProposedGeometry?preview.layer_id:"";
+  canvas.dataset.previewLayers=showProposedGeometry?[...meshList.keys()].join(","):"";
   $("no-layers").hidden=!project||shownLayers().length!==0||showProposedGeometry;
   draw();
 }
@@ -638,7 +665,7 @@ $("plan-form").addEventListener("submit",async e=>{
   e.preventDefault();if(busy||!project||isHistorical(project))return;
   const instruction=$("instruction").value;
   clearChatProposal();
-  setBusy(true);chatSay("Checking the requested move…");
+  setBusy(true);chatSay("Checking this change…");
   try{
     const result=await send(route("/chat/propose"),{instruction,revision:project.revision});
     if(result.kind==="context_answer"){
@@ -660,13 +687,15 @@ $("plan-form").addEventListener("submit",async e=>{
       return;
     }
     const op=result.operation;
+    const frameProposal=op.type==="window_assembly_apply";
     reviewedChat={...result,instruction};
     if(op.type==="opening_center_shift"){
       $("opening").value=op.opening;
       $("delta").value=op.delta_mm;
       $("exact-edit-panel").open=!result.preview?.mesh;
     }
-    $("instruction-preview-text").textContent=result.summary||`${op.opening} centerline: ${op.from_mm} → ${op.to_mm} mm.`;
+    $("instruction-preview-text").textContent=frameProposal?`Add a timber grid to ${op.openings.join(" and ")} on the ${op.wall} wall.`:
+      result.summary||`${op.opening} centerline: ${op.from_mm} → ${op.to_mm} mm.`;
     $("instruction-preview").hidden=false;
     if(op.type==="window_group_shift"){
       const list=$("preview-members");
@@ -679,18 +708,36 @@ $("plan-form").addEventListener("submit",async e=>{
       list.hidden=false;
       $("exact-edit-panel").open=false;
     }
-    if(result.preview?.mesh){
+    if(frameProposal){
+      $("exact-edit-panel").open=false;
+      const list=$("preview-members");
+      const dims=new Intl.NumberFormat(undefined,{maximumFractionDigits:2});
+      list.replaceChildren(...(result.preview?.assemblies||[]).map(item=>{
+        const row=document.createElement("li"),mark=document.createElement("b"),size=document.createElement("span");
+        mark.textContent=item.opening;
+        size.textContent=`6 pane openings · ${dims.format(item.pane_width_mm)} × ${dims.format(item.pane_height_mm)} mm`;
+        row.append(mark,size);return row;
+      }));
+      list.hidden=!list.children.length;
+    }
+    if(proposalMeshes(result.preview).size){
       $("partition-tools").open=false;
       setSectionOpen(false);
       closeMeasure();
-      const label=layerLabel(result.preview.layer_id);
-      $("preview-change").textContent="Amber shows the proposal for "+label+". Only this layer changes.";
+      if(viewerMode==="sheets")switchViewer("model");
+      if(frameProposal)faceAssemblyWall(op.wall);
+      const affected=[...proposalMeshes(result.preview).keys()].map(layerLabel);
+      $("preview-change").textContent=frameProposal?
+        "Amber shows the proposed frames, with no glazing or opening changes.":
+        affected.length===1?`Amber shows the proposal for ${affected[0]}. Only this layer changes.`:
+          "Amber shows the affected wall and window frames. Other layers stay unchanged.";
       $("preview-change").hidden=false;
       showGeometryProposal(true);
     }
     chatSay("");
     status(op.type==="rules_update"?"Proposed: lock exterior. No change yet. Save to apply.":
       op.type==="window_group_shift"?`Proposed: ${op.members.length} windows on the ${op.wall} wall. No change yet. Save to apply.`:
+      frameProposal?`Timber grid preview for ${op.openings.join(", ")}. No change yet. Save to apply.`:
       `Proposed: ${op.opening} ${op.from_mm} → ${op.to_mm} mm. No change yet. Save to apply.`);
   }catch(e){chatSay(e.message,true);status(e.message,true);}finally{setBusy(false);}
 });
@@ -746,8 +793,18 @@ async function loadSheets(view){
   image.hidden=true;image.removeAttribute("src");
   $("active-sheet-title").textContent="Drawing sheet";
   $("active-sheet-meta").textContent="Saved revision "+view.revision;
+  sheetCatalog=[];
   $("sheet-list").replaceChildren();
+  $("sheet-download").removeAttribute("href");
   $("sheet-download").hidden=true;
+  const frameWithoutSheets=hasFrames(view)&&!view.export_formats?.includes("drawing-set");
+  $("sheet-fit").disabled=frameWithoutSheets;
+  if(frameWithoutSheets){
+    $("sheets-note").textContent="";
+    $("sheet-load").textContent="Sheets don’t include timber grids yet. Use STEP or GLB.";
+    $("sheet-minus").disabled=true;$("sheet-plus").disabled=true;
+    return;
+  }
   $("sheets-note").textContent="Loading saved sheets…";
   $("sheet-load").textContent="Loading saved sheet list…";
   sheetSize();
@@ -1015,7 +1072,8 @@ $("measure-form").addEventListener("submit",async e=>{
 function projector(){
   const {width:w,height:h}=canvas;
   const m=project.model,c=Math.cos(azimuth),s=Math.sin(azimuth),v=Math.cos(elevation),t=Math.sin(elevation);
-  const scale=.74*Math.min(w,h)/Math.max(Math.hypot(m.length,m.depth),m.height);
+  const scale=fitFrameElevation ? .78*Math.min(w/(Math.abs(c)*m.length+Math.abs(s)*m.depth),h/(m.height+m.slab)) :
+    .74*Math.min(w,h)/Math.max(Math.hypot(m.length,m.depth),m.height);
   return ([a,b,z])=>{
     const x=a-m.length/2,y=b-m.depth/2;z-=m.height/2;
     const flat=x*s+y*c;
@@ -1055,10 +1113,11 @@ function draw(){
   ctx.clearRect(0,0,w,h);if(!meshes.length)return;
   const projectPoint=projector();
   const faces=[];
-  for(const saved of meshes){
-    const id=layerId(saved), proposal=showProposedGeometry&&id===reviewedChat?.preview?.layer_id;
+  const proposed=showProposedGeometry?proposalMeshes():new Map();
+  const savedByLayer=new Map(meshes.map(mesh=>[layerId(mesh),mesh]));
+  for(const [id,p] of new Map([...savedByLayer,...proposed])){
+    const proposal=proposed.has(id);
     if(!visibility.get(id)&&!proposal)continue;
-    const p=proposal?reviewedChat.preview.mesh:saved;
     const highlight=id===selectedLayer;
     const q=p.vertices.map(projectPoint);
     for(const i of p.triangles){
@@ -1067,6 +1126,7 @@ function draw(){
       const light=Math.round(149+39*Math.abs((N[0]*.3+N[1]*.35+N[2]*.68)/length)-(p.name==="slab"?25:0));
       faces.push({pts,depth:pts.reduce((a,b)=>a+b[2],0)/3,color:proposal?`rgb(${Math.min(255,light+60)},${light+17},${light-59})`:
         highlight?`rgb(${light-35},${light-6},${light+28})`:
+        isFrameLayer(id)?`rgb(${light+32},${light-20},${light-62})`:
         isPartitionLayer(id)?`rgb(${light+39},${light+23},${light+4})`:`rgb(${light-6},${light+4},${light+15})`});
     }
   }

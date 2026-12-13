@@ -12,6 +12,7 @@ except ImportError:
 
 from intake import InputError, parse_drawing
 from partition import add_partition_solids, partition_footprint, partition_layer_id, validate_partitions
+from window_assembly import add_window_assembly_solids, layer_id as frame_layer_id, validated_window_assemblies
 from drawing_projection import partition_plan_rectangles, partition_plan_marks, partition_section_yz
 
 WALLS = ("north", "south", "east", "west")
@@ -24,9 +25,13 @@ def layer_catalog(model=None):
     layers=[{"id": key, "label": label} for key, label in LAYER_LABELS.items()]
     layers.extend({"id":partition_layer_id(p["id"]),"label":f'Partition {p["id"]}'}
                   for p in (model or {}).get("partitions",[]))
+    layers.extend({"id":frame_layer_id(a["opening"]),"label":f'Timber grid {a["opening"]}'}
+                  for a in sorted((model or {}).get("window_assemblies",[]),key=lambda x:x["opening"]))
     return layers
 
 def export_formats(model=None):
+    if (model or {}).get("window_assemblies"):
+        return ["step","glb"]
     formats=["step","glb","pdf"]
     if rhino3dm is not None: formats.append("3dm")
     return formats
@@ -128,6 +133,7 @@ def validate(m):
                 raise InputError(f'{o["id"]} overlaps or touches another opening.')
         boxes.append((o["wall"],x1,x2,z1,z2))
     validate_partitions(m)
+    validated_window_assemblies(m)
 
 def intervals(o):
     return o["center"]-o["width"]/2,o["center"]+o["width"]/2,o["base"],o["base"]+o["height"]
@@ -152,7 +158,7 @@ def solids(m):
     for name,s in shapes.items():
         if len(s.Solids())!=1 or not s.isValid() or s.Volume()<=0:
             raise InputError(f"Invalid CAD solid generated: {name}.")
-    return add_partition_solids(m,shapes)
+    return add_window_assembly_solids(m,add_partition_solids(m,shapes))
 
 def mesh_data(shapes):
     result=[]
@@ -297,6 +303,8 @@ def validate_sheet_window(m):
 
 def sheets(m,path,revision,*,design_context=None,drawing_set=False):
     # Two A3 landscape vector sheets. Never scale to fit: choose 1:50 or warn.
+    if m.get("window_assemblies"):
+        raise InputError("These drawings do not yet represent timber-grid frames.")
     validate_sheet_window(m)
     pt=72/25.4
     k=pt/50
@@ -517,6 +525,6 @@ def export_all(m, directory, revision, *, design_context=None):
     mesh=mesh_data(s)
     (directory/"mesh.json").write_text(json.dumps(mesh,separators=(",",":")))
     (directory/"model.glb").write_bytes(glb(mesh))
-    if not m.get("partitions"):
+    if not m.get("partitions") and not m.get("window_assemblies"):
         sheets(m,directory/"sheets.pdf",revision,design_context=design_context)
     return {"solids":len(s),"volume_mm3":sum(v.Volume() for v in s.values())}

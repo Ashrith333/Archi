@@ -29,7 +29,8 @@ def exterior_signature(model):
     dims=tuple(model[key] for key in ("length","depth","thickness","height","slab"))
     openings=tuple(sorted(tuple(item[key] for key in ("id","wall","center","width","height","base"))
                           for item in model["openings"]))
-    return dims,openings
+    frames=tuple(sorted(tuple(sorted(record.items())) for record in model.get("window_assemblies",[])))
+    return dims,openings,frames
 
 
 def require_restore_allowed(active,current,target):

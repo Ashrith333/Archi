@@ -7,10 +7,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
-from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, operation_summary, parse_chat_group_move, parse_chat_move, parse_move, wall_windows
+from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, operation_summary, parse_chat_group_move, parse_chat_move, parse_move, parse_window_style, wall_windows
 from partition import partition_layer_id, valid_partition_mark, valid_partition_door_mark
 from drawing_set import SHEET_COUNT, gallery, render_sheet_png
 from design_context import assumption_summary, context_for, open_checks, validate_context
+from window_assembly import PROFILE as FRAME_PROFILE, PRESET as FRAME_PRESET, layer_id as frame_layer_id, validated_window_assemblies
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
 from dxf_import import parse_dxf
 from dxf_export import write_dxf_plan, write_dxf_exchange
@@ -46,9 +47,11 @@ def import_formats():
 
 def capabilities(revision):
     model=revision["model"]
-    formats=[*export_formats(model),"dxf","dxf-model","drawing-set"]
-    if ifc_supported():
-        formats.append("ifc")
+    formats=export_formats(model)
+    if not model.get("window_assemblies"):
+        formats.extend(("dxf","dxf-model","drawing-set"))
+        if ifc_supported():
+            formats.append("ifc")
     latest=revision.get("current_revision",revision["revision"])
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
@@ -57,9 +60,17 @@ def capabilities(revision):
     if model.get("partitions"):
         response["warnings"]=[w for w in revision.get("warnings",[]) if w!=BRIEF_WARNINGS[1]]
         response["warnings"].append("Interior partitions are isolated, nonstructural geometry. Archi’s current IFC importer accepts shell-only models.")
+    if model.get("window_assemblies"):
+        response["warnings"]=[*response.get("warnings",[]),"Timber grid is frame only, with no glazing. This revision supports STEP and GLB; drawing and BIM outputs are unavailable."]
     return response
 
+def require_frame_output(model, kind):
+    if model.get("window_assemblies") and kind not in ("step","glb","mesh"):
+        raise InputError("This output does not yet represent timber-grid frames. Use STEP or GLB for this revision.")
+
+
 def drawing_set_bytes(item):
+    require_frame_output(item["model"],"drawing-set")
     with LOCK, io.BytesIO() as buffer:
         sheets(item["model"],buffer,item["revision"],design_context=context_for(item),drawing_set=True)
         return buffer.getvalue()
@@ -83,7 +94,7 @@ def export_query(raw, current_revision, kind):
     if len(raw_layers) != 1:
         raise InputError("Use one comma-separated layers option.")
     keys = raw_layers[0].split(",")
-    if len(keys)>21 or not all(re.fullmatch(r"[a-z][a-z0-9_]{0,31}",k) for k in keys) or len(set(keys)) != len(keys):
+    if len(keys)>23 or not all(re.fullmatch(r"[a-z][a-z0-9_]{0,31}",k) for k in keys) or len(set(keys)) != len(keys):
         raise InputError("Choose one or more distinct valid layer IDs.")
     return int(wanted[0]), tuple(keys)
 
@@ -295,35 +306,59 @@ def group_window_edit(head, wall, delta):
     return model,{"type":"window_group_shift","wall":wall,"delta_mm":delta,"members":members}
 
 
+def window_style_edit(head, wall, openings):
+    model=copy.deepcopy(head["model"])
+    records=model.setdefault("window_assemblies",[])
+    if set(openings)&{a["opening"] for a in records}:
+        raise InputError("Timber grid is already applied to at least one selected window. Choose an unframed window.")
+    records.extend({"opening":mark,**FRAME_PRESET} for mark in openings)
+    records.sort(key=lambda a:a["opening"])
+    validate(model)
+    return model,{"type":"window_assembly_apply","profile":FRAME_PROFILE,"wall":wall,"openings":openings}
+
+
 def chat_geometry_preview(base, candidate, operation, revision):
     """Build one in-memory candidate layer and compare its actual CAD occupancy."""
     from revision_diff import compare_revisions
 
-    if operation["type"]=="opening_center_shift":
+    kind=operation["type"]
+    changed_marks=[]
+    if kind=="opening_center_shift":
         opening=next((o for o in base["openings"] if o["id"]==operation["opening"]),None)
         if opening is None:
             raise InputError("The reviewed opening is not present in its base revision.")
         layer=opening["wall"]
-    elif operation["type"]=="window_group_shift":
+        changed_marks=[opening["id"]]
+    elif kind=="window_group_shift":
         layer=operation["wall"]
-    elif operation["type"]=="partition_doorway_move":
+        changed_marks=[row["opening"] for row in operation["members"]]
+    elif kind=="window_assembly_apply":
+        layer=frame_layer_id(operation["openings"][0])
+        changed_marks=operation["openings"]
+    elif kind=="partition_doorway_move":
         layer=partition_layer_id(operation["partition_id"])
     else:
         raise InputError("This typed operation has no geometry preview.")
-    # Called only while the project lock is held. Both graphs use the same
-    # canonical solid pipeline as section, STEP and committed mesh generation.
-    before=solids(base)
-    after=solids(candidate)
-    if layer not in before or layer not in after:
+    before,after=solids(base),solids(candidate)
+    frames=[(record,info) for record,_,_,info in validated_window_assemblies(candidate)
+            if record["opening"] in changed_marks]
+    affected=list(dict.fromkeys([layer,*(frame_layer_id(record["opening"]) for record,_ in frames)]))
+    if not all(k in after for k in affected):
         raise InputError("The reviewed change has no matching CAD layer.")
-    delta=compare_revisions({layer:before[layer]},{layer:after[layer]},
+    delta=compare_revisions({k:before[k] for k in affected if k in before},{k:after[k] for k in affected},
                             from_revision=revision,to_revision=revision)
-    row,=delta["layers"]
-    if row["status"]!="modified":
+    changes=[{"method":delta["method"],**row} for row in delta["layers"]]
+    by_layer={row["layer"]:row for row in changes}
+    change=by_layer[layer]
+    if change["status"] not in ("modified","added"):
         raise InputError("The requested move is too small to verify an exact CAD geometry change.")
-    mesh,=mesh_data({layer:after[layer]})
-    return {"base_revision":revision,"layer_id":layer,"units":"mm","mesh":mesh,
-            "change":{"method":delta["method"],**{k:v for k,v in row.items() if k!="layer"}}}
+    meshes=mesh_data({k:after[k] for k in affected})
+    result={"base_revision":revision,"layer_id":layer,"units":"mm","mesh":meshes[0],
+            "change":{k:v for k,v in change.items() if k!="layer"}}
+    if frames:
+        result.update(meshes=meshes,changes=changes,
+                      assemblies=[{**record,**info} for record,info in frames])
+    return result
 
 
 class Server(ThreadingHTTPServer):
@@ -412,6 +447,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.json({"error":"Current revision has changed. Review a new proposal.","revision":n},409)
                 return
             if is_drawing_set_request(instruction):
+                require_frame_output(head["model"],"drawing-set")
                 if apply:
                     raise InputError("A drawing set request is read-only and cannot be applied.")
                 self.json({"kind":"drawing_set","id":pid,"revision":n,
@@ -434,6 +470,9 @@ class Handler(BaseHTTPRequestHandler):
             if rule_only:
                 model=head["model"]
                 active,operation=changed_exterior_rules(active,True)
+            elif style:=parse_window_style(instruction,head["model"]):
+                require_exterior_editable(active)
+                model,operation=window_style_edit(head,*style)
             elif group:=parse_chat_group_move(instruction,head["model"],head["operation"]):
                 require_exterior_editable(active)
                 model,operation=group_window_edit(head,*group)
@@ -564,6 +603,7 @@ class Handler(BaseHTTPRequestHandler):
             if action=="drawings" or action and action.startswith("drawings/"):
                 self.no_get_body()
                 item=read_project_revision(self.server.data,pid,open_revision_query(u.query))
+                require_frame_output(item["model"],"drawing-set")
                 if action=="drawings":
                     self.json(gallery(pid,item["revision"],context_for(item)))
                 else:
@@ -635,6 +675,7 @@ class Handler(BaseHTTPRequestHandler):
                 revision,layers=export_query(u.query,n,kind)
                 item=head if revision==n else read_project_revision(self.server.data,pid,revision)
                 model=item["model"]
+                require_frame_output(model,kind)
                 allowed=tuple(item["id"] for item in layer_catalog(model))
                 if layers is not None:
                     if not set(layers)<=set(allowed):

@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from model import InputError, validate
 from intent import move_context, operation_summary
 from rules import policy_for
+from window_assembly import PROFILE, MARK as WINDOW_MARK
 from design_context import context_for
 from partition import valid_partition_mark, valid_partition_door_mark
 
@@ -191,6 +192,13 @@ def _operation(op,n):
         r=op.get("restored_from")
         if type(r) is int and 0<r<n:
             return {"type":"restore","restored_from":r}
+    if kind=="window_assembly_apply" and n>1 and op.get("origin")=="chat" and op.get("profile")==PROFILE:
+        wall,openings=op.get("wall"),op.get("openings")
+        if (not isinstance(wall,str) or wall not in _WALL_IDS or not isinstance(openings,list)
+                or not 1<=len(openings)<=2 or not all(isinstance(x,str) and WINDOW_MARK.fullmatch(x) for x in openings)
+                or openings!=sorted(set(openings))):
+            raise _BadRecord("Invalid window assembly operation.")
+        return {"type":kind,"wall":wall,"openings":openings,"profile":PROFILE,"origin":"chat"}
     if kind=="window_group_shift" and n>1 and op.get("origin")=="chat":
         wall,delta,rows=(op.get(key) for key in ("wall","delta_mm","members"))
         if (not isinstance(wall,str) or wall not in _WALL_IDS or not _is_number(delta,1e6)
@@ -247,11 +255,18 @@ def _manifest(project, pid, n, *, include_provenance=False):
             model["openings"].append({k:op[k] for k in ("id","wall",*_OPENING_DIMS)})
         if "partitions" in raw:
             model["partitions"]=raw["partitions"]
+        if "window_assemblies" in raw:
+            model["window_assemblies"]=raw["window_assemblies"]
         validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
         if operation["type"]=="window_group_shift" and move_context(model,operation) is None:
             raise _BadRecord("Window group members disagree with the saved geometry.")
+        if operation["type"]=="window_assembly_apply":
+            wall_marks={o["id"] for o in model["openings"] if o["wall"]==operation["wall"]}
+            frames={o["opening"] for o in model.get("window_assemblies",[])}
+            if not set(operation["openings"])<=wall_marks & frames:
+                raise _BadRecord("Window assembly operation disagrees with the saved geometry.")
         rule=policy_for(doc)
         design=context_for(doc)
         if operation["type"]=="design_context_update" and "design_context" not in doc:
@@ -260,7 +275,7 @@ def _manifest(project, pid, n, *, include_provenance=False):
             raise _BadRecord("Saved rule operation and project policy disagree.")
         checks=doc["checks"]
         solid_count,volume=checks["solids"],checks["volume_mm3"]
-        if type(solid_count) is not int or solid_count!=5+len(model.get("partitions",[])) or not _is_number(volume,1e18) or volume<=0:
+        if type(solid_count) is not int or solid_count!=5+len(model.get("partitions",[]))+len(model.get("window_assemblies",[])) or not _is_number(volume,1e18) or volume<=0:
             raise _BadRecord("Invalid saved geometry checks.")
         summary={
             "id":pid,"title":_title(pid),"revision":n,"model":model,

@@ -45,8 +45,20 @@ Use a new synthetic benchmark, not a private design from another product.
   settings and comparison stay on demand. Clearly distinguish an unsaved
   preview, latest revision, and read-only history.
 
-Today the project, exact opening moves, visual proposal, immutable history,
-enforced opt-in exterior protection, structured project assumptions, exact
-geometry checks and bounded export formats form a tested foundation. The full concept, window-style changes, general intent
-resolution, complete drawing set, broad DWG validation and this full
-sequence have not passed and must not be described as released.
+## Verified slice and remaining gaps
+
+- Existing projects support exact individual and grouped opening moves,
+  structured project assumptions, reviewed previews, immutable history and
+  opt-in exterior protection.
+- Try `Apply timber grid to W37` or `Apply timber grid to the windows on
+  the north wall` on a supported model. The explicit 3-by-2 timber-grid
+  preset adds a solid inside up to two eligible openings; it does not change
+  their dimensions or add glazing. The frame follows its host on a later
+  move. Changing the visible exterior still requires an unlocked project.
+- Framed revisions support STEP and GLB. They do not offer PDF sheets, DXF,
+  Rhino or IFC until those formats represent the frame accurately. Unframed
+  versions retain the existing drawing and export options.
+
+The full courtyard concept, general restyling from ambiguous language,
+dimensioned handoff of a framed revision and broad DWG workflows are still
+unverified. Do not describe the complete benchmark sequence as released.

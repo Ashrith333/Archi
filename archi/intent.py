@@ -189,9 +189,37 @@ def is_assumptions_question(instruction):
             and re.fullmatch(r"what\s+assumptions\s+are\s+we\s+using\s*\??",instruction.strip(),re.I) is not None)
 
 
+_WINDOW_STYLE_MARK=re.compile(r"(?:please\s+)?apply\s+timber[ -]grid\s+to\s+(W[0-9]{1,4})\s*\.?",re.I)
+_WINDOW_STYLE_WALL=re.compile(
+    r"(?:please\s+)?apply\s+timber[ -]grid\s+to\s+(?:all\s+)?(?:the\s+)?windows\s+on\s+(?:the\s+)?"
+    r"(north|south|east|west)\s+wall\s*\.?",re.I)
+
+
+def parse_window_style(instruction, model):
+    if not isinstance(instruction,str) or len(instruction)>200:
+        return None
+    text=instruction.strip()
+    if m:=_WINDOW_STYLE_MARK.fullmatch(text):
+        mark=m[1].upper()
+        target=next((o for o in model["openings"] if o["id"]==mark),None)
+        if target is None:
+            raise InputError(f"Window {mark} was not found in this project revision.")
+        return target["wall"],[mark]
+    if m:=_WINDOW_STYLE_WALL.fullmatch(text):
+        wall=m[1].lower()
+        targets=wall_windows(model,wall)
+        if not 1<=len(targets)<=2:
+            raise InputError("Apply timber grid to one or two existing windows on the same wall.")
+        return wall,[o["id"] for o in targets]
+    return None
+
+
 def operation_summary(operation):
     """Reconstruct a display message from safe typed data, never a raw input."""
     kind=operation["type"]
+    if kind=="window_assembly_apply":
+        marks=", ".join(operation["openings"])
+        return f"Applied timber grid to {marks} on the {operation['wall']} wall (3 by 2 frame only; no glazing or aperture change)."
     if kind=="window_group_shift":
         members=operation["members"]
         marks=", ".join(row["opening"] for row in members)
