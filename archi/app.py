@@ -23,6 +23,7 @@ from design_context import assumption_summary, context_for, open_checks, validat
 from window_assembly import PROFILE as FRAME_PROFILE, PRESET as FRAME_PRESET, layer_id as frame_layer_id, validated_window_assemblies
 import courtyard_interior as interior
 import courtyard_underlay as underlay
+import courtyard_authoring as authoring
 import courtyard_snapshot as snapshot
 import layer_locks
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
@@ -63,7 +64,7 @@ def ifc_supported():
     return ifc_export is not None and ifc_export.ifc_available()
 
 def import_formats():
-    return ["pdf", "dxf", "archi-snapshot"] + (["ifc"] if ifc_intake_available() else [])
+    return ["pdf", "dxf", "archi-snapshot", "courtyard-dxf"] + (["ifc"] if ifc_intake_available() else [])
 
 def roof_export_ready(kind):
     if kind=="ifc":
@@ -140,6 +141,8 @@ def capabilities(revision):
         response["warnings"]+=entry_approach_warning(model,design)
         if model.get("room_roof"):
             response["warnings"].append("Four concept roof wings cover rooms; the courtyard and covered walk stay unchanged. No structural, drainage, or surveyed-site assumptions are verified.")
+        if "authoring_provenance" in revision:
+            response["warnings"].extend(authoring.WARNINGS if response["policy"]["exterior_locked"] else authoring.WARNINGS[1:])
         if "underlay" in revision:
             response["warnings"].extend(underlay.WARNINGS)
         if "snapshot_provenance" in revision:
@@ -727,6 +730,52 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 shutil.rmtree(project)
                 raise
+    def courtyard_authoring(self,apply):
+        body=self.get_json(unique_keys=True,limit=authoring.MAX_BODY)
+        if body.keys()!=({"dxf_base64","review_token"} if apply else {"dxf_base64"}):
+            raise InputError("Supply one measured courtyard DXF and the destination review token only when creating.")
+        model,evidence,digest=authoring.read_authoring(body["dxf_base64"])
+        policy={"exterior_locked":True}
+        if apply:
+            token=body["review_token"]
+            if not isinstance(token,str) or not re.fullmatch(r"[0-9a-f]{32}\.[0-9a-f]{64}",token):
+                raise InputError("Review this measured DXF on this instance before creating its project.")
+            pid,claimed=token.split(".")
+        else:
+            pid=uuid.uuid4().hex
+        proof=chat_token(pid,1,digest,{"type":"measured_courtyard_dxf_v1"},review_models=[model,evidence,policy])
+        if apply and not hmac.compare_digest(proof,claimed):
+            raise InputError("That file or its destination review changed. Review it again.")
+        with LOCK:
+            from courtyard_window_sheets import drawing_preflight
+            shapes=solids(model)
+            drawing_preflight(model,1,shapes=shapes)
+            if not apply:
+                self.json({"kind":"courtyard_authoring_review","model":model,"policy":policy,
+                           "provenance":evidence,"warnings":authoring.WARNINGS,
+                           "committed":False,"review_token":pid+"."+proof})
+                return
+            project=self.server.data/pid
+            source={"kind":authoring.SOURCE,"sha256":digest}
+            try:
+                project.mkdir(mode=0o700)
+            except FileExistsError:
+                first=read_project_revision(self.server.data,pid,1,include_provenance=True)
+                if (first["source"]!=source or first["model"]!=model or
+                        first.get("authoring_provenance")!=evidence or first["policy"]!=policy):
+                    raise InputError("Destination review no longer matches that imported project.")
+                self.json(capabilities(read_project_revision(self.server.data,pid,include_provenance=True)),201)
+                return
+            try:
+                draft={"id":pid,"revision":1,"model":model,"policy":policy,"authoring_provenance":evidence,
+                       "source":source,"operation":{"type":"import"},
+                       "warnings":authoring.WARNINGS,"planner":"Measured CAD courtyard authoring"}
+                saved=commit(project,draft)
+            except Exception:
+                shutil.rmtree(project)
+                raise
+            self.json(capabilities(saved),201)
+
     def portable_snapshot(self,apply):
         request=self.get_json(unique_keys=True,limit=snapshot.MAX_BODY)
         if request.keys()!=({"snapshot","review_token"} if apply else {"snapshot"}):
@@ -1227,6 +1276,10 @@ class Handler(BaseHTTPRequestHandler):
             self.json(list_projects(self.server.data)); return
         if method=="POST" and self.headers.get("Origin") not in (None,f"http://{self.headers.get('Host')}"):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
+        if method=="POST" and u.path in ("/api/courtyard-dxf/preview","/api/projects/from-courtyard-dxf"):
+            if u.query: raise InputError("DXF authoring review accepts JSON, not query options.")
+            self.courtyard_authoring(u.path=="/api/projects/from-courtyard-dxf")
+            return
         if method=="POST" and u.path in ("/api/snapshot/preview","/api/projects/from-snapshot"):
             if u.query: raise InputError("Snapshot review accepts JSON, not query options.")
             self.portable_snapshot(u.path=="/api/projects/from-snapshot")

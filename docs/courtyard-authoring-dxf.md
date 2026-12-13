@@ -1,0 +1,22 @@
+# Measured courtyard DXF intake
+
+This is an intentional authoring profile for the supported centered, rectangular four-room courtyard. It is separate from general DXF intake, presentation DXF exports, and read-only Plan references. It creates a new editable concept project with the exterior locked. It does not convert arbitrary plans, georeference an origin, verify survey levels, or establish construction compliance.
+
+Supply one ASCII DXF (R2000 or newer, up to 256 KiB), with declared drawing units and the following visible modelspace entities in WCS XY. Use closed four-vertex axis-aligned LWPOLYLINE rectangles without bulges, extrusion, thickness or line widths. Coordinates may be offset: the measured envelope southwest becomes local 0,0. Gross walls and void rectangles intentionally coexist; voids must agree with their host depths.
+
+| Entities | Layer names and meaning |
+|---|---|
+| Envelope, courtyard and covered-walk outer boundaries | `ARCHI_ENVELOPE`, `ARCHI_COURT`, `ARCHI_WALK_OUTER` |
+| Four clear room rectangles | `ARCHI_ROOM_NORTH`, `ARCHI_ROOM_EAST`, `ARCHI_ROOM_SOUTH`, `ARCHI_ROOM_WEST` |
+| Twelve gross wall rectangles | `ARCHI_WALL_OUTSIDE_<side>`, `ARCHI_WALL_WALK_WALL_<side>`, and `ARCHI_WALL_ROOM_DIVIDER_<corner>` with `NORTHWEST`, `NORTHEAST`, `SOUTHWEST`, and `SOUTHEAST` |
+| Five full-wall-depth portal rectangles | `ARCHI_PORTAL_<side>` for the four courtyard portals, plus `ARCHI_PORTAL_ENTRY` crossing its exterior host |
+| Optional full-depth exterior windows | `ARCHI_WINDOW_W<1–4 digits>` with unique marks; maximum four total and two per wall |
+
+In this table `<side>` is an uppercase cardinal direction. Supply individual plain TEXT entities on `ARCHI_NOTES`. Use source drawing units for all values:
+
+- `ARCHI COURTYARD AUTHORING V1` and `FFL=0`;
+- one value each for `WALL_HEIGHT`, `SLAB_THICKNESS`, `CANOPY_DEPTH`, `CANOPY_UNDERSIDE`, and `DOOR_HEIGHT`, as `KEY=value`;
+- `ROOM NORTH=North Studio` (and the other three sides);
+- `WINDOW W12 SILL=90 HEIGHT=110` for each corresponding measured window mark (illustrated in a centimetre drawing).
+
+Archi measures the planar rectangles and checks them against the complete supported topology. Heights and window sill/head calculations come from declared notes, not inferred 3D survey data. Missing, extra, conflicting, or unsupported entities stop intake. Preview compares the normalized plan and measurements before the explicitly reviewed local file creates a project. The original DXF and its author fields are not stored. Native exports are generated from the reviewed model, not copies of the source CAD.

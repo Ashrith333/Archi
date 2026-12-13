@@ -65,6 +65,11 @@ Native editable 2D DXF plan export and a bounded DXF re-import profile are docum
 in the [DXF handoff guide](docs/dxf-handoff.md). For optional IFC4 import and BIM interchange,
 see the [IFC4 handoff guide](docs/ifc-handoff.md).
 
+A separate [measured courtyard DXF authoring profile](docs/courtyard-authoring-dxf.md)
+checks independently drawn plan rectangles and explicit height notes before
+creating a new editable courtyard with the exterior locked. The Plan reference
+overlay and presentation DXF are not authoring inputs.
+
 Archi does not support arbitrary PDFs or DXFs, native Revit/Grasshopper interoperability,
 or construction-grade documents yet. The local service has no account or tenant
 isolation; do not expose it publicly. Third-party benchmark materials and

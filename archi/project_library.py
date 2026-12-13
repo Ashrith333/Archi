@@ -13,6 +13,7 @@ from courtyard_ring import SIDES as COURTYARD_SIDES, METHOD as COURTYARD_METHOD,
 from intent import move_context, operation_summary
 import courtyard_interior as interior
 import courtyard_underlay as underlay
+import courtyard_authoring as authoring
 import courtyard_snapshot as snapshot
 from rules import policy_for
 from layer_locks import target as layer_lock_target, catalog as layer_lock_catalog
@@ -30,7 +31,7 @@ _REV = re.compile(r"revision-([1-9][0-9]{0,10})")
 _MARK = re.compile(r"[DW][0-9]{1,4}")
 _HASH = re.compile(r"[0-9a-f]{64}")
 _GUID = re.compile(r"[0-3][A-Za-z0-9_$]{21}")
-_KINDS = {"brief", "pdf", "dxf", "ifc", snapshot.SOURCE}
+_KINDS = {"brief", "pdf", "dxf", "ifc", snapshot.SOURCE, authoring.SOURCE}
 _BRIEF_METHOD = "deterministic-written-brief-v1"
 _IFC_SCALES = {"mm": 1, "cm": 10, "m": 1000, "inch": 25.4, "inches": 25.4,
                "foot": 304.8, "feet": 304.8}
@@ -346,8 +347,8 @@ def _manifest(project, pid, n, *, include_provenance=False):
             model=courtyard_validate(raw)
             kind=_source_kind(doc["source"])
             if not ((kind=="brief" and doc["source"].get("method") in (COURTYARD_METHOD,SHORT_COURTYARD_METHOD))
-                    or (kind==snapshot.SOURCE and set(doc["source"])=={"kind","sha256"})):
-                raise _BadRecord("Courtyard source must be a reviewed concept or a validated snapshot.")
+                    or (kind in (snapshot.SOURCE,authoring.SOURCE) and set(doc["source"])=={"kind","sha256"})):
+                raise _BadRecord("Courtyard source must be a reviewed concept, measured DXF or validated snapshot.")
         else:
             if "schema" in raw:
                 raise _BadRecord("Unknown saved model schema.")
@@ -455,6 +456,16 @@ def _manifest(project, pid, n, *, include_provenance=False):
             summary["snapshot_provenance"]=snapshot.provenance_for(model,doc["snapshot_provenance"])
         elif "snapshot_provenance" in doc:
             raise _BadRecord("Unexpected transferred snapshot provenance.")
+        if _source_kind(doc["source"])==authoring.SOURCE:
+            if not is_courtyard(model):
+                raise _BadRecord("Measured courtyard provenance requires a courtyard model.")
+            summary["authoring_provenance"]=authoring.validate_provenance(doc["authoring_provenance"])
+            if n==1 and (not rule["exterior_locked"] or rule.get("layer_locks") or
+                         24+len(model.get("windows",[]))!=summary["authoring_provenance"]["measured_entities"]
+                         or set(model)&{"room_roof","interior_screen","window_assemblies","glazing"}):
+                raise _BadRecord("Initial measured DXF must match its locked, bare measured profile.")
+        elif "authoring_provenance" in doc:
+            raise _BadRecord("Unexpected measured courtyard DXF provenance.")
         if is_courtyard(model) and doc["source"].get("method")==SHORT_COURTYARD_METHOD:
             summary["courtyard_review"]=validate_saved_review(doc["courtyard_review"],model,n,operation)
         elif "courtyard_review" in doc:

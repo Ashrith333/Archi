@@ -38,6 +38,7 @@
         <button type="button" id="mode-upload" aria-pressed="true" aria-controls="upload-form">Upload a drawing</button>
         <button type="button" id="mode-brief" aria-pressed="false" aria-controls="brief-tools">Describe a model</button>
         <button type="button" id="mode-snapshot" aria-pressed="false" aria-controls="snapshot-tools">Open an Archi copy</button>
+        <button type="button" id="mode-authoring" aria-pressed="false" aria-controls="snapshot-tools" hidden>Build from tagged courtyard DXF</button>
       </nav>
       <form id="upload-form">
         <label for="pdf-file">Drawing file</label>
@@ -75,7 +76,7 @@
       <div id="snapshot-tools" class="snapshot-tools" hidden>
         <form id="snapshot-form">
           <label for="snapshot-file">Archi courtyard file (.archi.json)</label>
-          <p class="subtle source-form-note">Choose a local file. Preview checks it in this workspace without creating a project.</p>
+          <p id="snapshot-source-note" class="subtle source-form-note">Choose a local file. Preview checks it in this workspace without creating a project.</p>
           <input id="snapshot-file" type="file" accept=".archi.json,.json,application/json" required>
           <button id="snapshot-preview" type="submit" disabled>Preview copy</button>
         </form>
@@ -83,7 +84,7 @@
         <section id="snapshot-review" class="courtyard-restore-card" aria-labelledby="snapshot-review-title" hidden>
           <strong id="snapshot-review-title">Create a separate editable project</strong>
           <ul id="snapshot-review-details"></ul>
-          <p class="subtle">The source project is not changed. This copy starts at revision 1 without the source history, chat or uploaded drawings. The transferred design context is not verified here.</p>
+          <p id="snapshot-review-note" class="subtle">The source project is not changed. This copy starts at revision 1 without the source history, chat or uploaded drawings. The transferred design context is not verified here.</p>
           <div class="chat-review">
             <button id="snapshot-build" class="primary" type="button" disabled>Create separate project</button>
             <button id="snapshot-cancel" type="button">Cancel</button>
@@ -300,6 +301,7 @@
     <section id="context-panel" class="sidebar-section" aria-label="Project brief" hidden>
       <div id="saved-courtyard-review" hidden></div>
       <p id="saved-snapshot-note" class="subtle" hidden></p>
+      <p id="saved-authoring-note" class="subtle" hidden></p>
       <p class="subtle context-intro">Keep assumptions separate from confirmed inputs. Changes here don’t change geometry.</p>
       <form id="context-form">
         <fieldset id="context-controls" class="context-controls" disabled>

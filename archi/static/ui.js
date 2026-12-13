@@ -8,7 +8,7 @@ let sourceTitle="", layerData=[], visibility=new Map(), layerElements=new Map();
 let selectedLayer=null, isolatedLayer=null, preIsolate=null;
 let reviewedBrief=null, reviewedChat=null, chatSerial=0, savedChangeSummaries=new Map(), showProposedGeometry=false;
 let courtyardReview=null;
-let snapshotReview=null,snapshotEpoch=0;
+let snapshotReview=null,snapshotEpoch=0,separateSourceMode="snapshot";
 let underlayReview=null,underlayEpoch=0;
 let restoreReview=null,restoreEpoch=0;
 let chatProposalSerial=0,entryClarification=null;
@@ -300,19 +300,35 @@ const sourceSection=$("source-section"), historyPanel=$("history-panel");
 const workspace=$("geometry").closest("main"), inspector=$("inspector-title").closest("aside");
 function showStartMode(mode){
   const brief=mode==="brief";
-  const snapshot=mode==="snapshot";
-  if(!snapshot)clearSnapshotReview();
+  const authoring=mode==="authoring", snapshot=mode==="snapshot"||authoring;
+  if(!snapshot||mode!==separateSourceMode){clearSnapshotReview();$("snapshot-file").value="";}
+  if(snapshot)separateSourceMode=mode;
   if(snapshot&&courtyardReview)clearBrief();
   $("mode-upload").setAttribute("aria-pressed",String(!brief&&!snapshot));
   $("mode-brief").setAttribute("aria-pressed",String(brief));
-  $("mode-snapshot").setAttribute("aria-pressed",String(snapshot));
+  $("mode-snapshot").setAttribute("aria-pressed",String(snapshot&&!authoring));
+  $("mode-authoring").setAttribute("aria-pressed",String(authoring));
   $("upload-form").hidden=brief||snapshot;
   $("brief-tools").hidden=!brief;
   $("snapshot-tools").hidden=!snapshot;
+  if(snapshot){
+    $("snapshot-file").accept=authoring?".dxf,application/dxf":".archi.json,.json,application/json";
+    document.querySelector('label[for="snapshot-file"]').textContent=authoring?"Tagged courtyard plan (.dxf)":"Archi courtyard file (.archi.json)";
+    $("snapshot-source-note").textContent=authoring?"Requires the ARCHI COURTYARD AUTHORING V1 profile, not a general DXF or a Plan reference. Preview checks the local file before any project is created.":"Choose a local file. Preview checks it in this workspace without creating a project.";
+    $("snapshot-preview").textContent=authoring?"Preview measured plan":"Preview copy";
+    $("snapshot-review-title").textContent=authoring?"Review measured courtyard":"Create a separate editable project";
+    $("snapshot-review-note").textContent=authoring?"Creates a separate editable project at revision 1 with the exterior locked. Only supported measurements and explicit tags are used; Archi does not infer missing geometry or verify site conditions.":"The source project is not changed. This copy starts at revision 1 without the source history, chat or uploaded drawings. The transferred design context is not verified here.";
+    $("snapshot-build").textContent=authoring?"Create new courtyard project":"Create separate project";
+    setBusy(busy);
+  }
 }
 $("mode-upload").addEventListener("click",()=>showStartMode("upload"));
 $("mode-brief").addEventListener("click",()=>showStartMode("brief"));
 $("mode-snapshot").addEventListener("click",()=>showStartMode("snapshot"));
+$("mode-authoring").addEventListener("click",()=>showStartMode("authoring"));
+request("/api/health").then(health=>{
+  $("mode-authoring").hidden=!health.import_formats?.includes("courtyard-dxf");
+}).catch(()=>{});
 function showInspector(which){
   workspace.dataset.inspector=which;
   inspector.hidden=which==="closed";
@@ -1092,6 +1108,25 @@ $("brief-build").addEventListener("click",async()=>{
   finally{setBusy(false);}
 });
 const snapshotFile=$("snapshot-file"), snapshotPanel=$("snapshot-review");
+function authoringProvenance(p){
+  return p?.profile==="ARCHI COURTYARD AUTHORING V1"&&typeof p.source_unit==="string"&&Number.isFinite(p.mm_per_source_unit)&&p.mm_per_source_unit>0&&
+    Array.isArray(p.source_origin_mm)&&p.source_origin_mm.length===2&&p.source_origin_mm.every(Number.isFinite)&&Number.isInteger(p.measured_entities)&&p.measured_entities>0;
+}
+async function localFileBase64(file){
+  const data=new Uint8Array(await file.arrayBuffer()), chunks=[];
+  for(let i=0;i<data.length;i+=0x4000)chunks.push(String.fromCharCode(...data.subarray(i,i+0x4000)));
+  return btoa(chunks.join(""));
+}
+function authoringReviewRows(model,provenance){
+  const d=model.input.dimensions_mm, fmt=value=>briefFormat.format(value), pair=(a,b)=>`${fmt(a)} × ${fmt(b)} mm`;
+  return [
+    `DXF units: ${provenance.source_unit} (1 unit = ${fmt(provenance.mm_per_source_unit)} mm). Source origin: ${provenance.source_origin_mm.map(fmt).join(", ")} mm.`,
+    `Measured in plan: footprint ${pair(d.length,d.depth)}, open court ${pair(d.court_length,d.court_depth)}, clear walk ${fmt(d.walk)} mm, wall thickness ${fmt(d.wall)} mm and opening width ${fmt(d.door_width)} mm.`,
+    `Explicit DXF tags: finished floor 0 mm, wall height ${fmt(d.wall_height)} mm, slab thickness ${fmt(d.slab)} mm, canopy underside ${fmt(d.canopy_underside)} mm, canopy thickness ${fmt(d.canopy_depth)} mm and door height ${fmt(d.door_height)} mm.`,
+    `Tagged rooms: ${model.rooms.map(room=>room.name).join(", ")}. Exterior starts locked.`,
+    ...(model.windows||[]).map(w=>`${w.id}: measured ${fmt(w.width_mm)} mm opening in the ${w.host.replace("outside_","")} wall; tagged ${fmt(w.sill_mm)} mm sill and ${fmt(w.height_mm)} mm height.`)
+  ];
+}
 function snapshotSay(message,error=false){
   const node=$("snapshot-status");node.textContent=message;node.dataset.error=String(error);
 }
@@ -1116,22 +1151,23 @@ $("snapshot-form").addEventListener("submit",async event=>{
   event.preventDefault();
   if(busy||!snapshotFile.files.length)return;
   clearSnapshotReview();
-  const file=snapshotFile.files[0], epoch=snapshotEpoch;
-  if(file.size>48*1024){snapshotSay("Choose an Archi courtyard file of 48 KiB or less.",true);return;}
-  setBusy(true);snapshotSay("Checking the local copy…");
+  const file=snapshotFile.files[0], epoch=snapshotEpoch, authoring=separateSourceMode==="authoring";
+  if(file.size>(authoring?256:48)*1024){snapshotSay(authoring?"Choose a tagged DXF of 256 KiB or less.":"Choose an Archi courtyard file of 48 KiB or less.",true);return;}
+  setBusy(true);snapshotSay(authoring?"Checking the tagged plan…":"Checking the local copy…");
   try{
-    const snapshot=await file.text();
+    const body=authoring?{dxf_base64:await localFileBase64(file)}:{snapshot:await file.text()};
     if(epoch!==snapshotEpoch||snapshotFile.files[0]!==file||$("snapshot-tools").hidden)return;
-    const preview=await send("/api/snapshot/preview",{snapshot});
+    const preview=await send(authoring?"/api/courtyard-dxf/preview":"/api/snapshot/preview",body);
     if(epoch!==snapshotEpoch||snapshotFile.files[0]!==file||$("snapshot-tools").hidden)return;
-    if(preview.kind!=="courtyard_snapshot_review"||!courtyardGraph(preview)||preview.committed!==false||
-      !(/^[0-9a-f]{32}\.[0-9a-f]{64}$/.test(preview.review_token))||preview.provenance?.basis!=="transferred_unverified")
-      throw Error("Could not verify this snapshot preview.");
+    if(preview.kind!==(authoring?"courtyard_authoring_review":"courtyard_snapshot_review")||!courtyardGraph(preview)||preview.committed!==false||
+      !(/^[0-9a-f]{32}\.[0-9a-f]{64}$/.test(preview.review_token))||
+      (authoring?(!authoringProvenance(preview.provenance)||preview.policy?.exterior_locked!==true):preview.provenance?.basis!=="transferred_unverified"))
+      throw Error("Could not verify the selected file preview.");
     const graph=preview.model, bounds=preview.provenance.declared_plot_bound_mm;
     const selectedApproach=preview.design_context?.approach_side;
     const count=Array.isArray(preview.policy?.layer_locks)?preview.policy.layer_locks.length:0;
     const dims=modelDimensions(graph);
-    const rows=[
+    const rows=authoring?[...authoringReviewRows(graph,preview.provenance),...(preview.warnings||[])]:[
       `Courtyard geometry: ${briefFormat.format(dims.length)} × ${briefFormat.format(dims.depth)} mm, ${graph.rooms.length} named rooms.`,
       `Protection carried over: exterior ${preview.policy?.exterior_locked?"locked":"not locked"}; ${count} layer or group lock${count===1?"":"s"}.`,
       selectedApproach?`Transferred site approach: ${selectedApproach} (unverified here).`:"No site approach was specified.",
@@ -1143,7 +1179,7 @@ $("snapshot-form").addEventListener("submit",async event=>{
     }
     clearChatProposal();
     clearCourtyardRestore();
-    snapshotReview={model:graph,snapshot,token:preview.review_token,file};
+    snapshotReview={model:graph,body,token:preview.review_token,file,authoring};
     snapshotPanel.hidden=false;
     snapshotSay("Preview only. Review before creating a separate project.");
     switchViewer("plan");
@@ -1152,19 +1188,19 @@ $("snapshot-form").addEventListener("submit",async event=>{
 });
 $("snapshot-build").addEventListener("click",async()=>{
   if(busy||!snapshotReview||snapshotReview.file!==snapshotFile.files[0])return;
-  const {snapshot,token}=snapshotReview;
+  const {body,token,authoring}=snapshotReview;
   const sourceId=project?.id;
   setBusy(true);snapshotSay("Creating a separate project…");
   try{
-    const next=await send("/api/projects/from-snapshot",{snapshot,review_token:token});
+    const next=await send(authoring?"/api/projects/from-courtyard-dxf":"/api/projects/from-snapshot",{...body,review_token:token});
     if(!courtyardGraph(next)||next.revision!==1||next.id===sourceId||next.id!==token.split(".")[0]||
-      next.snapshot_provenance?.basis!=="transferred_unverified")
+      (authoring?(!authoringProvenance(next.authoring_provenance)||next.policy?.exterior_locked!==true):next.snapshot_provenance?.basis!=="transferred_unverified"))
       throw Error("Could not verify the new project. Check Projects.");
-    sourceTitle="Imported courtyard snapshot";
+    sourceTitle=authoring?"Measured courtyard DXF":"Imported courtyard snapshot";
     await load(next);
     setGalleryOpen(false);
     snapshotFile.value="";
-    status("Created a separate editable courtyard at revision 1. The source project was not changed.");
+    status(authoring?"Created a new editable courtyard at revision 1 with the exterior locked.":"Created a separate editable courtyard at revision 1. The source project was not changed.");
   }catch(error){clearSnapshotReview();snapshotSay(error.message,true);}
   finally{setBusy(false);}
 });
@@ -1232,11 +1268,9 @@ $("underlay-form").addEventListener("submit",async event=>{
   if(file.size>256*1024){referenceSay("Choose a DXF of 256 KiB or less.",true);return;}
   setBusy(true);referenceSay("Checking the marked local outline…");
   try{
-    const data=new Uint8Array(await file.arrayBuffer());
-    const chunks=[];
-    for(let i=0;i<data.length;i+=0x4000)chunks.push(String.fromCharCode(...data.subarray(i,i+0x4000)));
+    const dxf_base64=await localFileBase64(file);
     if(epoch!==underlayEpoch||referenceFile.files[0]!==file||project?.id!==id||project.revision!==revision)return;
-    const body={revision,dxf_base64:btoa(chunks.join("")),transform};
+    const body={revision,dxf_base64,transform};
     const review=await send(route("/underlay/propose"),body);
     if(epoch!==underlayEpoch||project?.id!==id||project.revision!==revision)return;
     const record=review.underlay;
@@ -1686,7 +1720,7 @@ function paintCourtyardPlan(){
   const graph=snapshotReview?.model||courtyardReview?.model||entry?.model||window?.model||frame?.model||group?.model||glasses?.model||roof?.model||width?.model||screen?.model||courtyardGraph();
   const reference=snapshotReview||courtyardReview?null:underlayReview?.record||project?.underlay||null;
   const target=$("courtyard-plan-view");
-  try{renderCourtyardPlan(target,graph,{revision:project?.revision,proposed:Boolean(courtyardReview||snapshotReview||entry||window||frame||group||glasses||roof||width||screen),snapshotPreview:Boolean(snapshotReview),
+  try{renderCourtyardPlan(target,graph,{revision:project?.revision,proposed:Boolean(courtyardReview||snapshotReview||entry||window||frame||group||glasses||roof||width||screen),snapshotPreview:Boolean(snapshotReview),authoringPreview:Boolean(snapshotReview?.authoring),
     formerEntrance:entry?courtyardGraph():null,windowProposal:window?reviewedChat.operation.opening:null,frameProposal:Boolean(frame),
     groupWindows:group?reviewedChat.operation.members.map(m=>m.opening):width?[reviewedChat.operation.opening]:[],
     glassProposal:Boolean(glasses),roofProposal:Boolean(roof),widthProposal:Boolean(width),screenProposal:Boolean(screen),
@@ -1818,6 +1852,9 @@ function contextSay(message,error=false){
 function updateContext(){
   $("saved-snapshot-note").hidden=project?.snapshot_provenance?.basis!=="transferred_unverified";
   $("saved-snapshot-note").textContent="Imported from an Archi copy. Transferred design context is unverified; confirm it before relying on it.";
+  const measured=project?.authoring_provenance;
+  $("saved-authoring-note").hidden=!authoringProvenance(measured);
+  $("saved-authoring-note").textContent=measured?`Built from a tagged courtyard DXF in ${measured.source_unit}. Plan dimensions were measured; heights and other vertical dimensions were explicitly tagged. This is not a site verification.`:"";
   const review=project?.courtyard_review, savedReview=$("saved-courtyard-review");
   savedReview.hidden=!Array.isArray(review?.choices);
   showShortSummary(savedReview,review);
@@ -2160,7 +2197,7 @@ function roomRoofProjection(graph){
 }
 
 /* Render the validated courtyard-ring-v1 graph in a common world-mm viewport. */
-function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEntrance=null,windowProposal=null,frameProposal=false,groupWindows=[],glassProposal=false,roofProposal=false,widthProposal=false,screenProposal=false,snapshotPreview=false,reference=null,referencePreview=false}={}) {
+function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEntrance=null,windowProposal=null,frameProposal=false,groupWindows=[],glassProposal=false,roofProposal=false,widthProposal=false,screenProposal=false,snapshotPreview=false,authoringPreview=false,reference=null,referencePreview=false}={}) {
   const doc=target.ownerDocument, ns='http://www.w3.org/2000/svg';
   const make=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;};
   const svg=(tag,attrs,text)=>{const n=doc.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text)n.textContent=text;return n;};
@@ -2172,7 +2209,7 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
   const roomRoof=roomRoofProjection(graph);
   const pad=Math.max(Math.max(L,D)*.1,(graph.room_roof?.overhang_mm||0)*2), size=pad*.23, format=(n)=>new Intl.NumberFormat('en',{maximumFractionDigits:3}).format(n);
   const label=referencePreview?`Proposed Plan reference · based on revision ${revision} · not saved`:
-    snapshotPreview?"Archi copy preview · not yet a project":
+    authoringPreview?"Measured DXF preview · not yet a project":snapshotPreview?"Archi copy preview · not yet a project":
     screenProposal?`Proposed interior screen change · based on revision ${revision} · not saved`:
     widthProposal?`Proposed aperture width · based on revision ${revision} · not saved`:
     roofProposal?`Proposed room roof · based on revision ${revision} · not saved`:
