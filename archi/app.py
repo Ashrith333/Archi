@@ -1,5 +1,5 @@
 """Local-only Studio CAD service. Run python app.py --help."""
-import argparse, copy, hashlib, io, json, re, shutil, tempfile, threading, uuid
+import argparse, copy, hashlib, hmac, io, json, re, secrets, shutil, tempfile, threading, uuid
 from email import policy
 from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -7,12 +7,12 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, layer_catalog, parse, sheets, solids, validate, validate_sheet_window)
-from intent import parse_move
+from intent import operation_summary, parse_chat_move, parse_move
 from partition import valid_partition_mark, valid_partition_door_mark
 from dxf_import import parse_dxf
 from dxf_export import write_dxf_plan, write_dxf_exchange
 from ifc_import import ifc_intake_available, read_ifc
-from project_library import list_projects, project_history, read_project_revision, read_project_asset
+from project_library import list_projects, project_chat, project_history, read_project_revision, read_project_asset
 
 try:
     import ifc_export
@@ -24,6 +24,9 @@ except ModuleNotFoundError as exc:
 LIMIT=12*1024*1024
 APP=Path(__file__).resolve().parent
 LOCK=threading.RLock()
+# An uncommitted proposal lasts for this service process only. Committed
+# context is independent of this secret and survives an app restart.
+CHAT_SIGNING_KEY=secrets.token_bytes(32)
 BRIEF_METHOD="deterministic-written-brief-v1"
 BRIEF_PLANNER="Deterministic written brief"
 BRIEF_WARNINGS=(
@@ -259,6 +262,16 @@ def partition_edit(old, action, body):
     return model,operation,{key:sorted(values) for key,values in registry.items()}
 
 
+def chat_token(pid,revision,instruction,operation):
+    try:
+        digest=hashlib.sha256(instruction.encode("utf-8")).hexdigest()
+    except UnicodeError:
+        raise InputError("The instruction contains invalid Unicode text.") from None
+    signed=json.dumps(["archi-chat-v1",pid,revision,digest,operation],sort_keys=True,
+                      separators=(",",":"),allow_nan=False).encode("utf-8")
+    return hmac.new(CHAT_SIGNING_KEY,signed,hashlib.sha256).hexdigest()
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads=True
 
@@ -330,6 +343,43 @@ class Handler(BaseHTTPRequestHandler):
         # parser evidence that may echo a user's private input.
         source={"kind":"brief","method":BRIEF_METHOD,"sha256":digest}
         return self.create_project(model,warnings,BRIEF_PLANNER,source)
+    def chat_edit(self, pid, project, action):
+        body=self.get_json(unique_keys=True)
+        apply=action=="chat/apply"
+        keys={"revision","instruction","proposal_token"} if apply else {"revision","instruction"}
+        if body.keys()!=keys or type(body["instruction"]) is not str:
+            raise InputError("Supply the current revision, one instruction, and a reviewed proposal token only when applying.")
+        target=integer(body["revision"],"revision")
+        instruction=body["instruction"]
+        with LOCK:
+            head=read_project_revision(self.server.data,pid)
+            n=head["revision"]
+            if target!=n:
+                self.json({"error":"Current revision has changed. Review a new proposal.","revision":n},409)
+                return
+            if apply:
+                supplied=body["proposal_token"]
+                if not isinstance(supplied,str) or not re.fullmatch(r"[0-9a-f]{64}",supplied):
+                    raise InputError("Apply only an unchanged, reviewed proposal.")
+            name,delta,part=parse_chat_move(instruction,head["model"],head["operation"])
+            if part is None:
+                model,operation=opening_edit(head,name,delta)
+            else:
+                model,operation,_=partition_edit(head,f"partitions/{part}/doorway",{"revision":n,"delta_mm":delta})
+            operation["origin"]="chat"
+            token=chat_token(pid,n,instruction,operation)
+            if not apply:
+                solids(model)
+                self.json({"id":pid,"revision":n,"operation":operation,"summary":operation_summary(operation),
+                           "proposal_token":token,"committed":False})
+                return
+            if not hmac.compare_digest(supplied,token):
+                raise InputError("This proposal cannot be used for that instruction and revision. Review a new proposal.")
+            # Keep original typed source and lifetime reservations without
+            # persisting any command text or the transient review token.
+            old=read_rev(project,n)
+            result=commit(project,{**old,"model":model,"revision":n+1,"operation":operation})
+            self.json(capabilities(result),201)
     def no_get_body(self):
         if self.headers.get("Content-Length") not in (None,"0") or self.headers.get("Transfer-Encoding"):
             raise InputError("This read-only endpoint does not accept a request body.")
@@ -391,11 +441,15 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
         if method=="GET":
+            if action=="chat":
+                self.no_get_body()
+                if u.query: raise InputError("Project chat history does not accept query options.")
+                self.json(project_chat(self.server.data,pid)); return
             if action=="history":
                 self.no_get_body()
                 if u.query: raise InputError("Revision history does not accept query options.")
@@ -495,6 +549,9 @@ class Handler(BaseHTTPRequestHandler):
                     name="archi-envelope-v2.dxf"
                 extra={"Content-Disposition":f'attachment; filename="{name}"'} if kind!="mesh" else None
                 self.send_bytes(body,mime,headers=extra); return
+        if method=="POST" and action in ("chat/propose","chat/apply"):
+            if u.query: raise InputError("Use JSON fields for project chat, not query options.")
+            self.chat_edit(pid,project,action); return
         if method=="POST" and action and (action=="partitions" or action.startswith("partitions/")):
             body=self.get_json(unique_keys=True)
             target=integer(body.get("revision"),"revision")

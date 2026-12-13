@@ -1,0 +1,33 @@
+# Chat edits in one project
+
+Open a saved project, or build a model once. Chat with that model instead of
+re-uploading exported files. Every confirmed change keeps the same project ID
+and creates a new saved revision. Reloading that project's URL opens its
+latest committed revision. Older revisions remain inspectable and can be
+restored as a new revision.
+
+For example, use `Move D01 300 mm east`. Review the affected opening and its
+old and proposed center coordinates, then choose **Save to this project**.
+The model and its revision update in the same workspace. Continue with
+`Move it another 100 mm east`; the latest completed move supplies the
+opening. Name a different opening when changing focus. If the context is
+not clear, Archi requires an explicit target. This includes after a restore,
+partition addition, or removal that changes the context.
+
+Chat currently supports one exact, along-wall door or window move at a time
+with a dimension and direction, including doorways in supported interior
+partitions. It is deterministic, not a general design assistant. It does not
+redesign a layout from an open-ended brief. Widths, wall positions, and other
+objects are unchanged by a doorway move. Partition and exact exterior opening
+controls stay available separately.
+
+A preview is read-only and does not write the model. Cancelling it leaves the
+saved revision unchanged. A save is bound to the specific project, reviewed
+instruction and current revision. If another tab already saved a change,
+reopen the current revision and review again. Restarting the service clears
+unconfirmed reviews, but saved geometry and context remain.
+
+The chat panel displays structured summaries of saved edits, not a transcript
+of everything typed. The local service does not send this workflow to an
+external AI service. This is a local-only app; the resume link is not public
+sharing or a multi-user collaboration link.

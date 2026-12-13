@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from model import InputError, validate
+from intent import move_context, operation_summary
 from partition import valid_partition_mark, valid_partition_door_mark
 
 _UUID4 = re.compile(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
@@ -185,7 +186,10 @@ def _operation(op,n):
         label=op.get("opening")
         numbers=("from_mm","to_mm","delta_mm")
         if isinstance(label,str) and _MARK.fullmatch(label) and all(_is_number(op.get(k),1e6) for k in numbers):
-            return {"type":"opening_center_shift","opening":label,**{k:op[k] for k in numbers}}
+            result={"type":"opening_center_shift","opening":label,**{k:op[k] for k in numbers}}
+            if op.get("origin")=="chat":
+                result["origin"]="chat"
+            return result
     if kind in ("partition_add","partition_remove","partition_doorway_move") and n>1:
         part=op.get("partition_id")
         if valid_partition_mark(part):
@@ -194,7 +198,10 @@ def _operation(op,n):
             label=op.get("opening")
             numbers=("from_mm","to_mm","delta_mm")
             if valid_partition_door_mark(label) and all(_is_number(op.get(k),1e6) for k in numbers):
-                return {"type":kind,"partition_id":part,"opening":label,**{k:op[k] for k in numbers}}
+                result={"type":kind,"partition_id":part,"opening":label,**{k:op[k] for k in numbers}}
+                if op.get("origin")=="chat":
+                    result["origin"]="chat"
+                return result
     raise _BadRecord("Invalid revision operation.")
 
 
@@ -268,8 +275,8 @@ def list_projects(root):
     return {"projects":[item[2] for item in indexed]}
 
 
-def project_history(root,pid):
-    """List committed revision summaries, latest first, from one pointer snapshot."""
+def _project_history(root,pid,*,chat=False):
+    """List typed data from anchored, validated committed revision manifests."""
     _require_id(pid)
     with _root(root) as store:
         try:
@@ -287,6 +294,9 @@ def project_history(root,pid):
                     except _BadRecord:
                         continue
                     operation=doc["operation"]
+                    if chat:
+                        rows.append({"revision":r,"operation":operation,"summary":operation_summary(operation)})
+                        continue
                     row={"revision":r,"current":r==n,"operation":operation["type"],"updated_at":_time(mtime)}
                     if "restored_from" in operation:
                         row["restored_from"]=operation["restored_from"]
@@ -295,8 +305,24 @@ def project_history(root,pid):
                     rows.append(row)
         except _BadRecord as exc:
             raise FileNotFoundError("Project not found.") from exc
+    if chat:
+        context=move_context(head[0]["model"],head[0]["operation"])
+        if context is not None:
+            context["source_revision"]=n
+        return {"id":pid,"current_revision":n,"turns":sorted(rows,key=lambda row:row["revision"]),
+                "complete":len(rows)==n,"context":context}
     return {"id":pid,"current_revision":n,"revisions":sorted(rows,key=lambda row:-row["revision"]),
             "complete":len(rows)==n}
+
+
+def project_history(root,pid):
+    """List committed revision summaries, latest first, from one pointer snapshot."""
+    return _project_history(root,pid)
+
+
+def project_chat(root,pid):
+    """Chronological model-action conversation, with no stored user messages."""
+    return _project_history(root,pid,chat=True)
 
 
 def read_project_revision(root,pid,revision=None,*,include_provenance=False):

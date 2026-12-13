@@ -6,7 +6,7 @@ const WALLS=["north","east","south","west"], FORMAT_FALLBACK=["step","glb","pdf"
 let project=null, meshes=[], azimuth=INITIAL_AZIMUTH, elevation=INITIAL_ELEVATION, busy=false;
 let sourceTitle="", layerData=[], visibility=new Map(), layerElements=new Map();
 let selectedLayer=null, isolatedLayer=null, preIsolate=null;
-let reviewedBrief=null;
+let reviewedBrief=null, reviewedChat=null, chatSerial=0;
 const exportScope=$("export-scope");
 function layerId(mesh){return mesh.layer||mesh.name;}
 function isPartitionLayer(id){return id.startsWith("partition_");}
@@ -190,6 +190,7 @@ function setBusy(v){
   $("brief-build").disabled=v||reviewedBrief===null;
   const historical=isHistorical(project);
   $("partition-controls").disabled=v||!project||historical;
+  $("chat-save").disabled=v||!reviewedChat||historical;
   for(const id of ["opening","delta","apply-edit","instruction","plan-edit"]) $(id).disabled=v||!project||historical;
   for(const id of ["restore-revision","restore","return-latest"]) $(id).disabled=v||!project;
 }
@@ -424,7 +425,14 @@ async function load(data){
   }
   refreshPartitionMode();
   partitionSay("");
-  $("instruction-preview").hidden=true;
+  clearChatProposal();
+  chatSay("");
+  const savedUrl=new URL(window.location.href);
+  if(savedUrl.searchParams.get("project")!==data.id){
+    savedUrl.searchParams.set("project",data.id);
+    window.history.replaceState(null,"",savedUrl);
+  }
+  refreshChat(data);
   $("instruction").value="";$("delta").value="";$("exact-edit-panel").open=false;
   if(reset){
     $("project-title").textContent=sourceTitle||"Drawing project";
@@ -519,26 +527,88 @@ $("brief-build").addEventListener("click",async()=>{
   }catch(error){showBriefError(error);}
   finally{setBusy(false);}
 });
+function clearChatProposal(){
+  reviewedChat=null;
+  $("instruction-preview").hidden=true;
+  $("chat-save").disabled=true;
+}
+function chatSay(message,error=false){
+  const box=$("chat-status");
+  box.hidden=!message;box.textContent=message;
+  box.dataset.error=String(error);
+  $("chat-latest").hidden=!(error&&message.includes("Current revision has changed"));
+}
+async function refreshChat(view){
+  const token=++chatSerial, list=$("chat-turns"), context=$("chat-context");
+  list.replaceChildren();list.hidden=true;context.textContent="";
+  if(isHistorical(view)){
+    context.textContent="This version is read-only. Return to latest to continue the chat.";
+    return;
+  }
+  try{
+    const chat=await request(route("/chat"));
+    if(token!==chatSerial||project?.id!==view.id||project?.revision!==view.revision)return;
+    if(chat.current_revision!==view.revision){
+      chatSay("Current revision has changed. Load the latest version before editing.",true);
+      return;
+    }
+    const rows=(chat.turns||[]).slice(-6);
+    for(const turn of rows){
+      const li=document.createElement("li"), text=document.createElement("span"), meta=document.createElement("small");
+      text.textContent=turn.summary;
+      meta.textContent="Saved · Revision "+turn.revision;
+      li.append(text,meta);list.append(li);
+    }
+    list.hidden=!rows.length;
+    list.scrollTop=list.scrollHeight;
+    const name=chat.context?.opening||chat.context?.target||chat.context?.id;
+    context.textContent=name?`Continue with ${name}, or name a different opening.`:
+      rows.length?"Name an opening to start the next move.":"Saved changes will appear here.";
+  }catch(e){
+    if(token===chatSerial)context.textContent="Saved changes are temporarily unavailable.";
+  }
+}
+function commitReviewedChat(){
+  if(!reviewedChat||reviewedChat.id!==project?.id||reviewedChat.revision!==project.revision)
+    throw Error("Preview this change again before saving.");
+  const {revision,instruction,proposal_token}=reviewedChat;
+  return send(route("/chat/apply"),{revision,instruction,proposal_token});
+}
 action("edit-form","Regenerating scoped geometry…",()=>{
   if(isHistorical(project))throw Error("Go back to the latest revision to edit.");
+  if(reviewedChat?.operation.type==="opening_center_shift")return commitReviewedChat();
   return send(route("/edit"),{opening:$("opening").value,delta_mm:Number($("delta").value),revision:project.revision});
 });
 $("plan-form").addEventListener("submit",async e=>{
-  e.preventDefault();if(busy||!project)return;
+  e.preventDefault();if(busy||!project||isHistorical(project))return;
   const instruction=$("instruction").value;
-  $("instruction-preview").hidden=true;
-  setBusy(true);status("Checking the requested move…");
+  clearChatProposal();
+  setBusy(true);chatSay("Checking the requested move…");
   try{
-    const {operation:op}=await send(route("/plan"),{instruction,revision:project.revision});
-    $("opening").value=op.opening;
-    $("delta").value=op.delta_mm;
-    $("instruction-preview-text").textContent=`${op.opening} centerline: ${op.from_mm} → ${op.to_mm} mm. Apply change to save.`;
+    const result=await send(route("/chat/propose"),{instruction,revision:project.revision});
+    const op=result.operation;
+    reviewedChat={...result,instruction};
+    if(op.type==="opening_center_shift"){
+      $("opening").value=op.opening;
+      $("delta").value=op.delta_mm;
+      $("exact-edit-panel").open=true;
+    }
+    $("instruction-preview-text").textContent=result.summary||`${op.opening} centerline: ${op.from_mm} → ${op.to_mm} mm.`;
     $("instruction-preview").hidden=false;
-    $("exact-edit-panel").open=true;
-    status(`Proposed: ${op.opening} ${op.from_mm} → ${op.to_mm} mm. No change yet. Select Apply change to save.`);
-  }catch(e){status(e.message,true);}finally{setBusy(false);}
+    chatSay("");
+    status(`Proposed: ${op.opening} ${op.from_mm} → ${op.to_mm} mm. No change yet. Save to apply.`);
+  }catch(e){chatSay(e.message,true);status(e.message,true);}finally{setBusy(false);}
 });
-for(const field of ["instruction","opening","delta"]) $(field).addEventListener("input",()=>$("instruction-preview").hidden=true);
+$("chat-save").addEventListener("click",async()=>{
+  if(busy||!project||!reviewedChat||isHistorical(project))return;
+  setBusy(true);chatSay("Saving this revision…");
+  try{await load(await commitReviewedChat());chatSay("Saved to this project.");}
+  catch(error){clearChatProposal();chatSay(error.message,true);}
+  finally{setBusy(false);}
+});
+$("chat-latest").addEventListener("click",()=>{if(project)openSavedProject(project.id);});
+$("chat-cancel").addEventListener("click",()=>{clearChatProposal();chatSay("Not saved.");});
+for(const field of ["instruction","opening","delta"])$(field).addEventListener("input",()=>{clearChatProposal();chatSay("");});
 action("restore-form","Restoring the selected revision…",()=>send(route("/restore"),{revision:Number($("restore-revision").value)}));
 const partitionMode=$("partition-mode"), partitionChoice=$("partition-choice"), partitionAxis=$("partition-axis");
 const partitionForm=$("partition-add"), partitionChange=$("partition-change");
@@ -751,3 +821,6 @@ canvas.addEventListener("pointermove",e=>{if(!drag)return;if(Math.hypot(e.client
 canvas.addEventListener("pointerup",e=>{if(drag&&!dragged)pickMeasure(e);drag=null;dragStart=null;});
 canvas.addEventListener("pointercancel",()=>{drag=null;dragStart=null;});
 canvas.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)||!meshes.length)return;e.preventDefault();manualCamera();azimuth+=e.key==="ArrowLeft"?-.16:e.key==="ArrowRight"?.16:0;elevation=Math.min(1.4,Math.max(.13,elevation+(e.key==="ArrowUp"?.09:e.key==="ArrowDown"?-.09:0)));draw();});
+
+const resumeProject=new URL(window.location.href).searchParams.get("project");
+if(resumeProject&&/^[a-f0-9]{32}$/.test(resumeProject))openSavedProject(resumeProject);

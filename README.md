@@ -19,7 +19,9 @@ python archi/app.py --host 127.0.0.1 --port 8765 --data ./local-projects
 
 Open http://127.0.0.1:8765 and upload the generated PDF. In the scoped edit panel,
 enter `Move D01 300 mm east`, preview the proposed change, then apply it. Download
-the STEP, Rhino 3DM, GLB, or 1:50 plan and section sheets. Restore revision 1 to verify history.
+the STEP, Rhino 3DM, GLB, or 1:50 plan and section sheets. Restore revision 1
+to verify history. [Continue in the same project](docs/project-chat.md) with
+follow-ups such as `Move it another 100 mm east`.
 
 On the latest revision, open **Interior partitions** to add a nonstructural,
 freestanding wall. Specify its mark, X/Y axis, start, end, perpendicular

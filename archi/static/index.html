@@ -59,14 +59,22 @@
       </div>
     </section>
     <section class="sidebar-section assistant-section" aria-label="Instruction and exact edit">
-      <div class="section-title"><h2>Edit model</h2></div>
-      <p>Describe a door or window move, or enter it directly.</p>
+      <div class="section-title"><h2>Chat with this model</h2></div>
+      <p>Move a door or window, including interior doorways. Review before saving.</p>
+      <ol id="chat-turns" class="chat-turns" aria-label="Saved model changes" hidden></ol>
+      <p id="chat-context" class="subtle chat-context" aria-live="polite"></p>
       <form id="plan-form">
         <label for="instruction">Describe one opening move</label>
         <input id="instruction" type="text" maxlength="200" placeholder="Move D01 300 mm east" required disabled>
         <button id="plan-edit" type="submit" disabled>Preview instruction</button>
       </form>
-      <div id="instruction-preview" class="instruction-preview" hidden><strong>Proposed change</strong><p id="instruction-preview-text"></p></div>
+      <p id="chat-status" class="subtle chat-context" role="status" aria-live="polite" hidden></p>
+      <button id="chat-latest" type="button" hidden>Load latest saved version</button>
+      <div id="instruction-preview" class="instruction-preview" hidden>
+        <strong>Proposed change</strong><p id="instruction-preview-text"></p>
+        <div class="chat-review"><button id="chat-save" class="primary" type="button" disabled>Save to this project</button>
+        <button id="chat-cancel" type="button">Cancel</button></div>
+      </div>
       <details id="exact-edit-panel" class="exact-edit-panel"><summary>Enter an exact shift</summary>
       <form id="edit-form" class="exact-edit">
         <div class="edit-fields">

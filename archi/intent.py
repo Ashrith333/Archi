@@ -35,3 +35,93 @@ def parse_move(instruction, model):
     if not 0<amount<1_000_000:
         raise InputError("Enter a positive move within the model editing range.")
     return name,float(amount if direction==along[0] else -amount)
+
+_CHAT_VALUE = (
+    r"([0-9]{1,6}(?:\.[0-9]{1,6})?)\s*"
+    r"(mm|millimeters?|millimetres?|cm|centimeters?|centimetres?|inches|inch|in|m|meters?|metres?)\s+"
+    r"(east|west|north|south)\s*\.?\s*"
+)
+_CHAT_EXPLICIT = re.compile(
+    r"(?:please\s+)?(?:move|shift)\s+(?:(?:opening|doorway)\s+)?([DW][0-9]{1,4})\s+" + _CHAT_VALUE,
+    re.I,
+)
+_CHAT_FOLLOW_UP = re.compile(
+    r"(?:please\s+)?(?:move|shift)\s+it\s+(?:another\s+)?" + _CHAT_VALUE,
+    re.I,
+)
+
+
+def _chat_target(model, name):
+    ext=next((o for o in model["openings"] if o["id"]==name),None)
+    if ext is not None:
+        return ext, None, "x" if ext["wall"] in ("north","south") else "y"
+    for part in model.get("partitions",[]):
+        door=part.get("doorway")
+        if door is not None and door["id"]==name:
+            return door,part["id"],part["axis"]
+    return None,None,None
+
+
+def move_context(model, operation):
+    """Only keep the last validated committed move's still-matching target."""
+    kind=operation.get("type")
+    if kind not in ("opening_center_shift","partition_doorway_move"):
+        return None
+    opening=operation["opening"]
+    target,part,axis=_chat_target(model,opening)
+    if target is None or (kind=="opening_center_shift" and part is not None):
+        return None
+    if kind=="partition_doorway_move" and (part is None or operation["partition_id"]!=part):
+        return None
+    before,after,delta=(operation.get(k) for k in ("from_mm","to_mm","delta_mm"))
+    if not all(type(v) in (int,float) and -1e6<v<1e6 for v in (before,after,delta)):
+        return None
+    if before==after or delta==0 or abs(before+delta-after)>1e-6 or abs(target["center"]-after)>1e-6:
+        return None
+    return {"opening":opening,"partition_id":part,"axis":axis}
+
+
+def parse_chat_move(instruction, model, previous_operation):
+    """Resolve a single explicit label or an unambiguous project-local pronoun."""
+    if not isinstance(instruction,str) or len(instruction)>200:
+        raise InputError("Enter one opening move of at most 200 characters.")
+    text=instruction.strip()
+    m=_CHAT_EXPLICIT.fullmatch(text)
+    if m:
+        name,value,unit,direction=m.groups()
+        name=name.upper()
+    elif m:=_CHAT_FOLLOW_UP.fullmatch(text):
+        context=move_context(model,previous_operation)
+        if context is None:
+            raise InputError("There is no current opening for ‘it’. Name the opening explicitly, e.g. Move D01 100 mm east.")
+        name=context["opening"]
+        value,unit,direction=m.groups()
+    else:
+        raise InputError("Use one opening move, e.g. Move D01 300 mm east or Move it another 100 mm east.")
+    target,part,axis=_chat_target(model,name)
+    if target is None:
+        raise InputError(f"Opening {name} was not found in this project revision.")
+    along=("east","west") if axis=="x" else ("north","south")
+    direction=direction.lower()
+    if direction not in along:
+        raise InputError(f"{name} must move along its host: {along[0]} or {along[1]}.")
+    amount=Decimal(value)*_UNIT[unit.lower()]
+    if not 0<amount<1_000_000:
+        raise InputError("Enter a positive move within the model editing range.")
+    return name,float(amount if direction==along[0] else -amount),part
+
+
+def operation_summary(operation):
+    """Reconstruct a display message from safe typed data, never a raw input."""
+    kind=operation["type"]
+    if kind=="import":
+        return "Created the project."
+    if kind=="restore":
+        return f"Restored revision {operation['restored_from']}."
+    if kind=="partition_add":
+        return f"Added partition {operation['partition_id']}."
+    if kind=="partition_remove":
+        return f"Removed partition {operation['partition_id']}."
+    opening=operation["opening"]
+    target=f"{opening} in partition {operation['partition_id']}" if kind=="partition_doorway_move" else opening
+    return f"Moved {target} along its wall: {operation['from_mm']:.12g} → {operation['to_mm']:.12g} mm."
