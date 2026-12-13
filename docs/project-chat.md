@@ -160,3 +160,34 @@ then unlock the exterior, the two endpoints can have the same lock setting.
 
 Choose **Open comparison** to see the same two revisions in History.
 Comparing does not save a revision, alter an export, or restore geometry.
+
+## Check opening exposure
+
+Ask **Check opening exposure** or **Check crossflow potential** to inspect the
+saved geometry without changing it. Archi identifies modeled façade
+apertures and their width, height and plan side. These are sides of the model,
+not verified compass bearings. The full report has gross wall-hole areas,
+not estimated usable open areas.
+
+A pair is listed only when both apertures are geometrically unfilled, on
+different model sides, and connect inside the model at exactly **1,000 mm
+above the finished floor**. In rectangular plans that check uses clear
+partition footprints and doorway voids at the slice. A doorway below that
+height does not provide a connection in the slice. Courtyard concepts use
+the saved room portals and covered-walk connections; an open court is listed
+separately and never counted as a second façade. Modeled frames and glazing
+are excluded from these pairs; that exclusion does not mean the assembly is
+sealed or non-operable in reality.
+
+A missing connection means it wasn't found in this one slice, not that
+ventilation is impossible. A geometric connection does not establish room
+air exchange. Archi does not assume that anyone opens a door or window.
+Real opening behavior, screens, furnishings, wind and temperature are unverified. This is not an airflow
+estimate, a layout recommendation or a construction/compliance check.
+Exterior locks and every model revision are unchanged.
+
+The full evidence report, including historical revisions, is available at
+`GET /api/projects/{id}/opening-evidence?revision=2`. It includes actual
+aperture dimensions, unfilled geometric pair IDs, named courtyard room
+exposures and the scope limitations. See **Section → Z** for the same slice
+in the model. Requests are local and never sent to an external AI.

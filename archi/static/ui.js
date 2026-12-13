@@ -2040,6 +2040,14 @@ $("plan-form").addEventListener("submit",async e=>{
       status("Add the missing details and preview again. No model change.");
       return;
     }
+    if(result.kind==="opening_evidence"){
+      if(result.id!==project.id||result.revision!==project.revision||result.committed!==false||
+         typeof result.summary!=="string"||!result.summary.trim())
+        throw Error("The opening evidence does not match this saved version.");
+      chatSay(result.summary);
+      status("Checked modeled apertures and connections. No model change.");
+      return;
+    }
     if(result.kind==="context_answer"){
       chatSay(result.summary);
       status("Read the current project brief. No model change.");

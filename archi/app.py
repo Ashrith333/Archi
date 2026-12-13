@@ -29,6 +29,7 @@ import courtyard_resize as court_resize
 import courtyard_room_link as room_link
 import courtyard_snapshot as snapshot
 import layer_locks
+import opening_evidence
 import revision_compare_chat
 import pdf_width_review as vector_width
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
@@ -1157,6 +1158,12 @@ class Handler(BaseHTTPRequestHandler):
                            "artifact":{"format":"drawing-set","url":f"/api/projects/{pid}/export/drawing-set?revision={n}",
                                        "sheet_count":len(sheet_index(head["model"],context_for(head)))},"committed":False})
                 return
+            if opening_evidence.recognizes(instruction):
+                if apply:
+                    raise InputError("Opening evidence is read-only and cannot be applied.")
+                evidence=opening_evidence.report(pid,n,head["model"])
+                self.json({**evidence,"summary":opening_evidence.summarize(evidence)})
+                return
             if is_assumptions_question(instruction):
                 if apply:
                     raise InputError("An assumptions answer is read-only and cannot be applied.")
@@ -1604,7 +1611,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|context|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -1633,6 +1640,12 @@ class Handler(BaseHTTPRequestHandler):
                             raise FileNotFoundError("Drawing sheet not found.")
                         image=render_sheet_png(drawing_set_bytes(item,orthogonal=orthogonal),sheet_id,items)
                     self.send_bytes(image,"image/png")
+                return
+            if action=="opening-evidence":
+                self.no_get_body()
+                item=read_project_revision(self.server.data,pid,open_revision_query(u.query))
+                evidence=opening_evidence.report(pid,item["revision"],item["model"])
+                self.json({**evidence,"summary":opening_evidence.summarize(evidence)})
                 return
             if action=="context":
                 self.no_get_body()
