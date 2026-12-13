@@ -9,7 +9,7 @@ from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
 from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, operation_summary, parse_chat_move, parse_move
 from partition import partition_layer_id, valid_partition_mark, valid_partition_door_mark
-from drawing_set import SHEET_COUNT
+from drawing_set import SHEET_COUNT, gallery, render_sheet_png
 from design_context import assumption_summary, context_for, open_checks, validate_context
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
 from dxf_import import parse_dxf
@@ -58,6 +58,12 @@ def capabilities(revision):
         response["warnings"]=[w for w in revision.get("warnings",[]) if w!=BRIEF_WARNINGS[1]]
         response["warnings"].append("Interior partitions are isolated, nonstructural geometry. Archi’s current IFC importer accepts shell-only models.")
     return response
+
+def drawing_set_bytes(item):
+    with LOCK, io.BytesIO() as buffer:
+        sheets(item["model"],buffer,item["revision"],design_context=context_for(item),drawing_set=True)
+        return buffer.getvalue()
+
 
 def export_query(raw, current_revision, kind):
     try:
@@ -533,11 +539,21 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|context|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|context|drawings(?:/A(?:101|301|401))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
         if method=="GET":
+            if action=="drawings" or action and action.startswith("drawings/"):
+                self.no_get_body()
+                item=read_project_revision(self.server.data,pid,open_revision_query(u.query))
+                if action=="drawings":
+                    self.json(gallery(pid,item["revision"],context_for(item)))
+                else:
+                    with LOCK:
+                        image=render_sheet_png(drawing_set_bytes(item),action.split("/")[1])
+                    self.send_bytes(image,"image/png")
+                return
             if action=="context":
                 self.no_get_body()
                 revision=read_project_revision(self.server.data,pid,open_revision_query(u.query))
@@ -610,12 +626,14 @@ class Handler(BaseHTTPRequestHandler):
                 name,mime=EXPORTS[kind]
                 if kind=="ifc" and not ifc_supported():
                     raise InputError("IFC export is unavailable because the optional IfcOpenShell backend is not available.")
-                if kind=="drawing-set" or kind=="pdf" and model.get("partitions"):
+                if kind=="drawing-set":
+                    body=drawing_set_bytes(item)
+                elif kind=="pdf" and model.get("partitions"):
                     # Replay the validated typed graph even for revisions from
                     # before partition sheets existed. Never edit the snapshot
                     # or follow a missing/untrusted legacy asset path.
                     with LOCK, io.BytesIO() as buffer:
-                        sheets(model,buffer,revision,design_context=context_for(item),drawing_set=kind=="drawing-set")
+                        sheets(model,buffer,revision,design_context=context_for(item))
                         body=buffer.getvalue()
                 elif kind in ("3dm","dxf","dxf-model","ifc") or kind=="step" and layers is not None:
                     with LOCK, tempfile.TemporaryDirectory(prefix="archi-export-") as tmp:

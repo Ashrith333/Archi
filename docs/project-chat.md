@@ -82,3 +82,10 @@ download the same set from an older revision in **History → Export**.
 
 The earlier two-sheet PDF and editable DXF plan still work. This three-sheet
 set is PDF, not a DWG drawing package or a surveyed construction set.
+
+Choose **Sheets** beside **Model**, or **Open sheets** from a drawing
+request, to open the plan, section or elevation in place. Use the sheet
+list on the right and zoom controls above the sheet. Previews use the
+corresponding authored PDF page at 144 DPI; **Download vector PDF** is
+the original scalable output. The viewer always follows the selected saved
+revision, never a draft, including when you open an older version in History.

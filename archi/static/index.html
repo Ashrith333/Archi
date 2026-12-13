@@ -76,7 +76,8 @@
         <div class="composer-tools"><small id="composer-example">Example: Move D01 300 mm east</small><button class="primary" id="plan-edit" type="submit" aria-label="Preview instruction" disabled>Preview</button></div>
       </form>
       <p id="chat-status" class="subtle chat-context" role="status" aria-live="polite" hidden></p>
-      <a id="chat-drawing-set" class="chat-download" hidden></a>
+      <div id="chat-drawing-actions" class="chat-review" hidden><button id="chat-open-drawings" type="button">Open sheets</button>
+        <a id="chat-drawing-set" class="chat-download"></a></div>
       <button id="chat-latest" type="button" hidden>Load latest saved version</button>
       <div id="instruction-preview" class="instruction-preview" hidden>
         <strong>Proposed change</strong><p id="instruction-preview-text"></p>
@@ -136,11 +137,14 @@
   </aside>
   <section class="canvas-panel" aria-label="Model workspace">
     <div class="canvas-head">
-      <div><h2>Model</h2></div>
+      <div class="canvas-tabs" aria-label="Workspace views">
+        <button id="workspace-model" type="button" aria-pressed="true">Model</button>
+        <button id="workspace-sheets" type="button" aria-pressed="false" disabled>Sheets</button>
+      </div>
       <div class="revision-tools"><span id="proposal-badge" class="badge proposal-badge" hidden>UNSAVED PREVIEW</span><span id="revision" class="badge">NO REVISION</span>
         <button type="button" id="return-latest" hidden>Back to latest</button></div>
     </div>
-    <div class="view">
+    <div class="view" id="solid-view">
       <div class="view-tools" aria-label="Camera presets">
         <button id="view-iso" type="button" aria-pressed="true" title="Isometric view">Iso</button>
         <button id="view-plan" type="button" aria-pressed="false" title="Top plan view">Top</button>
@@ -153,6 +157,15 @@
       <div id="no-layers" class="empty-state" hidden><strong>No visible layers</strong><span>Use Show all in the Layers panel to bring them back.</span></div>
       <div class="viewport-footer"><span id="proposal-guide" class="hint" hidden>AMBER = PROPOSED CHANGE · NOT SAVED</span><span id="orbit-guide" class="hint">DRAG TO ORBIT · MM</span><span id="view-layer-count" class="hint">NO SOLIDS</span></div>
     </div>
+    <section id="sheet-view" class="sheet-view" aria-label="Saved drawing sheet" hidden>
+      <div class="sheet-view-header">
+        <div><strong id="active-sheet-title">Drawing sheet</strong><small id="active-sheet-meta"></small></div>
+        <div class="sheet-zoom" aria-label="Sheet zoom"><button type="button" id="sheet-minus" aria-label="Zoom out">−</button>
+          <button type="button" id="sheet-fit">Fit</button><button type="button" id="sheet-plus" aria-label="Zoom in">+</button></div>
+      </div>
+      <div class="sheet-scroll" id="sheet-scroll"><img id="sheet-image" alt="" hidden></div>
+      <p id="sheet-load" class="subtle" role="status" aria-live="polite"></p>
+    </section>
     <div class="model-info">
       <p id="status" data-idle="true" role="status" aria-live="polite">Ready for a source drawing.</p>
       <div id="result" hidden>
@@ -191,6 +204,11 @@
       <div class="layer-toolbar"><span id="layer-count">No layers yet</span><button id="layers-show-all" type="button" disabled>Show all</button></div>
       <div id="layer-list"><p class="subtle">Layers appear after a model is built.</p></div>
       <p id="layer-focus" class="subtle" aria-live="polite">Select a layer to highlight it.</p>
+    </section>
+    <section id="sheets-panel" class="sidebar-section" aria-label="Sheets from the saved drawing set" hidden>
+      <p id="sheets-note" class="subtle" role="status" aria-live="polite"></p>
+      <ul id="sheet-list" class="history-menu"></ul>
+      <a id="sheet-download" class="chat-download" hidden>Download vector PDF</a>
     </section>
     <section id="context-panel" class="sidebar-section" aria-label="Project brief" hidden>
       <p class="subtle context-intro">Keep assumptions separate from confirmed inputs. Changes here don’t change geometry.</p>

@@ -1,7 +1,48 @@
 """Approach facade projection for the bounded axis-aligned envelope."""
 from design_context import context_for
 
-SHEET_COUNT = 3
+PAPER = "A3"
+SCALE = "1:50"
+PREVIEW_DPI = 144
+_SHEETS = (("A101", "Ground floor plan"), ("A301", "North–south section"), ("A401", None))
+SHEET_COUNT = len(_SHEETS)
+
+
+def gallery(pid, revision, design):
+    base = f"/api/projects/{pid}"
+    suffix = f"?revision={revision}"
+    side = design["approach_side"] or "south"
+    return {"id": pid, "revision": revision, "scale": SCALE, "paper": PAPER,
+            "dpi": PREVIEW_DPI,
+            "sheets": [{"id": sid, "title": title or f"{side.title()} elevation",
+                        "preview_url": f"{base}/drawings/{sid}{suffix}"}
+                       for sid, title in _SHEETS],
+            "download_url": f"{base}/export/drawing-set{suffix}"}
+
+
+def render_sheet_png(pdf_bytes, sheet_id):
+    import fitz
+    from model import InputError
+
+    ids = [sid for sid, _ in _SHEETS]
+    if sheet_id not in ids:
+        raise FileNotFoundError("Drawing sheet not found.")
+    try:
+        with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
+            if len(doc) != SHEET_COUNT:
+                raise InputError("Drawing set does not contain the expected sheets.")
+            page = doc[ids.index(sheet_id)]
+            rect = page.rect
+            width, height = 420 * 72 / 25.4, 297 * 72 / 25.4
+            if abs(rect.width - width) > .05 or abs(rect.height - height) > .05:
+                raise InputError("Drawing preview requires a landscape A3 sheet.")
+            image = page.get_pixmap(dpi=PREVIEW_DPI, colorspace=fitz.csRGB, alpha=False)
+            return image.tobytes("png")
+    except (RuntimeError, ValueError) as exc:
+        if isinstance(exc, InputError):
+            raise
+        raise InputError("The saved revision drawing could not be rendered.") from exc
+
 _VIEWS = {"south": ("west", "east", "length", False),
           "north": ("east", "west", "length", True),
           "west": ("north", "south", "depth", True),

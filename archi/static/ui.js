@@ -7,6 +7,7 @@ let project=null, meshes=[], azimuth=INITIAL_AZIMUTH, elevation=INITIAL_ELEVATIO
 let sourceTitle="", layerData=[], visibility=new Map(), layerElements=new Map();
 let selectedLayer=null, isolatedLayer=null, preIsolate=null;
 let reviewedBrief=null, reviewedChat=null, chatSerial=0, savedChangeSummaries=new Map(), showProposedGeometry=false;
+let viewerMode="model", sheetCatalog=[], activeSheet="A101", sheetSeq=0, sheetZoom=100, returnInspector="layers";
 const exportScope=$("export-scope");
 function layerId(mesh){return mesh.layer||mesh.name;}
 function isPartitionLayer(id){return id.startsWith("partition_");}
@@ -147,10 +148,11 @@ function showInspector(which){
   $("open-history").setAttribute("aria-expanded",String(which==="history"));
   $("open-context").setAttribute("aria-expanded",String(which==="context"));
   $("context-panel").hidden=which!=="context";
+  $("sheets-panel").hidden=which!=="sheets";
   $("layer-panel").hidden=which!=="layers";
   $("export-panel").hidden=which!=="export";
   historyPanel.hidden=which!=="history";
-  $("inspector-title").textContent={history:"Version history",export:"Export files",context:"Project brief"}[which]||"Layers";
+  $("inspector-title").textContent={history:"Version history",export:"Export files",context:"Project brief",sheets:"Drawing sheets"}[which]||"Layers";
   if(which==="history")refreshHistory();
 }
 function inspectFromHeader(which){
@@ -182,6 +184,8 @@ function loadWorkspaceChrome(reset){
     $("open-history").setAttribute("aria-expanded","false");
     $("exact-edit-panel").open=false;
     showInspector("layers");
+    switchViewer("model",false);
+    activeSheet="A101";
   }
 }
 function status(message,error=false){$("status").textContent=message;$("status").dataset.error=error;$("status").dataset.idle="false";}
@@ -195,6 +199,7 @@ function setBusy(v){
   $("rule-lock-action").disabled=v||!project||historical;
   $("context-controls").disabled=v||!project||historical;
   $("ask-assumptions").disabled=v||!project||historical;
+  $("workspace-sheets").disabled=v||!project;
   for(const id of ["instruction","plan-edit"])$(id).disabled=v||!project||historical;
   for(const id of ["opening","delta","apply-edit"])$(id).disabled=v||!project||historical||Boolean(project?.policy?.exterior_locked);
   for(const id of ["restore-revision","restore","return-latest"]) $(id).disabled=v||!project;
@@ -476,6 +481,7 @@ async function load(data){
   setupLayers(data.layers,reset);
   const op=data.operation;
   if(!historyPanel.hidden)refreshHistory();
+  if(viewerMode==="sheets")loadSheets(data);
   status(isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${op.from_mm} → ${op.to_mm} mm. Revision validated.`:
     op.type==="restore"?`Restored revision ${op.restored_from} as revision ${data.revision}.`:
     op.type==="rules_update"?(op.exterior_locked?"Exterior locked. Geometry unchanged.":"Exterior unlocked. Geometry unchanged.") :
@@ -550,7 +556,7 @@ function showGeometryProposal(show){
   const preview=reviewedChat?.preview;
   showProposedGeometry=Boolean(show&&preview?.mesh);
   const hasPreview=Boolean(preview?.mesh);
-  $("proposal-badge").hidden=!showProposedGeometry;
+  $("proposal-badge").hidden=!showProposedGeometry||viewerMode!=="model";
   $("proposal-guide").hidden=!showProposedGeometry;
   $("orbit-guide").hidden=showProposedGeometry;
   $("preview-toggle").hidden=!hasPreview;
@@ -572,7 +578,7 @@ function clearChatProposal(){
 function chatSay(message,error=false){
   const box=$("chat-status");
   const file=$("chat-drawing-set");
-  file.hidden=true;file.removeAttribute("href");
+  $("chat-drawing-actions").hidden=true;file.removeAttribute("href");
   box.hidden=!message;box.textContent=message;
   box.dataset.error=String(error);
   $("chat-latest").hidden=!(error&&message.includes("Current revision has changed"));
@@ -643,7 +649,7 @@ $("plan-form").addEventListener("submit",async e=>{
         throw Error("The drawing set link could not be verified.");
       chatSay(result.summary);
       const file=$("chat-drawing-set");
-      file.href=uri;file.hidden=false;
+      file.href=uri;$("chat-drawing-actions").hidden=false;
       file.textContent=`Download ${result.artifact.sheet_count}-sheet PDF · Revision ${result.revision}`;
       status("Drawing set for the saved revision. No model change.");
       return;
@@ -678,6 +684,94 @@ $("chat-save").addEventListener("click",async()=>{
   catch(error){clearChatProposal();chatSay(error.message,true);}
   finally{setBusy(false);}
 });
+function switchViewer(which,inspectorChange=true){
+  const sheets=which==="sheets";
+  viewerMode=which;
+  $("solid-view").hidden=sheets;
+  $("sheet-view").hidden=!sheets;
+  $("workspace-model").setAttribute("aria-pressed",String(!sheets));
+  $("workspace-sheets").setAttribute("aria-pressed",String(sheets));
+  $("proposal-badge").hidden=sheets||!showProposedGeometry;
+  if(sheets){
+    const current=workspace.dataset.inspector;
+    if(current!=="sheets"&&current!=="closed")returnInspector=current;
+    closeMeasure();setSectionOpen(false);
+    if(inspectorChange)showInspector("sheets");
+    if(project)loadSheets(project);
+  }else{
+    sheetSeq++;
+    if(inspectorChange&&workspace.dataset.inspector==="sheets")showInspector(returnInspector);
+    draw();
+  }
+}
+function sheetSize(){
+  $("sheet-image").style.width=sheetZoom+"%";
+  $("sheet-minus").disabled=sheetZoom<=75;
+  $("sheet-plus").disabled=sheetZoom>=225;
+  $("sheet-fit").textContent=sheetZoom===100?"Fit":`${sheetZoom}%`;
+}
+function selectSheet(item){
+  activeSheet=item.id;
+  for(const b of $("sheet-list").querySelectorAll("button"))b.setAttribute("aria-current",String(b.dataset.sheet===item.id));
+  $("active-sheet-title").textContent=item.id+" · "+item.title;
+  $("sheet-load").textContent="Loading this saved sheet…";
+  const picture=$("sheet-image");
+  picture.hidden=true;
+  picture.alt=item.title+" from saved revision "+project.revision;
+  picture.dataset.revision=project.revision;
+  picture.dataset.sheet=item.id;
+  picture.src=item.preview_url;
+  $("sheet-scroll").scrollTo(0,0);
+}
+async function loadSheets(view){
+  const serial=++sheetSeq;
+  const image=$("sheet-image");
+  image.hidden=true;image.removeAttribute("src");
+  $("active-sheet-title").textContent="Drawing sheet";
+  $("active-sheet-meta").textContent="Saved revision "+view.revision;
+  $("sheet-list").replaceChildren();
+  $("sheet-download").hidden=true;
+  $("sheets-note").textContent="Loading saved sheets…";
+  $("sheet-load").textContent="Loading saved sheet list…";
+  sheetSize();
+  try{
+    const url=route("/drawings"),suffix="?revision="+view.revision;
+    const response=await request(url+suffix);
+    if(serial!==sheetSeq||project?.id!==view.id||project?.revision!==view.revision||viewerMode!=="sheets")return;
+    if(response.id!==view.id||response.revision!==view.revision||!Array.isArray(response.sheets))
+      throw Error("This sheet list does not match the selected revision.");
+    sheetCatalog=response.sheets.filter(item=>["A101","A301","A401"].includes(item.id)&&item.preview_url===url+"/"+item.id+suffix);
+    if(!sheetCatalog.length)throw Error("No saved drawing sheets found.");
+    $("sheets-note").textContent=`Saved revision ${view.revision} · ${response.paper} · ${response.scale}`;
+    if(response.download_url===route("/export/drawing-set")+suffix){
+      $("sheet-download").href=response.download_url;$("sheet-download").hidden=false;
+    }
+    for(const sheet of sheetCatalog){
+      const row=document.createElement("li"), b=document.createElement("button");
+      b.type="button";b.dataset.sheet=sheet.id;b.textContent=sheet.id+" · "+sheet.title;
+      b.addEventListener("click",()=>selectSheet(sheet));row.append(b);$("sheet-list").append(row);
+    }
+    selectSheet(sheetCatalog.find(item=>item.id===activeSheet)||sheetCatalog[0]);
+  }catch(error){
+    if(serial!==sheetSeq)return;
+    $("sheets-note").textContent=error.message;$("sheet-load").textContent=error.message;
+  }
+}
+$("sheet-image").addEventListener("load",()=>{
+  const image=$("sheet-image");
+  if(viewerMode!=="sheets"||!image.getAttribute("src")||!image.naturalWidth)return;
+  image.hidden=false;$("sheet-load").textContent="";
+});
+$("sheet-image").addEventListener("error",()=>{
+  if(viewerMode==="sheets"&&$("sheet-image").getAttribute("src"))
+    $("sheet-load").textContent="This sheet preview could not load. The vector PDF download is still available.";
+});
+$("sheet-minus").addEventListener("click",()=>{sheetZoom=Math.max(75,sheetZoom-25);sheetSize();});
+$("sheet-plus").addEventListener("click",()=>{sheetZoom=Math.min(225,sheetZoom+25);sheetSize();});
+$("sheet-fit").addEventListener("click",()=>{sheetZoom=100;sheetSize();});
+$("workspace-model").addEventListener("click",()=>switchViewer("model"));
+$("workspace-sheets").addEventListener("click",()=>{if(project&&!busy)switchViewer("sheets");});
+$("chat-open-drawings").addEventListener("click",()=>{if(project&&!busy)switchViewer("sheets");});
 function contextSay(message,error=false){
   const node=$("context-feedback");
   node.hidden=!message;node.textContent=message;node.dataset.error=String(error);
