@@ -307,6 +307,8 @@ def operation_summary(operation):
         return "Enabled Keep exterior unchanged." if operation["exterior_locked"] else "Disabled Keep exterior unchanged."
     if kind=="import":
         return "Created the project."
+    if kind=="courtyard_underlay_add":
+        return "Attached a read-only DXF control outline. Model geometry and native exports are unchanged."
     if kind=="courtyard_restore":
         return f"Restored geometry from revision {operation['restored_from']}. Current project context and locks stay in place."
     if kind=="restore":

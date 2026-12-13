@@ -9,6 +9,7 @@ let selectedLayer=null, isolatedLayer=null, preIsolate=null;
 let reviewedBrief=null, reviewedChat=null, chatSerial=0, savedChangeSummaries=new Map(), showProposedGeometry=false;
 let courtyardReview=null;
 let snapshotReview=null,snapshotEpoch=0;
+let underlayReview=null,underlayEpoch=0;
 let restoreReview=null,restoreEpoch=0;
 let chatProposalSerial=0,entryClarification=null;
 let viewerMode="model", sheetCatalog=[], activeSheet="A101", sheetSeq=0, sheetZoom=100, returnInspector="layers";
@@ -342,6 +343,7 @@ $("new-model").addEventListener("click",()=>{
   clearEntryClarification();
   clearCourtyardRestore();
   clearSnapshotReview();
+  clearUnderlayReview();
   sourceSection.hidden=!sourceSection.hidden;
   $("new-model").setAttribute("aria-expanded",String(!sourceSection.hidden));
   if(!sourceSection.hidden){
@@ -393,6 +395,7 @@ function setBusy(v){
   for(const id of ["restore-revision","restore"]) $(id).disabled=v||!project||separatePreview;
   $("return-latest").disabled=v||!project;
   syncCourtyardRestore();
+  syncUnderlayControls();
 }
 async function request(url,options={}){
   const res=await fetch(url,options);
@@ -665,6 +668,7 @@ function setGalleryOpen(open){
 }
 async function openSavedProject(id,revision,title){
   if(busy)return;
+  clearUnderlayReview();
   clearSnapshotReview();
   clearCourtyardRestore();
   clearEntryClarification();
@@ -683,6 +687,7 @@ async function openSavedProject(id,revision,title){
 }
 async function showGallery(){
   if(!gallery.hidden){setGalleryOpen(false);return;}
+  clearUnderlayReview();
   clearSnapshotReview();
   clearCourtyardRestore();
   clearEntryClarification();
@@ -722,7 +727,7 @@ async function refreshHistory(){
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
       const change={import:"Created",opening_center_shift:"Opening moved",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
-        partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",layer_lock_update:"Geometry protection changed",courtyard_window_width:"Courtyard aperture width changed",courtyard_interior_screen_add:"Interior screen added",courtyard_interior_passage_move:"Screen passage moved",design_context_update:"Project brief updated",courtyard_restore:"Courtyard geometry restored",restore:"Restored"}[row.operation];
+        partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",layer_lock_update:"Geometry protection changed",courtyard_window_width:"Courtyard aperture width changed",courtyard_interior_screen_add:"Interior screen added",courtyard_interior_passage_move:"Screen passage moved",design_context_update:"Project brief updated",courtyard_restore:"Courtyard geometry restored",courtyard_underlay_add:"Plan reference added",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
       sub.textContent=savedChangeSummaries.get(row.revision)||change||"Saved revision";
@@ -790,6 +795,8 @@ async function load(data){
   const reset=project?.id!==data.id;
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
   project=data;
+  clearUnderlayReview(false);
+  $("underlay-file").value="";
   clearSnapshotReview(false);
   clearCourtyardRestore();
   layerLockSay("");
@@ -891,6 +898,7 @@ async function load(data){
     op.type==="courtyard_interior_screen_add"?`Interior screen saved in ${courtScreenRoom(data.model,data.model.interior_screen)}. Exterior unchanged.`:
     op.type==="courtyard_interior_passage_move"?"Interior passage move saved. Exterior unchanged.":
     op.type==="courtyard_restore"?`Restored geometry from revision ${op.restored_from} as revision ${data.revision}. Current locks and project brief kept.`:
+    op.type==="courtyard_underlay_add"?"Saved a Plan reference. Model geometry is unchanged.":
     op.type==="window_group_shift"?`Moved ${op.members.length} windows on the ${op.wall} wall in one revision.`:
     op.type==="window_assembly_apply"?`Timber grid saved for ${op.openings.join(", ")}. Opening dimensions unchanged.`:
     op.type==="restore"?`Restored revision ${op.restored_from} as revision ${data.revision}.`:
@@ -1160,11 +1168,112 @@ $("snapshot-build").addEventListener("click",async()=>{
   }catch(error){clearSnapshotReview();snapshotSay(error.message,true);}
   finally{setBusy(false);}
 });
+const referenceFile=$("underlay-file");
+const referenceInputs=[$("underlay-rotation"),$("underlay-x"),$("underlay-y")];
+function underlayFeature(){return Boolean(courtyardGraph()&&project.project_features?.courtyard_underlay);}
+function underlayTransform(){
+  const [rotation,x,y]=referenceInputs;
+  if(![x,y].every(node=>node.validity.valid&&Number.isFinite(node.valueAsNumber)))return null;
+  const rotation_deg=Number(rotation.value);
+  return [0,90,180,270].includes(rotation_deg)?{rotation_deg,translation_mm:[x.valueAsNumber,y.valueAsNumber]}:null;
+}
+function referenceSay(message,error=false){
+  const node=$("underlay-status");
+  node.textContent=message;node.dataset.error=String(error);
+}
+function syncUnderlayControls(){
+  const show=underlayFeature()&&!snapshotReview, historical=isHistorical(project);
+  const attached=Boolean(project?.underlay), enabled=show&&!busy&&!historical&&!attached;
+  const ready=Boolean(underlayReview&&underlayReview.id===project?.id&&underlayReview.revision===project?.revision);
+  $("underlay-tools").hidden=!show;
+  $("underlay-form").hidden=historical||attached;
+  $("underlay-description").textContent=attached?
+    "This revision has a saved Plan reference. Use the Plan toggle to show it or hide it. The reference does not travel in CAD exports or Archi copies.":
+    historical?"This earlier revision has no attached Plan reference. Return to latest to add one.":
+      "Attach one marked outline to compare in Plan. It does not become walls, change locks, or travel in CAD exports or Archi copies.";
+  for(const node of [referenceFile,...referenceInputs])node.disabled=!enabled;
+  $("underlay-preview").disabled=!enabled||!referenceFile.files.length||!underlayTransform();
+  $("underlay-review").hidden=!ready||historical;
+  $("underlay-save").disabled=!enabled||!ready;
+  $("underlay-cancel").disabled=!enabled||!ready;
+}
+function clearUnderlayReview(redraw=true){
+  const had=Boolean(underlayReview);
+  underlayReview=null;underlayEpoch++;
+  $("underlay-review-details").replaceChildren();
+  referenceSay("");syncUnderlayControls();
+  if(redraw&&had&&viewerMode==="plan")switchViewer("plan",false);
+}
+function coordinateList(numbers){
+  return numbers.map(n=>briefFormat.format(n)).join(", ");
+}
+function validateUnderlay(record){
+  const points=record?.points_mm,bounds=record?.bounds_mm,tr=record?.transform;
+  return record?.profile==="courtyard-control-outline-v1"&&Array.isArray(points)&&points.length>=4&&points.length<=32&&
+    points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))&&
+    Array.isArray(bounds)&&bounds.length===4&&bounds.every(Number.isFinite)&&
+    [0,90,180,270].includes(tr?.rotation_deg)&&Array.isArray(tr.translation_mm)&&tr.translation_mm.length===2&&tr.translation_mm.every(Number.isFinite)&&
+    Number.isFinite(record.mm_per_source_unit)&&record.mm_per_source_unit>0&&typeof record.source_unit==="string";
+}
+referenceFile.addEventListener("change",()=>{
+  clearUnderlayReview();if(referenceFile.files.length)referenceSay("Ready to preview the selected local DXF.");
+});
+for(const node of referenceInputs)node.addEventListener("input",()=>{
+  clearUnderlayReview();if(referenceFile.files.length)referenceSay("Placement changed. Preview again before saving.");
+});
+$("underlay-cancel").addEventListener("click",()=>{
+  clearUnderlayReview();referenceSay("Canceled. No reference change was saved.");
+});
+$("underlay-form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(busy||$("underlay-preview").disabled||!underlayFeature())return;
+  clearUnderlayReview();clearChatProposal();
+  const file=referenceFile.files[0], transform=underlayTransform(), epoch=underlayEpoch, id=project.id, revision=project.revision;
+  if(file.size>256*1024){referenceSay("Choose a DXF of 256 KiB or less.",true);return;}
+  setBusy(true);referenceSay("Checking the marked local outline…");
+  try{
+    const data=new Uint8Array(await file.arrayBuffer());
+    const chunks=[];
+    for(let i=0;i<data.length;i+=0x4000)chunks.push(String.fromCharCode(...data.subarray(i,i+0x4000)));
+    if(epoch!==underlayEpoch||referenceFile.files[0]!==file||project?.id!==id||project.revision!==revision)return;
+    const body={revision,dxf_base64:btoa(chunks.join("")),transform};
+    const review=await send(route("/underlay/propose"),body);
+    if(epoch!==underlayEpoch||project?.id!==id||project.revision!==revision)return;
+    const record=review.underlay;
+    if(review.kind!=="courtyard_control_outline"||review.id!==id||review.revision!==revision||review.committed!==false||
+      typeof review.proposal_token!=="string"||!validateUnderlay(record)||
+      record.transform.rotation_deg!==transform.rotation_deg||!record.transform.translation_mm.every((v,i)=>v===transform.translation_mm[i]))
+      throw Error("Could not verify the reference or its placement.");
+    const [x1,y1,x2,y2]=record.bounds_mm;
+    const facts=[`DXF source: ${record.source_unit} · 1 source unit = ${briefFormat.format(record.mm_per_source_unit)} mm.`,
+      `Rotation ${transform.rotation_deg}° counterclockwise · offset ${coordinateList(transform.translation_mm)} mm (east, north).`,
+      `Reference extents: ${briefFormat.format(x2-x1)} × ${briefFormat.format(y2-y1)} mm · southwest at (${coordinateList([x1,y1])}) mm.`,
+      ...(Array.isArray(review.warnings)?review.warnings.filter(w=>typeof w==="string"&&w):[])];
+    for(const fact of new Set(facts)){const li=document.createElement("li");li.textContent=fact;$("underlay-review-details").append(li);}
+    underlayReview={id,revision,body,record,token:review.proposal_token};
+    referenceSay("Preview only. The model and its locks are unchanged.");
+    switchViewer("plan");
+  }catch(error){if(epoch===underlayEpoch)referenceSay(error.message,true);}
+  finally{setBusy(false);}
+});
+$("underlay-save").addEventListener("click",async()=>{
+  if(busy||$("underlay-save").disabled||!underlayReview)return;
+  const {id,revision,body,token,record}=underlayReview;
+  setBusy(true);referenceSay("Saving Plan reference…");
+  try{
+    const next=await send(route("/underlay/apply"),{...body,proposal_token:token});
+    if(next.id!==id||next.revision!==revision+1||next.underlay?.source_sha256!==record.source_sha256)
+      throw Error("Could not verify the saved reference. Reopen the project.");
+    await load(next);
+    status("Saved Plan reference in a new revision. Model geometry and locks are unchanged.");
+  }catch(error){clearUnderlayReview();referenceSay(error.message,true);}
+  finally{setBusy(false);}
+});
 function showGeometryProposal(show){
   const preview=reviewedChat?.preview;
   const meshList=proposalMeshes(preview),hasPreview=meshList.size>0;
   showProposedGeometry=Boolean(show&&hasPreview);
-  $("proposal-badge").hidden=viewerMode==="plan"?!(courtyardReview||snapshotReview||(showProposedGeometry&&courtyardPlanReview())):!showProposedGeometry||viewerMode!=="model";
+  $("proposal-badge").hidden=viewerMode==="plan"?!(courtyardReview||snapshotReview||underlayReview||(showProposedGeometry&&courtyardPlanReview())):!showProposedGeometry||viewerMode!=="model";
   $("proposal-guide").hidden=!showProposedGeometry;
   $("orbit-guide").hidden=showProposedGeometry;
   $("preview-toggle").hidden=!hasPreview;
@@ -1575,11 +1684,13 @@ function paintCourtyardPlan(){
   const width=showProposedGeometry?courtyardWidthReview():null;
   const screen=showProposedGeometry?courtyardScreenReview():null;
   const graph=snapshotReview?.model||courtyardReview?.model||entry?.model||window?.model||frame?.model||group?.model||glasses?.model||roof?.model||width?.model||screen?.model||courtyardGraph();
+  const reference=snapshotReview||courtyardReview?null:underlayReview?.record||project?.underlay||null;
   const target=$("courtyard-plan-view");
   try{renderCourtyardPlan(target,graph,{revision:project?.revision,proposed:Boolean(courtyardReview||snapshotReview||entry||window||frame||group||glasses||roof||width||screen),snapshotPreview:Boolean(snapshotReview),
     formerEntrance:entry?courtyardGraph():null,windowProposal:window?reviewedChat.operation.opening:null,frameProposal:Boolean(frame),
     groupWindows:group?reviewedChat.operation.members.map(m=>m.opening):width?[reviewedChat.operation.opening]:[],
-    glassProposal:Boolean(glasses),roofProposal:Boolean(roof),widthProposal:Boolean(width),screenProposal:Boolean(screen)});}
+    glassProposal:Boolean(glasses),roofProposal:Boolean(roof),widthProposal:Boolean(width),screenProposal:Boolean(screen),
+    reference,referencePreview:Boolean(reference&&underlayReview)});}
   catch(err){target.textContent=err.message;}
 }
 function switchViewer(which,inspectorChange=true){
@@ -1594,7 +1705,7 @@ function switchViewer(which,inspectorChange=true){
   $("workspace-model").setAttribute("aria-pressed",String(which==="model"));
   $("workspace-plan").setAttribute("aria-pressed",String(which==="plan"));
   $("workspace-sheets").setAttribute("aria-pressed",String(sheets));
-  $("proposal-badge").hidden=which==="plan"?!(courtyardReview||snapshotReview||(showProposedGeometry&&courtyardPlanReview())):sheets||!showProposedGeometry;
+  $("proposal-badge").hidden=which==="plan"?!(courtyardReview||snapshotReview||underlayReview||(showProposedGeometry&&courtyardPlanReview())):sheets||!showProposedGeometry;
   const showingCopy=which==="plan"&&Boolean(snapshotReview);
   $("revision").hidden=showingCopy;
   document.body.toggleAttribute("data-snapshot-preview",showingCopy);
@@ -2049,7 +2160,7 @@ function roomRoofProjection(graph){
 }
 
 /* Render the validated courtyard-ring-v1 graph in a common world-mm viewport. */
-function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEntrance=null,windowProposal=null,frameProposal=false,groupWindows=[],glassProposal=false,roofProposal=false,widthProposal=false,screenProposal=false,snapshotPreview=false}={}) {
+function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEntrance=null,windowProposal=null,frameProposal=false,groupWindows=[],glassProposal=false,roofProposal=false,widthProposal=false,screenProposal=false,snapshotPreview=false,reference=null,referencePreview=false}={}) {
   const doc=target.ownerDocument, ns='http://www.w3.org/2000/svg';
   const make=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;};
   const svg=(tag,attrs,text)=>{const n=doc.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text)n.textContent=text;return n;};
@@ -2060,7 +2171,8 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
   if(!rect(graph.court.rect_mm)||![...graph.rooms,...graph.walls,...graph.circulation.bands,...graph.panels].every(s=>rect(s.rect_mm)))throw Error('Invalid courtyard bounds.');
   const roomRoof=roomRoofProjection(graph);
   const pad=Math.max(Math.max(L,D)*.1,(graph.room_roof?.overhang_mm||0)*2), size=pad*.23, format=(n)=>new Intl.NumberFormat('en',{maximumFractionDigits:3}).format(n);
-  const label=snapshotPreview?"Archi copy preview · not yet a project":
+  const label=referencePreview?`Proposed Plan reference · based on revision ${revision} · not saved`:
+    snapshotPreview?"Archi copy preview · not yet a project":
     screenProposal?`Proposed interior screen change · based on revision ${revision} · not saved`:
     widthProposal?`Proposed aperture width · based on revision ${revision} · not saved`:
     roofProposal?`Proposed room roof · based on revision ${revision} · not saved`:
@@ -2081,6 +2193,26 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
   const draw=(group,r,attrs)=>group.append(rr(r,attrs));
   const panels=svg('g',{}), court=svg('g',{}), canopy=svg('g',{}), ink=svg('g',{}), annotation=svg('g',{});
   plan.append(panels,court,canopy,ink,annotation);
+  let referenceToggleLabel=null,referenceNote=null;
+  if(reference){
+    if(!validateUnderlay(reference))throw Error("Could not draw the saved Plan reference.");
+    const colour="#97446e";
+    const outline=svg('polygon',{points:reference.points_mm.map(([x,y])=>`${x},${D-y}`).join(' '),
+      fill:'none',stroke:colour,'stroke-width':2.4,'stroke-dasharray':'8 5','vector-effect':'non-scaling-stroke',
+      'pointer-events':'none','data-plan-reference':'','data-reference-preview':String(referencePreview)});
+    annotation.append(outline);
+    const toggle=make('input');
+    toggle.type='checkbox';toggle.dataset.planReferenceToggle="";
+    toggle.checked=target.querySelector('input[data-plan-reference-toggle]')?.checked??true;
+    outline.style.display=toggle.checked?'':'none';
+    toggle.addEventListener('change',()=>{outline.style.display=toggle.checked?'':'none';});
+    referenceToggleLabel=make('label');
+    referenceToggleLabel.append(toggle,doc.createTextNode(referencePreview?' Show proposed reference outline':' Show saved reference outline'));
+    const [x1,y1,x2,y2]=reference.bounds_mm;
+    const clipped=x1<-pad||y1<-pad||x2>L+pad||y2>D+pad;
+    referenceNote=make('p',`Dashed magenta: ${referencePreview?"proposed":"saved"} reference only, not wall geometry. Source units: ${reference.source_unit}; 1 source unit = ${format(reference.mm_per_source_unit)} mm. ${reference.transform.rotation_deg}° counterclockwise; offset (${coordinateList(reference.transform.translation_mm)}) mm east/north.`+
+      (clipped?" Part lies outside this view. The view remains fitted to the model.":""));
+  }
   let roofToggleLabel=null;
   if(roomRoof.length){
     const projections=svg('g',{'data-plan-roof-projection':''});
@@ -2208,7 +2340,8 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
   const summary=make('p',`C: open-to-sky courtyard · ${format((c-a)/1000)} × ${format((d-b)/1000)} m clear · no floor slab. Covered walk: ${format(graph.circulation.clear_width_mm/1000)} m clear. Exterior entrance: ${graph.input.entry_side}.`);
   const legend=make('p','Plan cut: 1,000 mm above finished floor. Wall gaps show exact clear openings, not door swings. Dashed blue outlines show walk canopy projections. The Plan shows the entire layout; the Layers panel controls the Model view.');
   const roofNote=roomRoof.length?make('p',`${roofProposal?"Amber":"Purple"} dashes show the four room roof wings above the cut. The walk canopy is separate and the courtyard remains open to the sky. Concept geometry only.`):null;
-  target.replaceChildren(heading,toggleLabel,...(roofToggleLabel?[roofToggleLabel]:[]),plan,legend,...(roofNote?[roofNote]:[]),...screenNotes,...windowNotes,summary,rooms);
+  target.replaceChildren(heading,toggleLabel,...(roofToggleLabel?[roofToggleLabel]:[]),...(referenceToggleLabel?[referenceToggleLabel]:[]),
+    plan,legend,...(roofNote?[roofNote]:[]),...(referenceNote?[referenceNote]:[]),...screenNotes,...windowNotes,summary,rooms);
   return plan;
 }
 

@@ -194,6 +194,19 @@ site data, or building rules. Generic courtyard structural edits,
 the legacy two-sheet PDF and courtyard DXF/IFC re-import are gated. The older
 rectangular models and their workflows remain available separately.
 
+Use **Plan reference** to review one marked closed DXF control outline
+alongside the courtyard. Supply the named `ARCHI_CONTROL_OUTLINE`
+polyline in model space with declared units, then choose a cardinal
+rotation and explicit offsets in local millimetres. Unknown units,
+multiple outlines, curves, unsupported reference objects, and distant
+placements are refused. The reference is a separate dashed overlay
+and does not replace walls, imply survey approval, or alter exterior
+locks or native CAD. It stays with the saved project as metadata, but
+the original DXF and its author fields are not stored. Previous saved
+views are unchanged, and native exports and portable snapshots omit
+the reference. No general DXF or DWG
+model reconstruction is implied.
+
 Use **Download Archi copy** for a particular saved courtyard revision
 and **Open Archi copy** on the destination instance. An `.archi.json`
 copy can contain room names, the selected geometry, design assumptions,

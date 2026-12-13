@@ -22,6 +22,7 @@ from drawing_set import gallery, render_sheet_png, sheet_index
 from design_context import assumption_summary, context_for, open_checks, validate_context
 from window_assembly import PROFILE as FRAME_PROFILE, PRESET as FRAME_PRESET, layer_id as frame_layer_id, validated_window_assemblies
 import courtyard_interior as interior
+import courtyard_underlay as underlay
 import courtyard_snapshot as snapshot
 import layer_locks
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
@@ -122,7 +123,7 @@ def capabilities(revision):
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
-        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"courtyard_snapshot":True,"structural_edit":False,"restore":True,"courtyard_restore":True,
+        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"courtyard_underlay":True,"courtyard_snapshot":True,"structural_edit":False,"restore":True,"courtyard_restore":True,
                                            "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_width":True,"courtyard_window_capacity":WINDOW_CAP,"courtyard_window_per_host_capacity":WINDOW_HOST_CAP,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     if is_courtyard(model):
@@ -139,6 +140,8 @@ def capabilities(revision):
         response["warnings"]+=entry_approach_warning(model,design)
         if model.get("room_roof"):
             response["warnings"].append("Four concept roof wings cover rooms; the courtyard and covered walk stay unchanged. No structural, drainage, or surveyed-site assumptions are verified.")
+        if "underlay" in revision:
+            response["warnings"].extend(underlay.WARNINGS)
         if "snapshot_provenance" in revision:
             response["warnings"].extend(snapshot.WARNINGS)
         if model.get("interior_screen"):
@@ -311,6 +314,14 @@ def commit(project,draft):
     n=draft["revision"]
     if n>1 and is_courtyard(draft["model"]):
         head=read_project_revision(project.parent,project.name)
+        reference=head.get("underlay")
+        new_reference=draft.get("underlay")
+        if draft["operation"]["type"]=="courtyard_underlay_add":
+            if reference is not None or new_reference is None or draft["model"]!=head["model"]:
+                raise InputError("Adding a control outline cannot replace a reference or change model geometry.")
+            underlay.validate_record(new_reference,draft["model"])
+        elif reference!=new_reference:
+            raise InputError("This operation must preserve the current control outline.")
         old_active=policy_for(head).get("layer_locks",[])
         new_active=policy_for(draft).get("layer_locks",[])
         if head["revision"]!=n-1:
@@ -996,6 +1007,39 @@ class Handler(BaseHTTPRequestHandler):
             result=commit(project,{**old,"model":head["model"],"revision":n+1,
                                    "operation":operation,"policy":active})
             self.json(capabilities(result),201)
+    def courtyard_underlay(self,pid,project,apply):
+        request=self.get_json(unique_keys=True,limit=underlay.MAX_BODY)
+        keys={"revision","dxf_base64","transform"}|({"proposal_token"} if apply else set())
+        if request.keys()!=keys:
+            raise InputError("Supply the current revision, one DXF control outline and its explicit datum transform.")
+        expected=integer(request["revision"],"revision")
+        if apply and (not isinstance(request["proposal_token"],str)
+                      or not re.fullmatch(r"[0-9a-f]{64}",request["proposal_token"])):
+            raise InputError("Review this control outline before attaching it.")
+        with LOCK:
+            head=read_project_revision(self.server.data,pid,include_provenance=True)
+            n=head["revision"]
+            if expected!=n:
+                self.json({"error":"Current revision has changed. Review the reference again.","revision":n},409)
+                return
+            if not is_courtyard(head["model"]):
+                raise InputError("This marked control reference is supported only for courtyard projects.")
+            if "underlay" in head:
+                raise InputError("This courtyard already has its one immutable control outline.")
+            reference=underlay.read_reference(request["dxf_base64"],request["transform"],head["model"])
+            op={"type":"courtyard_underlay_add","profile":underlay.PROFILE}
+            token=chat_token(pid,n,"courtyard_underlay_v1",op,review_models=[reference])
+            if not apply:
+                self.json({"kind":"courtyard_control_outline","id":pid,"revision":n,"underlay":reference,
+                           "summary":operation_summary(op),"warnings":underlay.WARNINGS,
+                           "proposal_token":token,"committed":False})
+                return
+            if not hmac.compare_digest(request["proposal_token"],token):
+                raise InputError("That control outline, datum or revision does not match the reviewed proposal.")
+            draft={k:v for k,v in head.items() if k!="current_revision"}
+            draft.update(revision=n+1,underlay=reference,operation=op)
+            self.json(capabilities(commit(project,draft)),201)
+
     def courtyard_restore(self,pid,project,apply):
         body=self.get_json(unique_keys=True)
         fields={"revision","restore_from","proposal_token"} if apply else {"revision","restore_from"}
@@ -1193,7 +1237,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare|rules|layer-locks|context|drawings(?:/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare|rules|layer-locks|underlay/(?:propose|apply)|context|drawings(?:/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -1372,6 +1416,9 @@ class Handler(BaseHTTPRequestHandler):
                 model,op,registry=partition_edit(old,action,body)
                 result=commit(project,{**old,"model":model,"revision":n+1,"operation":op,"partition_registry":registry})
                 self.json(capabilities(result),201); return
+        if method=="POST" and action in ("underlay/propose","underlay/apply"):
+            if u.query: raise InputError("Supply the control outline in the reviewed JSON request.")
+            self.courtyard_underlay(pid,project,action=="underlay/apply"); return
         if method=="POST" and action in ("restore/propose","restore/apply"):
             if u.query: raise InputError("Supply restore revisions in the reviewed JSON request, not query options.")
             self.courtyard_restore(pid,project,action=="restore/apply"); return

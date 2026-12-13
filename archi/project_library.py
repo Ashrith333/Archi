@@ -12,6 +12,7 @@ from model import InputError, is_courtyard, validate
 from courtyard_ring import SIDES as COURTYARD_SIDES, METHOD as COURTYARD_METHOD, SOLID_CAP as COURTYARD_SOLIDS, validate_graph as courtyard_validate
 from intent import move_context, operation_summary
 import courtyard_interior as interior
+import courtyard_underlay as underlay
 import courtyard_snapshot as snapshot
 from rules import policy_for
 from layer_locks import target as layer_lock_target, catalog as layer_lock_catalog
@@ -201,6 +202,8 @@ def _operation(op,n):
     if kind=="layer_lock_update" and n>1 and type(op.get("locked")) is bool:
         k,i=layer_lock_target(op.get("target"))
         return {"type":kind,"target":{"kind":k,"id":i},"locked":op["locked"]}
+    if kind=="courtyard_underlay_add" and n>1 and op.get("profile")==underlay.PROFILE:
+        return {"type":kind,"profile":underlay.PROFILE}
     if kind=="courtyard_restore":
         r=op.get("restored_from")
         if type(r) is int and 0<r<n:
@@ -363,7 +366,7 @@ def _manifest(project, pid, n, *, include_provenance=False):
             validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
-        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore"):
+        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore","courtyard_underlay_add"):
             raise _BadRecord("This courtyard schema does not support the archived operation.")
         if operation["type"]=="courtyard_restore" and not is_courtyard(model):
             raise _BadRecord("Courtyard restore requires a courtyard project.")
@@ -433,6 +436,12 @@ def _manifest(project, pid, n, *, include_provenance=False):
             "checks":{"solids":solid_count,"volume_mm3":volume},"operation":operation,
             "source":source,"warnings":[],"planner":"Saved Archi revision","policy":rule,"design_context":design,
         }
+        if "underlay" in doc:
+            if not is_courtyard(model) or n<=1:
+                raise _BadRecord("A control outline must be attached to a saved courtyard.")
+            summary["underlay"]=underlay.validate_record(doc["underlay"],model)
+        elif operation["type"]=="courtyard_underlay_add":
+            raise _BadRecord("Control outline operation is missing its reference.")
         if "courtyard_reserved_windows" in doc:
             marks=doc["courtyard_reserved_windows"]
             if (not is_courtyard(model) or not isinstance(marks,list) or len(marks)>256
@@ -525,6 +534,8 @@ def _project_history(root,pid,*,chat=False):
                         row["exterior_locked"]=operation["exterior_locked"]
                     if operation["type"]=="courtyard_entry_relocate":
                         row.update(from_side=operation["from_side"],to_side=operation["to_side"])
+                    if operation["type"]=="courtyard_underlay_add":
+                        row["profile"]=underlay.PROFILE
                     if operation["type"]=="courtyard_interior_screen_add":
                         row.update(layer=interior.LAYER,room=operation["screen"]["room"])
                     if operation["type"]=="courtyard_interior_passage_move":

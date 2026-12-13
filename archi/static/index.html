@@ -242,6 +242,29 @@
     <div class="sidebar-head"><h2 id="inspector-title">Layers</h2></div>
     <section id="layer-panel" class="sidebar-section layer-panel" aria-label="Layer controls">
       <div class="layer-toolbar"><span id="layer-count">No layers yet</span><button id="layers-show-all" type="button" disabled>Show all</button></div>
+      <details id="underlay-tools" class="width-tweak" hidden>
+        <summary>Plan reference (.dxf)</summary>
+        <p id="underlay-description" class="subtle">Attach one marked outline to compare in Plan. It does not become walls, change locks, or travel in CAD exports or Archi copies.</p>
+        <form id="underlay-form">
+          <div class="underlay-file-field"><label for="underlay-file">Local DXF outline</label><input id="underlay-file" type="file" accept=".dxf,application/dxf,application/x-dxf" required></div>
+          <div class="underlay-file-field">
+            <label for="underlay-rotation">Rotation about DXF origin</label>
+            <select id="underlay-rotation">
+              <option value="0">0°</option><option value="90">90° counterclockwise</option>
+              <option value="180">180°</option><option value="270">270° counterclockwise</option>
+            </select>
+          </div>
+          <div><label for="underlay-x">East offset (mm)</label><input id="underlay-x" type="number" inputmode="decimal" value="0" step="any" required></div>
+          <div><label for="underlay-y">North offset (mm)</label><input id="underlay-y" type="number" inputmode="decimal" value="0" step="any" required></div>
+          <button id="underlay-preview" type="submit" disabled>Preview reference</button>
+        </form>
+        <section id="underlay-review" class="courtyard-restore-card" aria-label="Proposed Plan reference" hidden>
+          <strong>Review reference placement</strong>
+          <ul id="underlay-review-details"></ul>
+          <div class="chat-review"><button id="underlay-save" type="button" class="primary" disabled>Save reference</button><button id="underlay-cancel" type="button">Cancel</button></div>
+        </section>
+        <p id="underlay-status" class="subtle" role="status" aria-live="polite"></p>
+      </details>
       <section id="screen-inspector" class="width-tweak" aria-labelledby="screen-inspector-title" hidden>
         <h3 id="screen-inspector-title">Interior screen</h3>
         <p id="screen-inspector-record" class="subtle"></p>
