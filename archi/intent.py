@@ -278,6 +278,9 @@ def operation_summary(operation):
         return f"Moved {marks} on the {wall} wall {abs(delta):.12g} mm {direction}."
     if kind=="courtyard_window_frame_apply":
         return f"Applied a timber-grid frame to {operation['opening']}: six open panes, no glazing."
+    if kind=="courtyard_window_width":
+        return (f"Changed {operation['opening']} from {operation['from_width_mm']:.12g} to "
+                f"{operation['to_width_mm']:.12g} mm wide. Centre, sill and head stay fixed.")
     if kind=="courtyard_window_add":
         return f"Added courtyard aperture {operation['opening']} on the {operation['host'].removeprefix('outside_')} wall."
     if kind=="courtyard_entry_relocate":

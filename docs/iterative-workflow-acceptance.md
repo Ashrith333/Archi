@@ -155,6 +155,14 @@ or waterproofing. Native room-roof solids are separate and named. The low
 plan cut has no roof material; its overhead roof outline, both true room-roof
 sections and the cardinal silhouettes have distinct representations.
 
+To adjust one opening, ask `Make W58 1200 mm wide`, or use the window
+width control in the inspector. Review the exact material change and its
+old and new measured width. The center, sill, and opening height stay
+fixed. Only the named opening is resized; its own frame and panes adapt
+if present, and other apertures, roof, and room geometry stay as they are.
+Opening clearances, affected layer locks, and signed approval still apply.
+Height, sill, and arbitrary edits are not inferred from a width request.
+
 In the courtyard **Layers** panel, lock a named physical layer, all
 exterior walls through **Enclosure**, or **Walk walls & canopy**. These
 are saved project rules, not visibility controls. An exterior host lock

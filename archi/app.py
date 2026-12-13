@@ -8,7 +8,8 @@ from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, is_courtyard, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
 from courtyard_ring import METHOD as COURTYARD_METHOD, SIDES as COURTYARD_SIDES, parse_brief as parse_courtyard_brief, relocate_entry
-from courtyard_window import apply_window as add_courtyard_window, parse_instruction as parse_courtyard_window
+from courtyard_window import (apply_window as add_courtyard_window, parse_instruction as parse_courtyard_window,
+                              apply_width as change_courtyard_width, parse_width, preview_width)
 from courtyard_frame import apply_frame as fit_courtyard_frame, parse_style as parse_courtyard_style, validated_frames
 from courtyard_glazing import apply_glazing, parse_glazing, layer_groups as glazing_layer_groups
 from courtyard_roof import apply_roof, roof_specs, layer_groups as roof_layer_groups
@@ -101,7 +102,7 @@ def capabilities(revision):
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
         response.update(project_features={"drawings":True,"structural_edit":False,"restore":False,
-                                           "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_capacity":2,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":True,"exterior_rules":True},
+                                           "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_width":True,"courtyard_window_capacity":2,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     if is_courtyard(model):
         response["policy"].setdefault("layer_locks",[])
@@ -796,6 +797,9 @@ class Handler(BaseHTTPRequestHandler):
                     require_exterior_editable(active)
                     model,operation=relocate_entry(head["model"],side)
                     notes=entry_approach_warning(model,context_for(head))
+                elif width:=parse_width(instruction):
+                    require_exterior_editable(active)
+                    model,operation=change_courtyard_width(head["model"],*width)
                 elif is_group_request(instruction):
                     require_exterior_editable(active)
                     model,operation=prepare_courtyard_group(head["model"],instruction,previous=head["operation"])
@@ -813,7 +817,7 @@ class Handler(BaseHTTPRequestHandler):
                     require_exterior_editable(active)
                     model,operation=add_courtyard_window(head["model"],parse_courtyard_window(instruction))
                 else:
-                    raise InputError("Specify a courtyard entrance move, an exterior aperture, a timber grid, glazing for one framed mark, a two-window move, or the named concept room roof.")
+                    raise InputError("Specify a courtyard entrance move, an exterior aperture, one named window width, a timber grid, glazing for one framed mark, a two-window move, or the named concept room roof.")
                 review_models=[head["model"],model]
             elif style:=parse_window_style(instruction,head["model"]):
                 require_exterior_editable(active)
@@ -845,6 +849,9 @@ class Handler(BaseHTTPRequestHandler):
                     summary=operation_summary(operation)
                 elif operation["type"]=="courtyard_window_glaze":
                     preview=courtyard_glazing_preview(head["model"],model,operation,n)
+                    summary=operation_summary(operation)
+                elif operation["type"]=="courtyard_window_width":
+                    preview=preview_width(head["model"],model,operation,n)
                     summary=operation_summary(operation)
                 elif operation["type"]=="courtyard_window_group_move":
                     preview=preview_courtyard_group(head["model"],model,operation,n)

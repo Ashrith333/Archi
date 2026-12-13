@@ -131,3 +131,65 @@ def _subtract_one(checked,shapes,row):
             or not math.isclose(old.Volume()-current.Volume(),expected,rel_tol=1e-12,abs_tol=1e-4)):
         raise ring.CourtyardError(f"Could not verify exact courtyard window material removal for {row['id']}.")
     shapes[host]=current
+
+
+_WIDTH_COMMANDS=tuple(re.compile(rf"(?:please\s+)?{phrase}\s*\.?",re.I) for phrase in (
+    rf"make\s+(?:window\s+)?(W[0-9]{{1,4}})\s+{_NUM}\s+wide",
+    rf"(?:set|change)\s+(?:the\s+)?width\s+of\s+(?:window\s+)?(W[0-9]{{1,4}})\s+to\s+{_NUM}",
+))
+
+def parse_width(text):
+    if isinstance(text,str) and len(text)<=180:
+        for grammar in _WIDTH_COMMANDS:
+            if m:=grammar.fullmatch(text.strip()):
+                mark,value,unit=m.groups()
+                return mark.upper(),float(Decimal(value)*_FACTORS[unit.lower()])
+    return None
+
+
+def apply_width(graph,mark,width):
+    base=ring.validate_graph(graph)
+    rows=base.get("windows",[])
+    target=next((row for row in rows if row["id"]==mark),None)
+    if target is None:
+        raise ring.CourtyardError("Name an existing courtyard W mark to change its width.")
+    old_width=target["width_mm"]
+    if abs(width-old_width)<=1e-6:
+        raise ring.CourtyardError("The window is already that width within 0.000001 mm.")
+    candidate=ring.validate_graph({**base,"windows":[
+        {**row,"width_mm":width} if row["id"]==mark else row for row in rows]})
+    return candidate,{"type":"courtyard_window_width","opening":mark,"host":target["host"],
+                      "from_width_mm":old_width,"to_width_mm":width}
+
+
+def preview_width(base,candidate,op,revision):
+    from courtyard_glazing import pane_ids
+    from model import mesh_data, solids
+    from revision_diff import compare_revisions
+    from window_assembly import layer_id
+
+    host,mark=op["host"],op["opening"]
+    target=next(row for row in candidate["windows"] if row["id"]==mark)
+    before,after=solids(base),solids(candidate)
+    if before.keys()!=after.keys():
+        raise ring.CourtyardError("Window width must preserve the native layer identities.")
+    keys=[k for k in (host,layer_id(mark),*pane_ids(mark)) if k in before]
+    diff=compare_revisions({k:before[k] for k in keys},{k:after[k] for k in keys},
+                           from_revision=revision,to_revision=revision)
+    by_layer={row["layer"]:row for row in diff["layers"]}
+    primary=by_layer[host]
+    d=op["to_width_mm"]-op["from_width_mm"]
+    expected=abs(d)*target["height_mm"]*candidate["input"]["dimensions_mm"]["wall"]
+    cut,fill=("removed_mm3","added_mm3") if d>0 else ("added_mm3","removed_mm3")
+    if (any(row["status"]!="modified" for row in by_layer.values()) or primary[fill]!=0
+            or not math.isclose(primary[cut],expected,rel_tol=0,abs_tol=primary["tolerance_mm3"])):
+        raise ring.CourtyardError("Could not verify the exact material change for this window width.")
+    meshes=mesh_data({k:after[k] for k in keys})
+    c=target["center_mm"]
+    a,b=op["from_width_mm"]/2,op["to_width_mm"]/2
+    return {"base_revision":revision,"model":candidate,"units":"mm","layer_id":host,
+            "meshes":meshes,"mesh":meshes[0],"changes":[by_layer[k] for k in keys],
+            "change":{**op,"method":diff["method"],**{k:v for k,v in primary.items() if k!="layer"},
+                      "center_mm":c,"sill_mm":target["sill_mm"],
+                      "head_mm":target["sill_mm"]+target["height_mm"],
+                      "from_station_mm":[c-a,c+a],"to_station_mm":[c-b,c+b]}}

@@ -223,6 +223,15 @@
     <div class="sidebar-head"><h2 id="inspector-title">Layers</h2></div>
     <section id="layer-panel" class="sidebar-section layer-panel" aria-label="Layer controls">
       <div class="layer-toolbar"><span id="layer-count">No layers yet</span><button id="layers-show-all" type="button" disabled>Show all</button></div>
+      <section id="width-tweak" class="width-tweak" aria-labelledby="width-tweak-title" hidden>
+        <h3 id="width-tweak-title">Window width</h3>
+        <form id="width-tweak-form" aria-describedby="width-tweak-note">
+          <div><label for="width-tweak-mark">Window</label><select id="width-tweak-mark" required></select></div>
+          <div><label for="width-tweak-mm">Width (mm)</label><input id="width-tweak-mm" type="number" min="300" max="30000" step="any" inputmode="decimal" required></div>
+          <button id="width-tweak-preview" type="submit" disabled>Preview width</button>
+        </form>
+        <p id="width-tweak-note" class="subtle" role="status" aria-live="polite"></p>
+      </section>
       <div id="layer-locks" class="layer-lock-settings" hidden>
         <h3>Protect geometry</h3>
         <p id="layer-lock-help" class="subtle">Locks block geometry changes, not visibility.</p>
