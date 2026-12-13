@@ -106,3 +106,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .project-rules{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}.project-rules summary{min-height:20px}.rule-chip{margin-left:3px;padding:2px 5px;font-size:10px;border:1px solid #9eacc2;border-radius:4px;background:var(--tint);color:var(--accent-deep)}#rule-lock-action{margin-top:6px}#rules-status[data-error=true]{color:#7e2419}
 
 .context-controls{border:0;padding:0;margin:0;min-width:0}.context-checks-title{font-size:12px;margin:16px 0 4px}.context-checks{font-size:11px;color:var(--muted);padding-left:17px;margin:4px 0 11px}.context-checks li+li{margin-top:3px}#context-feedback[data-error=true]{color:#7e2419}.context-assumptions{font-size:11px}#context-panel .context-intro{margin-top:0}@media(max-width:700px){body[data-stage=model] .top-actions{flex-wrap:wrap}}
+
+.chat-download{display:block;margin:8px 0 4px;border:1px solid #a6b3c9;border-radius:6px;background:var(--tint);padding:7px 8px;text-decoration:none;font-size:12px;font-weight:680;color:var(--accent-deep)}.chat-download:hover{border-color:var(--accent)}

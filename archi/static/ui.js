@@ -104,8 +104,8 @@ function updateExports(){
   const scoped=exportScope.value==="visible";
   const available=project.export_formats||FORMAT_FALLBACK;
   exportScope.disabled=!layerData.length;
-  for(const format of ["step","3dm","glb","ifc","dxf","dxf-model","pdf"]){
-    const fullOnly=["pdf","ifc","dxf","dxf-model"].includes(format);
+  for(const format of ["step","3dm","glb","ifc","dxf","dxf-model","pdf","drawing-set"]){
+    const fullOnly=["pdf","drawing-set","ifc","dxf","dxf-model"].includes(format);
     const link=$("export-"+format);
     const enabled=available.includes(format)&&(fullOnly||!scoped||visible.length>0);
     link.setAttribute("aria-disabled",String(!enabled));
@@ -571,6 +571,8 @@ function clearChatProposal(){
 }
 function chatSay(message,error=false){
   const box=$("chat-status");
+  const file=$("chat-drawing-set");
+  file.hidden=true;file.removeAttribute("href");
   box.hidden=!message;box.textContent=message;
   box.dataset.error=String(error);
   $("chat-latest").hidden=!(error&&message.includes("Current revision has changed"));
@@ -631,6 +633,19 @@ $("plan-form").addEventListener("submit",async e=>{
     if(result.kind==="context_answer"){
       chatSay(result.summary);
       status("Read the current project brief. No model change.");
+      return;
+    }
+    if(result.kind==="drawing_set"){
+      if(result.id!==project.id||result.revision!==project.revision||result.committed!==false)
+        throw Error("The drawing set no longer matches this saved version.");
+      const uri=route("/export/drawing-set")+"?revision="+project.revision;
+      if(result.artifact?.format!=="drawing-set"||result.artifact.url!==uri)
+        throw Error("The drawing set link could not be verified.");
+      chatSay(result.summary);
+      const file=$("chat-drawing-set");
+      file.href=uri;file.hidden=false;
+      file.textContent=`Download ${result.artifact.sheet_count}-sheet PDF · Revision ${result.revision}`;
+      status("Drawing set for the saved revision. No model change.");
       return;
     }
     const op=result.operation;

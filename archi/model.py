@@ -295,7 +295,7 @@ def validate_sheet_window(m):
     if L>13500 or D>8500 or H+S>7500:
         raise InputError("Footprint or height exceeds the printable 1:50 sheet window.")
 
-def sheets(m,path,revision,*,design_context=None):
+def sheets(m,path,revision,*,design_context=None,drawing_set=False):
     # Two A3 landscape vector sheets. Never scale to fit: choose 1:50 or warn.
     validate_sheet_window(m)
     pt=72/25.4
@@ -303,9 +303,9 @@ def sheets(m,path,revision,*,design_context=None):
     cw,ch=420*pt,297*pt
     L,D,T,H,S=(m[k] for k in ("length","depth","thickness","height","slab"))
     parts=m.get("partitions",[])
-    invariant={"invariant":1} if parts else {}
+    invariant={"invariant":1} if parts or drawing_set else {}
     c=canvas.Canvas(os.fspath(path) if isinstance(path, os.PathLike) else path, pagesize=(cw,ch), **invariant)
-    c.setTitle("Archi | Coordinated drawings")
+    c.setTitle("Archi | Dimensioned drawing set" if drawing_set else "Archi | Coordinated drawings")
     def title(name, sub):
         c.setStrokeColorRGB(0.13,0.23,0.25); c.setFillColorRGB(0.13,0.23,0.25)
         c.setLineWidth(0.8); c.rect(28,28,cw-56,ch-56)
@@ -503,7 +503,12 @@ def sheets(m,path,revision,*,design_context=None):
     c.setFont("Helvetica",10); c.drawString(x+D*k+24,y,"FFL 0")
     c.drawString(x+D*k+24,y+H*k,f"Top +{H:g}")
     c.drawString(x+D*k+24,y-S*k-12,f"Underside -{S:g}")
-    c.showPage(); c.save()
+    c.showPage()
+    if drawing_set:
+        from drawing_set import draw_approach
+        draw_approach(c,m,design_context,k=k,title=title,body=body,dim=dim)
+        c.showPage()
+    c.save()
 
 def export_all(m, directory, revision, *, design_context=None):
     validate(m)

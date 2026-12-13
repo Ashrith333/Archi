@@ -119,6 +119,11 @@ def is_exterior_lock_instruction(instruction):
             and _CHAT_KEEP_EXTERIOR.fullmatch(instruction.strip()) is not None)
 
 
+def is_drawing_set_request(instruction):
+    return (isinstance(instruction,str) and len(instruction)<=200
+            and re.fullmatch(r"(?:please\s+|can\s+you\s+)?(?:create|make|generate)\s+dimensioned\s+drawings\s*[.?]?",instruction.strip(),re.I) is not None)
+
+
 def is_assumptions_question(instruction):
     return (isinstance(instruction,str) and len(instruction)<=200
             and re.fullmatch(r"what\s+assumptions\s+are\s+we\s+using\s*\??",instruction.strip(),re.I) is not None)

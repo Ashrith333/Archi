@@ -68,3 +68,17 @@ dimensions remain design measurements until independently verified.
 PDF sheets for a revision with a recorded brief carry that revision's
 measurement basis and open verification items, at the same drawing scale.
 A geometry-only DXF/STEP/IFC export is not a transfer of the project brief.
+
+## Ask for drawings
+
+Use **Create dimensioned drawings** in chat to get a three-sheet, vector
+A3 PDF for the saved revision: ground-floor plan (A101), north–south section
+(A301), and the exterior elevation from the recorded approach side (A401).
+If the approach is unknown, the drawing explicitly uses a default south
+view. The elevation shows exact wall and slab extents and clear opening
+outlines, not a roof, finishes, or unmodeled construction. Print at 1:50
+using 100% scale. The request does not add a model revision; you can
+download the same set from an older revision in **History → Export**.
+
+The earlier two-sheet PDF and editable DXF plan still work. This three-sheet
+set is PDF, not a DWG drawing package or a surveyed construction set.

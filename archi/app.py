@@ -7,8 +7,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
-from intent import is_assumptions_question, is_exterior_lock_instruction, operation_summary, parse_chat_move, parse_move
+from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, operation_summary, parse_chat_move, parse_move
 from partition import partition_layer_id, valid_partition_mark, valid_partition_door_mark
+from drawing_set import SHEET_COUNT
 from design_context import assumption_summary, context_for, open_checks, validate_context
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
 from dxf_import import parse_dxf
@@ -35,7 +36,7 @@ BRIEF_WARNINGS=(
     "Geometry uses millimetres, the exterior southwest corner as origin, and finished floor at Z=0.",
     "This model contains only the specified single-storey perimeter walls, slab and hosted opening voids.",
 )
-EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","application/pdf"),"glb":("model.glb","model/gltf-binary"),"mesh":("mesh.json","application/json"),"3dm":("model.3dm","application/octet-stream"),"dxf":("archi-plan.dxf","application/dxf"),"dxf-model":("archi-envelope-v1.dxf","application/dxf"),"ifc":("model.ifc","application/octet-stream")}
+EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","application/pdf"),"drawing-set":("archi-drawing-set.pdf","application/pdf"),"glb":("model.glb","model/gltf-binary"),"mesh":("mesh.json","application/json"),"3dm":("model.3dm","application/octet-stream"),"dxf":("archi-plan.dxf","application/dxf"),"dxf-model":("archi-envelope-v1.dxf","application/dxf"),"ifc":("model.ifc","application/octet-stream")}
 
 def ifc_supported():
     return ifc_export is not None and ifc_export.ifc_available()
@@ -45,7 +46,7 @@ def import_formats():
 
 def capabilities(revision):
     model=revision["model"]
-    formats=[*export_formats(model),"dxf","dxf-model"]
+    formats=[*export_formats(model),"dxf","dxf-model","drawing-set"]
     if ifc_supported():
         formats.append("ifc")
     latest=revision.get("current_revision",revision["revision"])
@@ -390,6 +391,14 @@ class Handler(BaseHTTPRequestHandler):
             if target!=n:
                 self.json({"error":"Current revision has changed. Review a new proposal.","revision":n},409)
                 return
+            if is_drawing_set_request(instruction):
+                if apply:
+                    raise InputError("A drawing set request is read-only and cannot be applied.")
+                self.json({"kind":"drawing_set","id":pid,"revision":n,
+                           "summary":f"Download the dimensioned plan, north-south section and approach elevation for revision {n}.",
+                           "artifact":{"format":"drawing-set","url":f"/api/projects/{pid}/export/drawing-set?revision={n}",
+                                       "sheet_count":SHEET_COUNT},"committed":False})
+                return
             if is_assumptions_question(instruction):
                 if apply:
                     raise InputError("An assumptions answer is read-only and cannot be applied.")
@@ -524,7 +533,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|context|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|context|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -601,12 +610,12 @@ class Handler(BaseHTTPRequestHandler):
                 name,mime=EXPORTS[kind]
                 if kind=="ifc" and not ifc_supported():
                     raise InputError("IFC export is unavailable because the optional IfcOpenShell backend is not available.")
-                if kind=="pdf" and model.get("partitions"):
+                if kind=="drawing-set" or kind=="pdf" and model.get("partitions"):
                     # Replay the validated typed graph even for revisions from
                     # before partition sheets existed. Never edit the snapshot
                     # or follow a missing/untrusted legacy asset path.
                     with LOCK, io.BytesIO() as buffer:
-                        sheets(model,buffer,revision,design_context=context_for(item))
+                        sheets(model,buffer,revision,design_context=context_for(item),drawing_set=kind=="drawing-set")
                         body=buffer.getvalue()
                 elif kind in ("3dm","dxf","dxf-model","ifc") or kind=="step" and layers is not None:
                     with LOCK, tempfile.TemporaryDirectory(prefix="archi-export-") as tmp:
@@ -633,6 +642,8 @@ class Handler(BaseHTTPRequestHandler):
                     body=read_project_asset(self.server.data,pid,revision,name)
                 if layers is not None:
                     name=f'archi-r{revision}-{"-".join(layers)}.{kind}'
+                elif kind=="drawing-set":
+                    name=f"archi-drawing-set-r{revision}.pdf"
                 elif kind=="ifc":
                     name=f"archi-r{revision}.ifc"
                 elif kind=="dxf-model" and model.get("partitions"):
