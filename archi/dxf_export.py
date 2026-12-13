@@ -6,8 +6,8 @@ from decimal import Decimal
 import ezdxf
 from ezdxf import units
 from ezdxf.enums import TextEntityAlignment
-from intake import InputError
 from drawing_projection import partition_plan_rectangles, partition_plan_marks
+from model import validate
 
 WALLS = ("north", "south", "east", "west")
 
@@ -112,16 +112,17 @@ def _number(value):
 
 
 def write_dxf_exchange(model, path):
-    """Write a strict ASCII Archi Envelope V1 drawing for validated reimport."""
-    if model.get("partitions"):
-        raise InputError("DXF Envelope V1 export is not available for revisions with interior partitions.")
+    """Write a strict ASCII Archi Envelope V1 or V2 drawing for validated reimport."""
+    parts=model.get("partitions",[])
+    if parts:
+        validate(model)
     doc, msp = _new_drawing()
     length, depth = (model[k] for k in ("length", "depth"))
     doc.layers.new("ARCHI_OUTLINE", dxfattribs={"color": 7})
     _rectangle(msp, "ARCHI_OUTLINE", 0, 0, length, depth)
     doc.layers.new("ARCHI_NOTES", dxfattribs={"color": 8})
     notes = [
-        "ARCHI ENVELOPE V1", "FFL=0",
+        "ARCHI ENVELOPE V2" if parts else "ARCHI ENVELOPE V1", "FFL=0",
         f"WALL_THICKNESS={_number(model['thickness'])}",
         f"WALL_HEIGHT={_number(model['height'])}",
         f"SLAB_THICKNESS={_number(model['slab'])}",
@@ -147,6 +148,21 @@ def write_dxf_exchange(model, path):
             f"OPENING {label} HOST={host} HEIGHT={_number(opening['height'])} "
             f"SILL={_number(opening['base'])}"
         )
+    for part in sorted(parts,key=lambda p:p["id"]):
+        mark,center=part["id"],part["centerline"]
+        layer="ARCHI_PARTITION_"+mark
+        doc.layers.new(layer,dxfattribs={"color":4})
+        def xy(station):
+            return (station,center) if part["axis"]=="x" else (center,station)
+        msp.add_line(xy(part["start"]),xy(part["end"]),dxfattribs={"layer":layer})
+        notes.append(f"PARTITION {mark} THICKNESS={_number(part['thickness'])} HEIGHT={_number(part['height'])}")
+        if "doorway" in part:
+            door=part["doorway"]
+            door_layer="ARCHI_PARTITION_OPENING_"+door["id"]
+            doc.layers.new(door_layer,dxfattribs={"color":3})
+            half=door["width"]/2
+            msp.add_line(xy(door["center"]-half),xy(door["center"]+half),dxfattribs={"layer":door_layer})
+            notes.append(f"INTERIOR_DOOR {door['id']} HOST={mark} HEIGHT={_number(door['height'])}")
     height = max(1.0, min(100.0, depth/50))
     for i, note in enumerate(notes):
         msp.add_text(note, height=height, dxfattribs={"layer": "ARCHI_NOTES"}) \

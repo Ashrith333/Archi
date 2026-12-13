@@ -8,10 +8,11 @@ viewport and scoped solid exports, not these DXFs.
   gaps. Partition lines stay separately editable on named layers. This file
   is not a 3D B-rep, parametric feature graph or Archi import file.
 - **DXF for re-import**: an editable DXF envelope with a footprint,
-  geometric opening markers, and written height/slab data. Upload this
-  file to rebuild an eligible shell model. Envelope V1 has no partitions,
-  so Archi disables this export on revisions with active partitions instead
-  of omitting them. For 3D geometry choose STEP or Rhino 3DM instead.
+  geometric opening markers, and explicit height/slab data. V1 carries a
+  shell; V2 also carries freestanding partitions and their doorway
+  markers. Upload it to start a new project from this snapshot. Revision
+  history, removed-object marks, and the source project ID are not
+  transferred. For 3D geometry choose STEP or Rhino 3DM instead.
 
 ## Input contract: Archi Envelope V1
 
@@ -52,6 +53,36 @@ HTTP callers can upload the DXF as the multipart field `dxf` on
 `/api/projects/{id}/export/dxf-model?revision=N` for re-import.
 See the [ezdxf LWPOLYLINE documentation](https://ezdxf.readthedocs.io/en/stable/dxfentities/lwpolyline.html)
 for the native rectangle entity.
+
+## Input contract: Archi Envelope V2
+
+V2 uses the same exterior outline and annotations, with the single header
+`ARCHI ENVELOPE V2` and at least one interior partition. Do not combine
+V1 and V2 headers. All native line coordinates and note dimensions use
+the file's explicit `$INSUNITS`. For the exterior only, retain
+`OPENINGS=NONE` if no exterior opening exists.
+
+| Layer | Additional geometry or note |
+|---|---|
+| `ARCHI_PARTITION_P01` | One straight model-space LINE at Z=0 on the partition centerline, parallel to X or Y. Its endpoints define start and end. |
+| `ARCHI_PARTITION_OPENING_D02` | Optional single LINE for the doorway's clear span, collinear with its host partition, at Z=0. |
+| `ARCHI_NOTES` | One `PARTITION P01 THICKNESS=120 HEIGHT=2600` record per partition. |
+| `ARCHI_NOTES` | One `INTERIOR_DOOR D02 HOST=P01 HEIGHT=2100` record per interior doorway. |
+
+For example, an X-oriented partition centerline may run from (800,2400)
+to (6000,2400), with a doorway marker from (3050,2400) to (3950,2400).
+This is a 900 mm doorway in a millimetre drawing. Partition and doorway
+marks must be unique in their respective model namespaces. Partition
+doorway marks cannot duplicate exterior opening marks. Geometry must
+remain strictly inside the clear exterior, as in
+[the partition editor](interior-partitions.md). Unsupported overlaps,
+off-axis or off-host markers, missing notes and ambiguous units fail
+before a project is created. Used V2 layers must be registered, on,
+and thawed; extended DXF data is not part of this profile.
+
+DXF plan linework is meant for viewing and drafting, not re-import.
+Archi records the source Envelope version, length unit and normalization
+factor for a successfully imported project; its rebuilt solids use mm.
 
 ## Verified handoff
 

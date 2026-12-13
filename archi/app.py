@@ -40,17 +40,15 @@ def import_formats():
 
 def capabilities(revision):
     model=revision["model"]
-    formats=[*export_formats(model),"dxf"]
-    if not model.get("partitions"):
-        formats.append("dxf-model")
-        if ifc_supported():
-            formats.append("ifc")
+    formats=[*export_formats(model),"dxf","dxf-model"]
+    if not model.get("partitions") and ifc_supported():
+        formats.append("ifc")
     latest=revision.get("current_revision",revision["revision"])
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),
               "import_formats":import_formats(),"export_formats":formats}
     if model.get("partitions"):
         response["warnings"]=[w for w in revision.get("warnings",[]) if w!=BRIEF_WARNINGS[1]]
-        response["warnings"].append("Interior partitions are isolated, nonstructural geometry. IFC and DXF for re-import are unavailable for this revision.")
+        response["warnings"].append("Interior partitions are isolated, nonstructural geometry. IFC export is unavailable for this revision.")
     return response
 
 def export_query(raw, current_revision, kind):
@@ -337,12 +335,12 @@ class Handler(BaseHTTPRequestHandler):
             raise InputError("This read-only endpoint does not accept a request body.")
     def upload(self):
         if self.headers.get_content_type()!="multipart/form-data":
-            raise InputError("Upload one multipart PDF, Envelope V1 DXF, or supported IFC4 file in the pdf, dxf, or ifc field.")
+            raise InputError("Upload one multipart PDF, Archi Envelope DXF, or supported IFC4 file in the pdf, dxf, or ifc field.")
         raw=self.body(LIMIT)
         field=BytesParser(policy=policy.default).parsebytes(b"Content-Type: "+self.headers["Content-Type"].encode()+b"\r\n\r\n"+raw)
         parts=[(p.get_param("name",header="content-disposition"),p) for p in field.iter_parts()]
         drawing=[(name,part) for name,part in parts if name in ("pdf","dxf","ifc")]
-        if len(drawing)!=1: raise InputError("Supply exactly one PDF, Envelope V1 DXF, or supported IFC4 drawing.")
+        if len(drawing)!=1: raise InputError("Supply exactly one PDF, Archi Envelope DXF, or supported IFC4 drawing.")
         kind,part=drawing[0]
         data=part.get_payload(decode=True)
         if not data: raise InputError("Drawing file is empty.")
@@ -365,7 +363,8 @@ class Handler(BaseHTTPRequestHandler):
             validate(model)
         elif kind=="dxf":
             if source: raise InputError("PDF door-width clarification does not apply to DXF.")
-            model,warnings,planner=parse_dxf(data)
+            model,warnings,planner,dxf_source=parse_dxf(data,include_provenance=True)
+            source_info["dxf"]=dxf_source
         else:
             if not data.startswith(b"%PDF-"): raise InputError("File must be a valid PDF.")
             try: model,warnings,planner=parse(data,source)
@@ -450,8 +449,8 @@ class Handler(BaseHTTPRequestHandler):
                 kind=action.split("/")[1]
                 revision,layers=export_query(u.query,n,kind)
                 model=saved_model(revision)
-                if model.get("partitions") and kind in ("dxf-model","ifc"):
-                    raise InputError(f"{kind.upper()} export is not available for revisions with interior partitions. Use STEP, PDF, DXF plan, GLB, or available Rhino 3DM.")
+                if model.get("partitions") and kind=="ifc":
+                    raise InputError("IFC export is not available for revisions with interior partitions. Use STEP, PDF, DXF, GLB, or available Rhino 3DM.")
                 allowed=tuple(item["id"] for item in layer_catalog(model))
                 if layers is not None:
                     if not set(layers)<=set(allowed):
@@ -494,6 +493,8 @@ class Handler(BaseHTTPRequestHandler):
                     name=f'archi-r{revision}-{"-".join(layers)}.{kind}'
                 elif kind=="ifc":
                     name=f"archi-r{revision}.ifc"
+                elif kind=="dxf-model" and model.get("partitions"):
+                    name="archi-envelope-v2.dxf"
                 extra={"Content-Disposition":f'attachment; filename="{name}"'} if kind!="mesh" else None
                 self.send_bytes(body,mime,headers=extra); return
         if method=="POST" and action and (action=="partitions" or action.startswith("partitions/")):

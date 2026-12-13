@@ -73,8 +73,9 @@ door exists). A partition outside the cut still appears in the plan, not
 in the section. A historical partition PDF is regenerated from the saved
 model without changing the revision.
 
-DXF for re-import (Envelope V1) and IFC4 are deliberately **not offered
-for revisions with an active partition**, rather than silently dropping
-it. Shell-only historical and restored revisions retain their usual
-formats. Written briefs and drawing import are unchanged; build partitions
-explicitly after creating or importing the shell.
+Use **DXF for re-import** to preserve the editable model snapshot
+including partitions, via [Archi Envelope V2](dxf-handoff.md#input-contract-archi-envelope-v2).
+It creates a new project on upload; it does not copy revision history or
+reserve marks from removed objects. IFC4 is not offered for revisions with
+active partitions rather than silently dropping them. Shell-only
+historical and restored revisions retain their usual formats.

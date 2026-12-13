@@ -20,6 +20,8 @@ _KINDS = {"brief", "pdf", "dxf", "ifc"}
 _BRIEF_METHOD = "deterministic-written-brief-v1"
 _IFC_SCALES = {"mm": 1, "cm": 10, "m": 1000, "inch": 25.4, "inches": 25.4,
                "foot": 304.8, "feet": 304.8}
+_DXF_SCALES = {"mm": 1, "cm": 10, "m": 1000, "in": 25.4, "ft": 304.8}
+_DXF_PROFILES = ("ARCHI ENVELOPE V1", "ARCHI ENVELOPE V2")
 _WALL_IDS = {"south", "north", "west", "east"}
 _ASSET_LIMITS = {"mesh.json": 16*1024**2, "model.step": 64*1024**2,
                  "sheets.pdf": 16*1024**2, "model.glb": 32*1024**2}
@@ -141,6 +143,12 @@ def _source(raw, model, *, include_provenance=False):
     src["sha256"] = raw["sha256"]
     if kind == "brief" and raw.get("method") == _BRIEF_METHOD:
         src["method"] = _BRIEF_METHOD
+    if kind=="dxf" and isinstance(raw.get("dxf"),dict):
+        info=raw["dxf"]
+        profile,unit,scale=(info.get(k) for k in ("profile","source_length_unit","mm_per_source_unit"))
+        if (profile in _DXF_PROFILES and isinstance(unit,str) and unit in _DXF_SCALES
+                and _is_number(scale,1000) and scale==_DXF_SCALES[unit]):
+            src["dxf"]={"profile":profile,"source_length_unit":unit,"mm_per_source_unit":scale}
     if kind != "ifc" or not isinstance(raw.get("ifc"), dict):
         return src
     info=raw["ifc"]

@@ -1,4 +1,4 @@
-"""Import an ASCII DXF conforming to the explicit Archi Envelope V1 profile."""
+"""Import explicit ASCII Archi Envelope V1 (shell) or V2 (with interior partitions)."""
 from decimal import Decimal
 from io import StringIO
 import math
@@ -22,11 +22,18 @@ UNITS = {
     6: ("m", Decimal(1000)),
 }
 OPENING_ID = r"[DW][0-9]{1,4}"
+PARTITION_ID = r"P[0-9]{1,4}"
+INTERIOR_DOOR_ID = r"D[0-9]{1,4}"
 NUMBER = r"[+-]?(?:\d{1,12}(?:\.\d{1,22})?|\.\d{1,22})"
 OUTLINE = "ARCHI_OUTLINE"
 NOTES = "ARCHI_NOTES"
 OPENING = re.compile(rf"ARCHI_OPENING_({OPENING_ID})")
 MARK_NOTE = re.compile(rf"OPENING\s+({OPENING_ID})\s+HOST=(NORTH|SOUTH|EAST|WEST)\s+HEIGHT=({NUMBER})\s+SILL=({NUMBER})", re.I)
+PROFILE = re.compile(r"ARCHI\s+ENVELOPE\s+V([12])",re.I)
+PARTITION = re.compile(rf"ARCHI_PARTITION_({PARTITION_ID})")
+INTERIOR_OPENING = re.compile(rf"ARCHI_PARTITION_OPENING_({INTERIOR_DOOR_ID})")
+PARTITION_NOTE = re.compile(rf"PARTITION\s+({PARTITION_ID})\s+THICKNESS=({NUMBER})\s+HEIGHT=({NUMBER})",re.I)
+INTERIOR_DOOR_NOTE = re.compile(rf"INTERIOR_DOOR\s+({INTERIOR_DOOR_ID})\s+HOST=({PARTITION_ID})\s+HEIGHT=({NUMBER})",re.I)
 SHELL_NOTE = re.compile(rf"(FFL|WALL_THICKNESS|WALL_HEIGHT|SLAB_THICKNESS)\s*=\s*({NUMBER})", re.I)
 SHELL_FIELDS = {"FFL", "WALL_THICKNESS", "WALL_HEIGHT", "SLAB_THICKNESS"}
 
@@ -74,11 +81,11 @@ def _prescan(text):
             raw_units.append(int(values[i+1]))
         elif section=="ENTITIES" and code==0:
             if value not in ("LWPOLYLINE","LINE","TEXT","VIEWPORT"):
-                raise InputError("Unsupported DXF entity type in Envelope V1.")
+                raise InputError("Unsupported DXF entity type in the Archi Envelope profile.")
             if value!="VIEWPORT":
                 raw_entities+=1
                 if raw_entities>MAX_ENTITIES:
-                    raise InputError("Too many DXF entities for Envelope V1.")
+                    raise InputError("Too many DXF entities for the Archi Envelope profile.")
     if not {"HEADER", "ENTITIES"} <= seen:
         raise InputError("ASCII DXF must contain HEADER and ENTITIES sections.")
     if len(raw_units) != 1:
@@ -115,15 +122,15 @@ def _open_geometry(doc):
         # An unused default layout viewport is common DXF housekeeping; all
         # actual drafting geometry must be in model space for this profile.
         if any(e.dxftype() != "VIEWPORT" for e in layout):
-            raise InputError("Unsupported paper-space drawing entities in Envelope V1.")
+            raise InputError("Unsupported paper-space drawing entities in the Archi Envelope profile.")
     for block in doc.blocks:
         if block.name.upper() in ("*MODEL_SPACE", "*PAPER_SPACE") or block.name.upper().startswith("*PAPER_SPACE"):
             continue
         if len(block) or block.block.is_xref or block.block.is_xref_overlay:
-            raise InputError("Unsupported DXF block definitions or external references in Envelope V1.")
+            raise InputError("Unsupported DXF block definitions or external references in the Archi Envelope profile.")
     modelspace = doc.modelspace()
     if len(modelspace)>MAX_ENTITIES:
-        raise InputError("Too many DXF entities for the Envelope V1 profile.")
+        raise InputError("Too many DXF entities for the Archi Envelope profile.")
     return modelspace
 
 
@@ -178,8 +185,49 @@ def _opening_span(entity, factor, wall, length, depth, mark):
     return (hi+lo)/2,hi-lo
 
 
-def parse_dxf(data):
-    """Return the shared (model, warnings, planner) import result."""
+def _axis_line(entity, factor, mark):
+    p=tuple(_mm(n,factor) for n in entity.dxf.start)
+    q=tuple(_mm(n,factor) for n in entity.dxf.end)
+    if (not _zero(p[2]) or not _zero(q[2]) or not _zero(_mm(entity.dxf.get("thickness",0),factor))
+            or tuple(entity.dxf.get("extrusion",(0,0,1)))!=(0,0,1)):
+        raise InputError(f"{mark} requires a planar WCS LINE at Z=0.")
+    constant_x,constant_y=_near(p[0],q[0]),_near(p[1],q[1])
+    if constant_x==constant_y:
+        raise InputError(f"{mark} requires a nonzero axis-aligned X or Y LINE.")
+    axis,i=("y",1) if constant_x else ("x",0)
+    start,end=sorted((p[i],q[i]))
+    return axis,start,end,(p[1-i],q[1-i])
+
+
+def _partitions(markers, annotations, door_markers, door_annotations, factor):
+    if not markers:
+        raise InputError("Envelope V2 requires at least one partition; use Envelope V1 for a shell-only model.")
+    if set(markers)!=set(annotations):
+        raise InputError("Every partition requires one centerline LINE and a matching thickness/height note.")
+    if set(door_markers)!=set(door_annotations):
+        raise InputError("Every interior doorway requires one LINE and a matching host/height note.")
+    parts={}
+    for mark,line in sorted(markers.items()):
+        axis,start,end,normal=_axis_line(line,factor,mark)
+        thickness,height=annotations[mark]
+        parts[mark]=dict(id=mark,axis=axis,start=start,end=end,centerline=sum(normal)/2,
+                         thickness=thickness,height=height)
+    for mark,line in sorted(door_markers.items()):
+        host,height=door_annotations[mark]
+        part=parts.get(host)
+        if part is None:
+            raise InputError(f"{mark} references an unknown interior partition host.")
+        if "doorway" in part:
+            raise InputError(f"{host} permits only one interior doorway.")
+        axis,start,end,normal=_axis_line(line,factor,mark)
+        if axis!=part["axis"] or not all(_near(c,part["centerline"]) for c in normal):
+            raise InputError(f"{mark} doorway LINE must follow its declared host {host} centerline and axis.")
+        part["doorway"]=dict(id=mark,center=(start+end)/2,width=end-start,height=height)
+    return list(parts.values())
+
+
+def parse_dxf(data, *, include_provenance=False):
+    """Return model, warnings and planner, optionally including typed unit provenance."""
     if not data or len(data)>MAX_FILE or b"\x00" in data:
         raise InputError("Use an ASCII text DXF of at most 8 MiB; binary DXF is unsupported.")
     try:
@@ -193,7 +241,7 @@ def parse_dxf(data):
     try:
         doc=ezdxf.read(StringIO(text))
         if doc.dxfversion < "AC1015" or doc.dxfversion > "AC1032":
-            raise InputError("Envelope V1 requires a supported ASCII DXF version (R2000–R2018).")
+            raise InputError("The Archi Envelope profile requires ASCII DXF R2000–R2018.")
         if doc.units!=unit_code:
             raise InputError("The DXF parser and the explicit $INSUNITS declaration disagree.")
         modelspace=_open_geometry(doc)
@@ -202,13 +250,17 @@ def parse_dxf(data):
         notes={}
         markers={}
         annotations={}
+        partition_markers={}
+        partition_annotations={}
+        door_markers={}
+        door_annotations={}
         boundary=None
-        envelope=False
+        envelope=None
         no_openings=False
         for entity in modelspace:
             layer=entity.dxf.layer.upper()
             if entity.dxf.get("invisible",0):
-                raise InputError("Hidden DXF entities are unsupported in Envelope V1.")
+                raise InputError("Hidden DXF entities are unsupported in the Archi Envelope profile.")
             kind=entity.dxftype()
             if layer==OUTLINE:
                 if kind!="LWPOLYLINE" or boundary is not None:
@@ -220,8 +272,10 @@ def parse_dxf(data):
                 line=str(entity.dxf.text).strip()
                 if len(line)>256:
                     raise InputError("Oversized ARCHI_NOTES annotation.")
-                if re.fullmatch(r"ARCHI\s+ENVELOPE\s+V1",line,re.I) and not envelope:
-                    envelope=True
+                if m:=PROFILE.fullmatch(line):
+                    if envelope is not None:
+                        raise InputError("Declare exactly one Archi Envelope profile marker.")
+                    envelope=int(m[1])
                 elif re.fullmatch(r"OPENINGS\s*=\s*NONE",line,re.I) and not no_openings:
                     no_openings=True
                 elif m:=SHELL_NOTE.fullmatch(line):
@@ -234,6 +288,16 @@ def parse_dxf(data):
                     if mark in annotations:
                         raise InputError(f"Duplicate or conflicting opening annotation: {mark}.")
                     annotations[mark]=(m[2].lower(),_mm(m[3],factor),_mm(m[4],factor))
+                elif m:=PARTITION_NOTE.fullmatch(line):
+                    mark=m[1].upper()
+                    if mark in partition_annotations:
+                        raise InputError(f"Duplicate or conflicting partition annotation: {mark}.")
+                    partition_annotations[mark]=(_mm(m[2],factor),_mm(m[3],factor))
+                elif m:=INTERIOR_DOOR_NOTE.fullmatch(line):
+                    mark=m[1].upper()
+                    if mark in door_annotations:
+                        raise InputError(f"Duplicate or conflicting interior doorway annotation: {mark}.")
+                    door_annotations[mark]=(m[2].upper(),_mm(m[3],factor))
                 else:
                     raise InputError("Unsupported, duplicate, or ambiguous ARCHI_NOTES annotation.")
             elif m:=OPENING.fullmatch(layer):
@@ -241,20 +305,41 @@ def parse_dxf(data):
                 if kind!="LINE" or mark in markers:
                     raise InputError(f"{layer} must contain exactly one straight LINE.")
                 markers[mark]=entity
+            elif m:=PARTITION.fullmatch(layer):
+                mark=m[1]
+                if kind!="LINE" or mark in partition_markers:
+                    raise InputError(f"{layer} must contain exactly one straight centerline LINE, not presentation geometry.")
+                partition_markers[mark]=entity
+            elif m:=INTERIOR_OPENING.fullmatch(layer):
+                mark=m[1]
+                if kind!="LINE" or mark in door_markers:
+                    raise InputError(f"{layer} must contain exactly one doorway LINE.")
+                door_markers[mark]=entity
             else:
-                raise InputError("Unsupported model-space layer or entity for Envelope V1; see the documented layer profile.")
+                raise InputError("Unsupported model-space layer or entity for the Archi Envelope profile; see the documented layer rules.")
     except InputError:
         raise
     except (DXFError, ValueError, TypeError, IndexError, KeyError, AttributeError, OverflowError):
-        raise InputError("The ASCII DXF could not be parsed reliably as Envelope V1.") from None
-    if not envelope:
-        raise InputError("Missing ARCHI ENVELOPE V1 declaration in ARCHI_NOTES.")
+        raise InputError("The ASCII DXF could not be parsed reliably as an Archi Envelope.") from None
+    if envelope is None:
+        raise InputError("Missing ARCHI ENVELOPE V1 or V2 declaration in ARCHI_NOTES.")
+    if envelope==1 and any((partition_markers,partition_annotations,door_markers,door_annotations)):
+        raise InputError("Envelope V1 cannot contain interior partition or doorway records.")
+    if envelope==2:
+        if any(getattr(entity,"xdata",None) or entity.has_extension_dict for entity in modelspace):
+            raise InputError("Envelope V2 does not use extended-data or extension-dictionary payloads.")
+        for name in sorted({entity.dxf.layer for entity in modelspace}):
+            if not doc.layers.has_entry(name):
+                raise InputError("Every used Envelope V2 layer must be explicitly registered in the drawing.")
+            layer=doc.layers.get(name)
+            if layer.is_off() or layer.is_frozen():
+                raise InputError("Envelope V2 does not support off or frozen layers containing drawing records.")
     if boundary is None:
         raise InputError("Missing exterior rectangle on ARCHI_OUTLINE.")
     if SHELL_FIELDS-notes.keys():
         raise InputError("Missing ARCHI_NOTES fields: "+", ".join(sorted(SHELL_FIELDS-notes.keys()))+".")
     if notes["FFL"]!=0:
-        raise InputError("Envelope V1 requires explicit FFL=0.")
+        raise InputError(f"Envelope V{envelope} requires explicit FFL=0.")
     if set(markers)!=set(annotations):
         raise InputError("Each opening requires both a matching LINE marker and explicit host, height, and sill annotation.")
     if no_openings and markers or not no_openings and not markers:
@@ -269,10 +354,17 @@ def parse_dxf(data):
         "length":length,"depth":depth,"thickness":notes["WALL_THICKNESS"],
         "height":notes["WALL_HEIGHT"],"slab":notes["SLAB_THICKNESS"],"openings":openings,
     }
+    if envelope==2:
+        model["partitions"]=_partitions(partition_markers,partition_annotations,door_markers,door_annotations,factor)
     validate(model)
     warnings=[
         f"DXF coordinates and declared elevations normalized from {unit_name} to mm.",
         "Exterior southwest is WCS (0,0); finished floor and slab top are Z=0.",
         "Opening width and centerline come from the LINE endpoints; host, height, and sill are explicit notes.",
     ]
-    return model,warnings,"Deterministic ASCII DXF Envelope V1 import"
+    if envelope==2:
+        warnings.append("Interior partitions and doorway gaps come from native LINE markers and matching explicit height/thickness/host notes.")
+    result=(model,warnings,f"Deterministic ASCII DXF Envelope V{envelope} import")
+    if include_provenance:
+        return (*result,{"profile":f"ARCHI ENVELOPE V{envelope}","source_length_unit":unit_name,"mm_per_source_unit":float(factor)})
+    return result
