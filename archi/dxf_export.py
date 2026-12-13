@@ -6,6 +6,7 @@ from decimal import Decimal
 import ezdxf
 from ezdxf import units
 from ezdxf.enums import TextEntityAlignment
+from intake import InputError
 
 WALLS = ("north", "south", "east", "west")
 
@@ -40,6 +41,8 @@ def _gaps(model, wall):
 
 def write_dxf_plan(model, path):
     """Write editable model-space XY geometry in mm, with projected opening gaps."""
+    if model.get("partitions"):
+        raise InputError("DXF plan export is not available for revisions with interior partitions.")
     doc, msp = _new_drawing(setup=True)
     length, depth, thickness = (model[k] for k in ("length", "depth", "thickness"))
     for wall in WALLS:
@@ -95,6 +98,8 @@ def _number(value):
 
 def write_dxf_exchange(model, path):
     """Write a strict ASCII Archi Envelope V1 drawing for validated reimport."""
+    if model.get("partitions"):
+        raise InputError("DXF Envelope V1 export is not available for revisions with interior partitions.")
     doc, msp = _new_drawing()
     length, depth = (model[k] for k in ("length", "depth"))
     doc.layers.new("ARCHI_OUTLINE", dxfattribs={"color": 7})

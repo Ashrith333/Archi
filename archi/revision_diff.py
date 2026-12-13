@@ -11,7 +11,7 @@ from OCP.TopTools import TopTools_ListOfShape
 from model import InputError
 
 _METHOD = "occt_symmetric_boolean_difference"
-_MAX_LAYERS = 32
+_MAX_LAYERS = 37  # Five shell solids plus up to sixteen different partitions per side.
 
 
 class DiffError(InputError):

@@ -76,6 +76,44 @@
         <button id="apply-edit" disabled type="submit">Apply change</button>
       </form>
       </details>
+      <details id="partition-tools" class="exact-edit-panel">
+        <summary>Interior partitions</summary>
+        <p class="subtle partition-note">Add a freestanding wall without changing the exterior. Use millimetres from the exterior southwest corner.</p>
+        <p id="partition-readonly" class="subtle" hidden>Go back to the latest revision to edit partitions.</p>
+        <fieldset id="partition-controls" disabled>
+          <label for="partition-mode">Action</label>
+          <select id="partition-mode"><option value="add">Add partition</option><option value="move">Move a doorway</option><option value="remove">Remove partition</option></select>
+          <form id="partition-add">
+            <div class="partition-fields">
+              <div><label for="partition-id">Partition label</label><input id="partition-id" name="id" required maxlength="24" placeholder="P01" autocomplete="off"></div>
+              <div><label for="partition-axis">Runs along</label><select id="partition-axis" name="axis"><option value="x">X · East–west</option><option value="y">Y · North–south</option></select></div>
+              <div><label for="partition-start" id="partition-start-label">Start X</label><input id="partition-start" name="start" type="number" step="any" required></div>
+              <div><label for="partition-end" id="partition-end-label">End X</label><input id="partition-end" name="end" type="number" step="any" required></div>
+              <div><label for="partition-centerline" id="partition-center-label">Centerline Y</label><input id="partition-centerline" name="centerline" type="number" step="any" required></div>
+              <div><label for="partition-thickness">Thickness</label><input id="partition-thickness" name="thickness" type="number" step="any" min="1" value="120" required></div>
+              <div><label for="partition-height">Height</label><input id="partition-height" name="height" type="number" step="any" min="1" value="2600" required></div>
+            </div>
+            <label class="partition-check"><input id="partition-with-door" type="checkbox"> Include a doorway</label>
+            <div class="partition-fields" id="partition-door-fields" hidden>
+              <div><label for="partition-door-label">Doorway label</label><input id="partition-door-label" name="door_id" maxlength="24" placeholder="D02" autocomplete="off" disabled required></div>
+              <div><label for="partition-door-center" id="partition-door-center-label">Center X</label><input id="partition-door-center" name="door_center" type="number" step="any" disabled required></div>
+              <div><label for="partition-door-width">Width</label><input id="partition-door-width" name="door_width" type="number" step="any" min="1" value="900" disabled required></div>
+              <div><label for="partition-door-height">Height</label><input id="partition-door-height" name="door_height" type="number" step="any" min="1" value="2100" disabled required></div>
+            </div>
+            <button class="primary" type="submit">Add partition</button>
+          </form>
+          <form id="partition-change" hidden>
+            <label for="partition-choice">Partition</label><select id="partition-choice" required></select>
+            <div id="partition-move-fields">
+              <label for="partition-shift">Shift along wall (mm)</label><input id="partition-shift" type="number" step="any" required>
+              <p id="partition-shift-help" class="subtle partition-note"></p>
+            </div>
+            <p id="partition-remove-note" class="subtle partition-note" hidden>Saves a new revision without this partition. Earlier revisions stay available.</p>
+            <button class="primary" id="partition-apply" type="submit">Move doorway</button>
+          </form>
+          <p id="partition-status" class="subtle partition-note" role="status" aria-live="polite"></p>
+        </fieldset>
+      </details>
     </section>
     <section id="history-panel" class="sidebar-section history-section" aria-label="Version history" hidden>
       <div class="section-title"><h2>Version history</h2></div>

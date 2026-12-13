@@ -11,6 +11,7 @@ except ImportError:
     rhino3dm = None
 
 from intake import InputError, parse_drawing
+from partition import add_partition_solids, partition_footprint, partition_layer_id, validate_partitions
 
 WALLS = ("north", "south", "east", "west")
 LAYER_LABELS = {
@@ -18,11 +19,17 @@ LAYER_LABELS = {
     "west": "West wall", "slab": "Floor slab",
 }
 
-def layer_catalog():
-    return [{"id": key, "label": label} for key, label in LAYER_LABELS.items()]
+def layer_catalog(model=None):
+    layers=[{"id": key, "label": label} for key, label in LAYER_LABELS.items()]
+    layers.extend({"id":partition_layer_id(p["id"]),"label":f'Partition {p["id"]}'}
+                  for p in (model or {}).get("partitions",[]))
+    return layers
 
-def export_formats():
-    return ["step", "glb", "pdf"] + (["3dm"] if rhino3dm is not None else [])
+def export_formats(model=None):
+    formats=["step","glb"]
+    if not (model or {}).get("partitions"): formats.append("pdf")
+    if rhino3dm is not None: formats.append("3dm")
+    return formats
 
 def extract_pdf(data):
     with fitz.open(stream=data, filetype="pdf") as doc:
@@ -120,6 +127,7 @@ def validate(m):
             if wall==o["wall"] and x1<=b and a<=x2 and z1<=d and c<=z2:
                 raise InputError(f'{o["id"]} overlaps or touches another opening.')
         boxes.append((o["wall"],x1,x2,z1,z2))
+    validate_partitions(m)
 
 def intervals(o):
     return o["center"]-o["width"]/2,o["center"]+o["width"]/2,o["base"],o["base"]+o["height"]
@@ -144,7 +152,7 @@ def solids(m):
     for name,s in shapes.items():
         if len(s.Solids())!=1 or not s.isValid() or s.Volume()<=0:
             raise InputError(f"Invalid CAD solid generated: {name}.")
-    return shapes
+    return add_partition_solids(m,shapes)
 
 def mesh_data(shapes):
     result=[]
@@ -197,6 +205,24 @@ def rhino_brep(model, name):
         if brep is None or not brep.Transform(r.Transform.Translation(0,0,-S)):
             raise InputError("Could not position the Rhino slab.")
         return brep
+    part=next((p for p in model.get("partitions",[]) if partition_layer_id(p["id"])==name),None)
+    if part is not None:
+        profile=[(part["start"],0)]
+        if "doorway" in part:
+            door=part["doorway"]
+            lo,hi=door["center"]-door["width"]/2,door["center"]+door["width"]/2
+            profile.extend(((lo,0),(lo,door["height"]),(hi,door["height"]),(hi,0)))
+        profile.extend(((part["end"],0),(part["end"],part["height"]),(part["start"],part["height"])))
+        extrusion=r.Extrusion.Create(curve(profile),r.Plane.WorldXY,part["thickness"],True)
+        if extrusion is None: raise InputError(f"Could not build a Rhino partition profile for {name}.")
+        brep=extrusion.ToBrep(True)
+        x0,_,_,y1=partition_footprint(part)
+        along=r.Vector3d(1,0,0) if part["axis"]=="x" else r.Vector3d(0,1,0)
+        origin=r.Point3d(0,y1,0) if part["axis"]=="x" else r.Point3d(x0,0,0)
+        plane=r.Plane(origin,along,r.Vector3d(0,0,1))
+        if brep is None or not brep.Transform(r.Transform.PlaneToPlane(r.Plane.WorldXY,plane)):
+            raise InputError(f"Could not position the Rhino partition for {name}.")
+        return brep
     horizontal = name in ("north","south")
     x0,x1 = (0,L) if horizontal else (T,D-T)
     openings = sorted((intervals(o) for o in model["openings"] if o["wall"] == name))
@@ -233,9 +259,11 @@ def export_rhino(model, layers, path, revision):
     doc.Settings.ModelUnitSystem = r.UnitSystem.Millimeters
     doc.Settings.ModelAbsoluteTolerance = 0.001
     doc.Strings.SetString("archi:revision",str(revision))
+    labels={item["id"]:item["label"] for item in layer_catalog(model)}
     for name in layers:
+        if name not in labels: raise InputError("A requested Rhino layer is absent from this revision.")
         attrs = r.ObjectAttributes()
-        attrs.Name = LAYER_LABELS[name]
+        attrs.Name = labels[name]
         idx = doc.Layers.AddLayer(name,(133,167,178,255))
         if idx < 0:
             raise InputError(f"Could not create the Rhino layer for {name}.")
@@ -268,6 +296,8 @@ def validate_sheet_window(m):
         raise InputError("Footprint or height exceeds the printable 1:50 sheet window.")
 
 def sheets(m,path,revision):
+    if m.get("partitions"):
+        raise InputError("PDF sheets are not available for revisions with interior partitions.")
     # Two A3 landscape vector sheets. Never scale to fit: choose 1:50 or warn.
     validate_sheet_window(m)
     pt=72/25.4
@@ -347,5 +377,6 @@ def export_all(m, directory, revision):
     mesh=mesh_data(s)
     (directory/"mesh.json").write_text(json.dumps(mesh,separators=(",",":")))
     (directory/"model.glb").write_bytes(glb(mesh))
-    sheets(m,directory/"sheets.pdf",revision)
+    if not m.get("partitions"):
+        sheets(m,directory/"sheets.pdf",revision)
     return {"solids":len(s),"volume_mm3":sum(v.Volume() for v in s.values())}

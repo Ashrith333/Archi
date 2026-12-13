@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from model import InputError, validate
+from partition import valid_partition_mark, valid_partition_door_mark
 
 _UUID4 = re.compile(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
 _REV = re.compile(r"revision-([1-9][0-9]{0,10})")
@@ -177,6 +178,15 @@ def _operation(op,n):
         numbers=("from_mm","to_mm","delta_mm")
         if isinstance(label,str) and _MARK.fullmatch(label) and all(_is_number(op.get(k),1e6) for k in numbers):
             return {"type":"opening_center_shift","opening":label,**{k:op[k] for k in numbers}}
+    if kind in ("partition_add","partition_remove","partition_doorway_move") and n>1:
+        part=op.get("partition_id")
+        if valid_partition_mark(part):
+            if kind!="partition_doorway_move":
+                return {"type":kind,"partition_id":part}
+            label=op.get("opening")
+            numbers=("from_mm","to_mm","delta_mm")
+            if valid_partition_door_mark(label) and all(_is_number(op.get(k),1e6) for k in numbers):
+                return {"type":kind,"partition_id":part,"opening":label,**{k:op[k] for k in numbers}}
     raise _BadRecord("Invalid revision operation.")
 
 
@@ -196,12 +206,14 @@ def _manifest(project, pid, n, *, include_provenance=False):
             if not isinstance(op.get("id"),str) or not _MARK.fullmatch(op["id"]):
                 raise _BadRecord("Invalid opening identifier.")
             model["openings"].append({k:op[k] for k in ("id","wall",*_OPENING_DIMS)})
+        if "partitions" in raw:
+            model["partitions"]=raw["partitions"]
         validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
         checks=doc["checks"]
         solid_count,volume=checks["solids"],checks["volume_mm3"]
-        if type(solid_count) is not int or solid_count!=5 or not _is_number(volume,1e18) or volume<=0:
+        if type(solid_count) is not int or solid_count!=5+len(model.get("partitions",[])) or not _is_number(volume,1e18) or volume<=0:
             raise _BadRecord("Invalid saved geometry checks.")
         summary={
             "id":pid,"title":_title(pid),"revision":n,"model":model,
@@ -270,6 +282,8 @@ def project_history(root,pid):
                     row={"revision":r,"current":r==n,"operation":operation["type"],"updated_at":_time(mtime)}
                     if "restored_from" in operation:
                         row["restored_from"]=operation["restored_from"]
+                    if "partition_id" in operation:
+                        row["partition_id"]=operation["partition_id"]
                     rows.append(row)
         except _BadRecord as exc:
             raise FileNotFoundError("Project not found.") from exc

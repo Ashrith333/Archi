@@ -21,6 +21,13 @@ Open http://127.0.0.1:8765 and upload the generated PDF. In the scoped edit pane
 enter `Move D01 300 mm east`, preview the proposed change, then apply it. Download
 the STEP, Rhino 3DM, GLB, or 1:50 plan and section sheets. Restore revision 1 to verify history.
 
+On the latest revision, open **Interior partitions** to add a nonstructural,
+freestanding wall. Specify its mark, X/Y axis, start, end, perpendicular
+centerline, thickness and height in local millimetres. Optionally enter a
+doorway mark, center along the wall, width and height. Move that doorway or
+remove the partition to create another saved revision. See the
+[interior partition guide](docs/interior-partitions.md) for the exact fields.
+
 ```sh
 python -m unittest discover -s tests -v
 ```
@@ -35,8 +42,11 @@ python -m unittest discover -s tests -v
   changes itself.
 - Browser solid preview with grouped layer selection, visibility, and isolation.
   These are inspection controls; hiding a layer does not edit model geometry.
-- STEP, Rhino 3DM, and GLB support **Entire model** or **Visible layers**.
-  PDF always includes the full coordinated drawing set.
+- STEP, Rhino 3DM, and GLB support **Entire model** or **Visible layers**,
+  including active partitions. Rhino 3DM requires the Rhino dependency.
+- PDF sheets, both DXF formats, and IFC4 are unavailable for revisions with
+  partitions: Archi never silently drops the interior from an export.
+  Shell-only revisions retain their coordinated sheets and CAD/BIM formats.
 - Exact STEP solids are re-openable in compatible CAD tools. The 3DM adapter
   writes valid closed B-reps on named layers in millimetres. It does not carry
   a Grasshopper feature graph or Archi's parametric edit history. GLB is a mesh

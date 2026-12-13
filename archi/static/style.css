@@ -75,3 +75,5 @@ body[data-stage=start] .canvas-panel:has(#status[data-idle=true]){display:none}
 .compare-results{list-style:none;padding:0;margin:6px 0;font-size:12px}
 .compare-results li{padding:4px 6px;border-radius:5px;background:var(--tint)}
 #compare-status[data-error=true]{color:#7e2419}
+
+#partition-controls{margin:6px 0 0;padding:0;border:0;min-width:0}.partition-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}.partition-check{display:flex;align-items:center;gap:6px;margin-top:12px}.partition-check input{width:auto;accent-color:var(--accent)}.partition-note{margin:6px 0 2px}.partition-note[data-error=true]{color:#a1382a}

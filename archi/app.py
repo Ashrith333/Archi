@@ -5,9 +5,10 @@ from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-from model import (InputError, LAYER_LABELS, export_all, export_formats, export_rhino,
+from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, layer_catalog, parse, solids, validate, validate_sheet_window)
 from intent import parse_move
+from partition import valid_partition_mark, valid_partition_door_mark
 from dxf_import import parse_dxf
 from dxf_export import write_dxf_plan, write_dxf_exchange
 from ifc_import import ifc_intake_available, read_ifc
@@ -38,12 +39,19 @@ def import_formats():
     return ["pdf", "dxf"] + (["ifc"] if ifc_intake_available() else [])
 
 def capabilities(revision):
-    formats = export_formats() + ["dxf", "dxf-model"]
-    if ifc_supported():
-        formats.append("ifc")
+    model=revision["model"]
+    formats=export_formats(model)
+    if not model.get("partitions"):
+        formats.extend(("dxf","dxf-model"))
+        if ifc_supported():
+            formats.append("ifc")
     latest=revision.get("current_revision",revision["revision"])
-    return {**revision, "latest_revision": latest, "layers": layer_catalog(),
-            "import_formats": import_formats(), "export_formats": formats}
+    response={**revision,"latest_revision":latest,"layers":layer_catalog(model),
+              "import_formats":import_formats(),"export_formats":formats}
+    if model.get("partitions"):
+        response["warnings"]=[w for w in revision.get("warnings",[]) if w!=BRIEF_WARNINGS[1]]
+        response["warnings"].append("Interior partitions are isolated, nonstructural geometry. PDF, DXF and IFC exports are unavailable for this revision.")
+    return response
 
 def export_query(raw, current_revision, kind):
     try:
@@ -63,9 +71,9 @@ def export_query(raw, current_revision, kind):
     if len(raw_layers) != 1:
         raise InputError("Use one comma-separated layers option.")
     keys = raw_layers[0].split(",")
-    if not all(k in LAYER_LABELS for k in keys) or len(set(keys)) != len(keys):
-        raise InputError("Choose one or more distinct layer IDs: south, north, east, west, slab.")
-    return int(wanted[0]), tuple(key for key in LAYER_LABELS if key in keys)
+    if len(keys)>21 or not all(re.fullmatch(r"[a-z][a-z0-9_]{0,31}",k) for k in keys) or len(set(keys)) != len(keys):
+        raise InputError("Choose one or more distinct valid layer IDs.")
+    return int(wanted[0]), tuple(keys)
 
 SECTION_DECIMAL = re.compile(r"[+-]?(?:[0-9]{1,7}(?:\.[0-9]{1,9})?|\.[0-9]{1,9})")
 
@@ -178,6 +186,79 @@ def opening_edit(old, opening_name, delta):
     validate(model)
     return model, {"type":"opening_center_shift","opening":opening["id"],"from_mm":before,
                    "to_mm":opening["center"],"delta_mm":delta}
+
+
+PARTITION_HISTORY_CAP=256
+
+def partition_registry(doc):
+    """Bounded, project-lifetime reservation for stable partition layer IDs and door marks."""
+    stored=doc.get("partition_registry",{"parts":[],"doors":[]})
+    filters={"parts":valid_partition_mark,"doors":valid_partition_door_mark}
+    if not isinstance(stored,dict) or stored.keys()!=filters.keys():
+        raise InputError("Saved partition marks are invalid.")
+    out={}
+    for key,valid_mark in filters.items():
+        values=stored[key]
+        if not isinstance(values,list) or len(values)>PARTITION_HISTORY_CAP or not all(valid_mark(v) for v in values):
+            raise InputError("Saved partition marks are invalid.")
+        out[key]=set(values)
+    for part in doc["model"].get("partitions",[]):
+        out["parts"].add(part["id"])
+        if "doorway" in part:
+            out["doors"].add(part["doorway"]["id"])
+    return out
+
+def partition_edit(old, action, body):
+    model=copy.deepcopy(old["model"])
+    items=model.setdefault("partitions",[])
+    registry=partition_registry(old)
+    if action=="partitions":
+        if body.keys()!={"revision","partition"} or not isinstance(body["partition"],dict):
+            raise InputError("Supply one typed partition and the current revision.")
+        new=body["partition"]
+        mark=new.get("id")
+        if not valid_partition_mark(mark) or mark in registry["parts"]:
+            raise InputError("Choose a new distinct partition mark such as P01. Previously used marks are reserved.")
+        if len(registry["parts"])>=PARTITION_HISTORY_CAP:
+            raise InputError("This project has reached the lifetime partition-mark limit.")
+        door=new.get("doorway")
+        if isinstance(door,dict):
+            candidate=door.get("id")
+            if not valid_partition_door_mark(candidate) or candidate in registry["doors"]:
+                raise InputError("Choose a new distinct partition doorway mark such as D02. Previously used marks are reserved.")
+            if len(registry["doors"])>=PARTITION_HISTORY_CAP:
+                raise InputError("This project has reached the lifetime partition doorway-mark limit.")
+            registry["doors"].add(candidate)
+        registry["parts"].add(mark)
+        items.append(copy.deepcopy(new))
+        operation={"type":"partition_add","partition_id":mark}
+    else:
+        _,mark,mode=action.split("/")
+        part=next((p for p in items if p["id"]==mark),None)
+        if part is None:
+            raise InputError("That partition is not present in the current revision.")
+        if mode=="remove":
+            if body.keys()!={"revision"}:
+                raise InputError("Partition removal accepts only the current revision.")
+            items.remove(part)
+            operation={"type":"partition_remove","partition_id":mark}
+        else:
+            if body.keys() not in ({"revision","delta_mm"},{"revision","center_mm"}) or "doorway" not in part:
+                raise InputError("Choose a partition with a doorway and provide either delta_mm or center_mm.")
+            mode_key="delta_mm" if "delta_mm" in body else "center_mm"
+            value=body[mode_key]
+            if type(value) not in (int,float) or not -1e6<value<1e6:
+                raise InputError("Use a finite doorway position or shift in millimetres.")
+            doorway=part["doorway"]
+            before=doorway["center"]
+            after=before+value if mode_key=="delta_mm" else value
+            if after==before:
+                raise InputError("Choose a different doorway center.")
+            doorway["center"]=after
+            operation={"type":"partition_doorway_move","partition_id":mark,"opening":doorway["id"],
+                       "from_mm":before,"to_mm":after,"delta_mm":after-before}
+    validate(model)
+    return model,operation,{key:sorted(values) for key,values in registry.items()}
 
 
 class Server(ThreadingHTTPServer):
@@ -311,7 +392,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -368,15 +449,22 @@ class Handler(BaseHTTPRequestHandler):
             if action.startswith("export/"):
                 kind=action.split("/")[1]
                 revision,layers=export_query(u.query,n,kind)
+                model=saved_model(revision)
+                if model.get("partitions") and kind in ("pdf","dxf","dxf-model","ifc"):
+                    raise InputError(f"{kind.upper()} export is not available for revisions with interior partitions. Use STEP, GLB, or available Rhino 3DM.")
+                allowed=tuple(item["id"] for item in layer_catalog(model))
+                if layers is not None:
+                    if not set(layers)<=set(allowed):
+                        raise InputError("A requested layer is absent from this revision.")
+                    layers=tuple(k for k in allowed if k in layers)
                 name,mime=EXPORTS[kind]
                 if kind=="ifc" and not ifc_supported():
                     raise InputError("IFC export is unavailable because the optional IfcOpenShell backend is not available.")
                 if kind in ("3dm","dxf","dxf-model","ifc") or kind=="step" and layers is not None:
-                    model=saved_model(revision)
                     with LOCK, tempfile.TemporaryDirectory(prefix="archi-export-") as tmp:
                         path=Path(tmp)/name
                         if kind=="3dm":
-                            export_rhino(model,layers or tuple(LAYER_LABELS),path,revision)
+                            export_rhino(model,layers or allowed,path,revision)
                         elif kind=="dxf":
                             write_dxf_plan(model,path)
                         elif kind=="dxf-model":
@@ -401,6 +489,18 @@ class Handler(BaseHTTPRequestHandler):
                     name=f"archi-r{revision}.ifc"
                 extra={"Content-Disposition":f'attachment; filename="{name}"'} if kind!="mesh" else None
                 self.send_bytes(body,mime,headers=extra); return
+        if method=="POST" and action and (action=="partitions" or action.startswith("partitions/")):
+            body=self.get_json(unique_keys=True)
+            target=integer(body.get("revision"),"revision")
+            with LOCK:
+                head=read_project_revision(self.server.data,pid)
+                n=head["revision"]
+                if target!=n:
+                    self.json({"error":"Current revision has changed. Reload before editing.","revision":n},409); return
+                old=read_rev(project,n)
+                model,op,registry=partition_edit(old,action,body)
+                result=commit(project,{**old,"model":model,"revision":n+1,"operation":op,"partition_registry":registry})
+                self.json(capabilities(result),201); return
         if method=="POST" and action in ("edit","plan","restore"):
             body=self.get_json()
             target=integer(body.get("revision"),"revision")
@@ -419,7 +519,14 @@ class Handler(BaseHTTPRequestHandler):
                         self.json({"revision":n,"operation":op,"committed":False})
                         return
                 else:
+                    read_project_revision(self.server.data,pid,target)
+                    latest=read_rev(project,n)
                     old=read_rev(project,target)
+                    # A restore restores geometry, not permission to reuse IDs
+                    # already present or removed in another revision.
+                    old.pop("partition_registry",None)
+                    if "partition_registry" in latest:
+                        old["partition_registry"]=latest["partition_registry"]
                     model=old["model"]
                     op={"type":"restore","restored_from":target}
                 result=commit(project,{**old,"model":model,"revision":n+1,"operation":op})

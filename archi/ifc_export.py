@@ -23,6 +23,8 @@ def build_ifc(model, *, project_id=None):
     if not ifc_available():
         raise InputError("IFC export requires the optional IfcOpenShell package.")
     validate(model)
+    if model.get("partitions"):
+        raise InputError("IFC4 export is not available for revisions with interior partitions.")
     f = ifcopenshell.file(schema="IFC4")
     f.header.file_description.description = ("Archi IFC4 semantic envelope",)
     f.header.file_name.originating_system = "Archi"

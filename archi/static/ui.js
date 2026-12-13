@@ -9,7 +9,8 @@ let selectedLayer=null, isolatedLayer=null, preIsolate=null;
 let reviewedBrief=null;
 const exportScope=$("export-scope");
 function layerId(mesh){return mesh.layer||mesh.name;}
-function layerLabel(id){return layerData.find(l=>l.id===id)?.label||id;}
+function isPartitionLayer(id){return id.startsWith("partition_");}
+function layerLabel(id){return layerData.find(l=>l.id===id)?.label||(isPartitionLayer(id)?"Partition "+id.slice(10).toUpperCase():id);}
 function shownLayers(){return layerData.filter(l=>visibility.get(l.id)).map(l=>l.id);}
 function cameraPreset(id,a,e){
   azimuth=a;elevation=e;
@@ -25,21 +26,25 @@ function setupLayers(metadata,reset){
   const ids=[...new Set(meshes.map(layerId))];
   layerData=ids.map(id=>({id,label:supplied.get(id)?.label||({
     north:"North wall",east:"East wall",south:"South wall",west:"West wall",slab:"Floor slab"
-  })[id]||id}));
+  })[id]||layerLabel(id)}));
   if(reset){
     visibility=new Map(); selectedLayer=null; isolatedLayer=null; preIsolate=null;
     exportScope.value="all";
   }
-  visibility=new Map(layerData.map(l=>[l.id,visibility.get(l.id)??true]));
+  if(isolatedLayer){
+    preIsolate=new Map(layerData.map(l=>[l.id,preIsolate.get(l.id)??true]));
+    if(ids.includes(isolatedLayer))visibility=new Map(ids.map(id=>[id,id===isolatedLayer]));
+    else{visibility=preIsolate;isolatedLayer=null;preIsolate=null;}
+  }else visibility=new Map(ids.map(id=>[id,visibility.get(id)??true]));
   if(!visibility.has(selectedLayer)) selectedLayer=null;
-  if(!visibility.has(isolatedLayer)){isolatedLayer=null;preIsolate=null;}
   const wrapper=$("layer-list");
   wrapper.replaceChildren();
   layerElements=new Map();
   const groups=[
     ["EXTERIOR WALLS",layerData.filter(l=>WALLS.includes(l.id))],
+    ["INTERIOR PARTITIONS",layerData.filter(l=>isPartitionLayer(l.id))],
     ["FOUNDATION",layerData.filter(l=>l.id==="slab")],
-    ["OTHER GEOMETRY",layerData.filter(l=>!WALLS.includes(l.id)&&l.id!=="slab")]
+    ["OTHER GEOMETRY",layerData.filter(l=>!WALLS.includes(l.id)&&l.id!=="slab"&&!isPartitionLayer(l.id))]
   ];
   for(const [name,layers] of groups){
     if(!layers.length)continue;
@@ -109,6 +114,15 @@ function updateExports(){
     if(scoped&&!fullOnly)href+="&layers="+visible.map(encodeURIComponent).join(",");
     link.href=href;
   }
+  const lockedFormats=Boolean(project.model.partitions?.length);
+  if(lockedFormats){
+    const allowedFull=[["pdf","PDF"],["ifc","IFC"],["dxf","DXF plan"],["dxf-model","DXF for re-import"]]
+      .filter(([id])=>!available.includes(id)).map(([,name])=>name);
+    const geometry=!scoped?"Geometry: all layers.":visible.length?`Geometry: ${visible.length} visible layer${visible.length===1?"":"s"}.`:
+      "No visible layers. Show a layer or choose Entire model.";
+    $("export-scope-note").textContent=geometry+(allowedFull.length?" "+allowedFull.join(", ")+" cannot export partitions in this revision.":"");
+    return;
+  }
   $("export-scope-note").textContent=!scoped?"Geometry: all layers. PDF, IFC, and DXF: entire model.":
     visible.length?`Geometry: ${visible.length} visible layer${visible.length===1?"":"s"}. PDF, IFC, and DXF: entire model.`:
     "No visible layers. Show a layer or choose Entire model. PDF, IFC, and DXF still use the entire model.";
@@ -176,6 +190,7 @@ function setBusy(v){
   $("brief-preview").disabled=v;
   $("brief-build").disabled=v||reviewedBrief===null;
   const historical=isHistorical(project);
+  $("partition-controls").disabled=v||!project||historical;
   for(const id of ["opening","delta","apply-edit","instruction","plan-edit"]) $(id).disabled=v||!project||historical;
   for(const id of ["restore-revision","restore","return-latest"]) $(id).disabled=v||!project;
 }
@@ -242,7 +257,7 @@ function presentSection(data){
     node.dataset.layer=String(layer);
     node.setAttribute("d",loops.map(loop=>"M "+loop.map(([u,v])=>u+" "+(-v)).join(" L ")+" Z").join(" "));
     node.setAttribute("fill-rule","evenodd");
-    node.setAttribute("fill",colors[layer]||"#a7c1b8");
+    node.setAttribute("fill",colors[layer]||(isPartitionLayer(layer)?"#cfa477":"#a7c1b8"));
     paths.push(node);
   }
   sectionSvg.replaceChildren(...paths);
@@ -332,7 +347,8 @@ async function refreshHistory(){
     historyList.replaceChildren(...data.revisions.map(row=>{
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
-      const change={import:"Created",opening_center_shift:"Opening moved",restore:"Restored"}[row.operation];
+      const change={import:"Created",opening_center_shift:"Opening moved",partition_add:"Partition added",
+        partition_doorway_move:"Interior doorway moved",partition_remove:"Partition removed",restore:"Restored"}[row.operation];
       button.textContent=["Revision "+row.revision,row.current?"Latest":null,change].filter(Boolean).join(" · ");
       button.dataset.openRevision=row.revision;
       if(row.revision===project.revision)button.setAttribute("aria-current","true");
@@ -399,6 +415,16 @@ async function load(data){
   syncCompareRevisions([]);
   loadWorkspaceChrome(reset);
   $("return-latest").hidden=!isHistorical(data);
+  $("partition-readonly").hidden=!isHistorical(data);
+  if(reset){
+    $("partition-tools").open=false;
+    $("partition-add").reset();
+    $("partition-mode").value="add";
+    refreshPartitionAxis();
+    refreshPartitionDoor();
+  }
+  refreshPartitionMode();
+  partitionSay("");
   $("instruction-preview").hidden=true;
   $("instruction").value="";$("delta").value="";$("exact-edit-panel").open=false;
   if(reset){
@@ -428,6 +454,8 @@ async function load(data){
   if(!historyPanel.hidden)refreshHistory();
   status(isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${op.from_mm} → ${op.to_mm} mm. Revision validated.`:
     op.type==="restore"?`Restored revision ${op.restored_from} as revision ${data.revision}.`:
+    ["partition_add","partition_doorway_move","partition_remove"].includes(op.type)?
+      "Interior change validated. Exterior unchanged.":
     `Model built and validated. ${data.planner}.`);
 }
 function action(form,message,fn){
@@ -513,6 +541,82 @@ $("plan-form").addEventListener("submit",async e=>{
 });
 for(const field of ["instruction","opening","delta"]) $(field).addEventListener("input",()=>$("instruction-preview").hidden=true);
 action("restore-form","Restoring the selected revision…",()=>send(route("/restore"),{revision:Number($("restore-revision").value)}));
+const partitionMode=$("partition-mode"), partitionChoice=$("partition-choice"), partitionAxis=$("partition-axis");
+const partitionForm=$("partition-add"), partitionChange=$("partition-change");
+const partitionStatus=$("partition-status");
+function partitionSay(message,error=false){
+  partitionStatus.textContent=message;
+  partitionStatus.dataset.error=String(error);
+}
+function refreshPartitionAxis(){
+  const axis=partitionAxis.value.toUpperCase(), across=axis==="X"?"Y":"X";
+  $("partition-start-label").textContent="Start "+axis;
+  $("partition-end-label").textContent="End "+axis;
+  $("partition-center-label").textContent="Centerline "+across;
+  $("partition-door-center-label").textContent="Center "+axis;
+}
+function refreshPartitionDoor(){
+  const enabled=$("partition-with-door").checked;
+  $("partition-door-fields").hidden=!enabled;
+  for(const control of $("partition-door-fields").querySelectorAll("input"))control.disabled=!enabled;
+}
+function refreshPartitionChoice(){
+  const p=(project?.model.partitions||[]).find(p=>p.id===partitionChoice.value);
+  $("partition-apply").disabled=!p;
+  $("partition-shift-help").textContent=p?.doorway?
+    `${p.doorway.id} is at ${p.doorway.center} mm on ${p.axis.toUpperCase()}. Positive increases the coordinate.`:"";
+}
+function refreshPartitionMode(){
+  const mode=partitionMode.value, isAdd=mode==="add", isMove=mode==="move";
+  const list=(project?.model.partitions||[]).filter(p=>!isMove||p.doorway);
+  const selected=partitionChoice.value;
+  partitionForm.hidden=!isAdd;
+  partitionChange.hidden=isAdd;
+  $("partition-move-fields").hidden=!isMove;
+  $("partition-shift").disabled=!isMove;
+  $("partition-remove-note").hidden=mode!=="remove";
+  $("partition-apply").textContent=isMove?"Move doorway":"Remove partition";
+  partitionChoice.replaceChildren(...(list.length?list.map(p=>new Option("Partition "+p.id,p.id)):
+    [new Option(isMove?"No partitions with doorways":"No partitions","")]));
+  if(list.some(p=>p.id===selected))partitionChoice.value=selected;
+  refreshPartitionChoice();
+}
+partitionAxis.addEventListener("change",refreshPartitionAxis);
+$("partition-with-door").addEventListener("change",refreshPartitionDoor);
+partitionChoice.addEventListener("change",refreshPartitionChoice);
+partitionMode.addEventListener("change",()=>{partitionSay("");refreshPartitionMode();});
+async function mutatePartition(path,payload,success,onSuccess=()=>{}){
+  if(busy||!project||isHistorical(project))return;
+  setBusy(true);partitionSay("Checking the geometry…");
+  try{
+    const next=await send(route(path),{revision:project.revision,...payload});
+    await load(next);
+    onSuccess();
+    partitionSay(success);
+  }catch(error){partitionSay(error.message,true);}
+  finally{setBusy(false);}
+}
+partitionForm.addEventListener("submit",e=>{
+  e.preventDefault();
+  const form=new FormData(partitionForm), num=k=>Number(form.get(k));
+  const partition={id:form.get("id").trim().toUpperCase(),axis:form.get("axis"),start:num("start"),end:num("end"),
+    centerline:num("centerline"),thickness:num("thickness"),height:num("height")};
+  if($("partition-with-door").checked)partition.doorway={id:form.get("door_id").trim().toUpperCase(),center:num("door_center"),width:num("door_width"),height:num("door_height")};
+  mutatePartition("/partitions",{partition},"Partition "+partition.id+" added. Exterior unchanged.",()=>{
+    partitionForm.reset();refreshPartitionAxis();refreshPartitionDoor();
+  });
+});
+partitionChange.addEventListener("submit",e=>{
+  e.preventDefault();
+  const id=partitionChoice.value;if(!id)return;
+  const root="/partitions/"+encodeURIComponent(id);
+  if(partitionMode.value==="move"){
+    const shift=$("partition-shift");
+    mutatePartition(root+"/doorway",{delta_mm:Number(shift.value)},"Doorway moved. Exterior unchanged.",()=>{shift.value="";});
+  }else if(partitionMode.value==="remove"){
+    mutatePartition(root+"/remove",{},"Partition "+id+" removed. Earlier revisions are unchanged.");
+  }
+});
 const measurePanel=$("measure-tools"), measureA=$("measure-first"), measureB=$("measure-second");
 const measureStatus=$("measure-status"), measureRun=$("measure-run");
 let measureCatalog=[], measureSerial=0;
@@ -631,7 +735,8 @@ function draw(){
       const pts=i.map(j=>q[j]); const [A,B,C]=i.map(j=>p.vertices[j]);
       const U=B.map((v,j)=>v-A[j]),V=C.map((v,j)=>v-A[j]),N=[U[1]*V[2]-U[2]*V[1],U[2]*V[0]-U[0]*V[2],U[0]*V[1]-U[1]*V[0]],length=Math.hypot(...N)||1;
       const light=Math.round(149+39*Math.abs((N[0]*.3+N[1]*.35+N[2]*.68)/length)-(p.name==="slab"?25:0));
-      faces.push({pts,depth:pts.reduce((a,b)=>a+b[2],0)/3,color:highlight?`rgb(${light-35},${light+39},${light+16})`:`rgb(${light-14},${light+17},${light+11})`});
+      faces.push({pts,depth:pts.reduce((a,b)=>a+b[2],0)/3,color:highlight?`rgb(${light-35},${light+39},${light+16})`:
+        isPartitionLayer(id)?`rgb(${light+45},${light+20},${light-15})`:`rgb(${light-14},${light+17},${light+11})`});
     }
   }
   faces.sort((a,b)=>b.depth-a.depth);
