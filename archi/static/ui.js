@@ -114,7 +114,62 @@ function updateExports(){
     "No visible layers. Show a layer or choose Entire model. PDF, IFC, and DXF still use the entire model.";
 }
 exportScope.addEventListener("change",updateExports);
-function status(message,error=false){$("status").textContent=message;$("status").dataset.error=error;}
+const projectCommands=["new-model","open-layers","open-history","open-export"];
+const sourceSection=$("source-section"), historyPanel=$("history-panel");
+const workspace=$("geometry").closest("main"), inspector=$("inspector-title").closest("aside");
+function showStartMode(mode){
+  const brief=mode==="brief";
+  $("mode-upload").setAttribute("aria-pressed",String(!brief));
+  $("mode-brief").setAttribute("aria-pressed",String(brief));
+  $("upload-form").hidden=brief;
+  $("brief-tools").hidden=!brief;
+}
+$("mode-upload").addEventListener("click",()=>showStartMode("upload"));
+$("mode-brief").addEventListener("click",()=>showStartMode("brief"));
+function showInspector(which){
+  workspace.dataset.inspector=which;
+  inspector.hidden=which==="closed";
+  $("open-layers").setAttribute("aria-expanded",String(which==="layers"));
+  $("open-export").setAttribute("aria-expanded",String(which==="export"));
+  $("layer-panel").hidden=which!=="layers";
+  $("export-panel").hidden=which!=="export";
+  $("inspector-title").textContent=which==="export"?"Export files":"Layers";
+}
+function inspectFromHeader(which){
+  const next=workspace.dataset.inspector===which?"closed":which;
+  showInspector(next);
+  if(next!=="closed"&&window.matchMedia("(max-width: 1020px)").matches){
+    inspector.scrollIntoView({block:"nearest"});
+  }
+}
+$("open-layers").addEventListener("click",()=>inspectFromHeader("layers"));
+$("open-export").addEventListener("click",()=>inspectFromHeader("export"));
+$("open-history").addEventListener("click",()=>{
+  historyPanel.hidden=!historyPanel.hidden;
+  $("open-history").setAttribute("aria-expanded",String(!historyPanel.hidden));
+  if(!historyPanel.hidden&&window.matchMedia("(max-width: 1020px)").matches)historyPanel.scrollIntoView({block:"nearest"});
+});
+$("new-model").addEventListener("click",()=>{
+  sourceSection.hidden=!sourceSection.hidden;
+  $("new-model").setAttribute("aria-expanded",String(!sourceSection.hidden));
+  if(!sourceSection.hidden){
+    showStartMode("upload");
+    $("mode-upload").focus({preventScroll:true});
+    if(window.matchMedia("(max-width: 1020px)").matches)sourceSection.scrollIntoView({block:"nearest"});
+  }
+});
+function loadWorkspaceChrome(reset){
+  document.body.dataset.stage="model";
+  for(const name of projectCommands)$(name).hidden=false;
+  if(reset){
+    sourceSection.hidden=true;historyPanel.hidden=true;
+    $("new-model").setAttribute("aria-expanded","false");
+    $("open-history").setAttribute("aria-expanded","false");
+    $("exact-edit-panel").open=false;
+    showInspector("layers");
+  }
+}
+function status(message,error=false){$("status").textContent=message;$("status").dataset.error=error;$("status").dataset.idle="false";}
 function setBusy(v){
   busy=v;$("upload-button").disabled=v;
   $("brief-preview").disabled=v;
@@ -152,7 +207,11 @@ function setSectionOpen(open){
   $("view-section").setAttribute("aria-expanded",String(open));
   if(open)sectionAxis.focus({preventScroll:true});
 }
-$("view-section").addEventListener("click",()=>setSectionOpen(sectionPanel.hidden));
+$("view-section").addEventListener("click",()=>{
+  const open=sectionPanel.hidden;
+  if(open){closeMeasure();draw();}
+  setSectionOpen(open);
+});
 sectionAxis.addEventListener("change",()=>{sectionSuggestion();clearSection();});
 for(const control of [sectionPosition,sectionRevision])control.addEventListener("input",()=>clearSection());
 function presentSection(data){
@@ -212,7 +271,9 @@ async function load(data){
   const reset=project?.id!==data.id;
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
   project=data;
+  loadWorkspaceChrome(reset);
   $("instruction-preview").hidden=true;
+  $("instruction").value="";$("delta").value="";$("exact-edit-panel").open=false;
   if(reset){
     $("project-title").textContent=sourceTitle||"Drawing project";
     azimuth=INITIAL_AZIMUTH;elevation=INITIAL_ELEVATION;manualCamera();$("view-iso").setAttribute("aria-pressed","true");
@@ -226,7 +287,7 @@ async function load(data){
   if(reset||!sectionPosition.value)sectionSuggestion();
   clearSection("Choose a plane and coordinate for this revision.");
   $("result").hidden=false;
-  $("opening").replaceChildren(...data.model.openings.map(o=>new Option(`${o.id} · ${o.wall} · center ${o.center} mm`,o.id)));
+  $("opening").replaceChildren(...data.model.openings.map(o=>new Option(`${o.id} · ${o.wall}`,o.id)));
   $("restore-revision").max=data.revision;
   $("restore-revision").value=Math.max(1,data.revision-1);
   $("warnings").replaceChildren(...data.warnings.map(w=>{const li=document.createElement("li");li.textContent=w;return li;}));
@@ -313,9 +374,10 @@ $("plan-form").addEventListener("submit",async e=>{
     const {operation:op}=await send(route("/plan"),{instruction,revision:project.revision});
     $("opening").value=op.opening;
     $("delta").value=op.delta_mm;
-    $("instruction-preview-text").textContent=`${op.opening} centerline: ${op.from_mm} → ${op.to_mm} mm. Apply exact shift to commit.`;
+    $("instruction-preview-text").textContent=`${op.opening} centerline: ${op.from_mm} → ${op.to_mm} mm. Apply change to save.`;
     $("instruction-preview").hidden=false;
-    status(`Proposed: ${op.opening} ${op.from_mm} → ${op.to_mm} mm. No change yet. Select Apply exact shift to commit.`);
+    $("exact-edit-panel").open=true;
+    status(`Proposed: ${op.opening} ${op.from_mm} → ${op.to_mm} mm. No change yet. Select Apply change to save.`);
   }catch(e){status(e.message,true);}finally{setBusy(false);}
 });
 for(const field of ["instruction","opening","delta"]) $(field).addEventListener("input",()=>$("instruction-preview").hidden=true);
@@ -352,6 +414,7 @@ function closeMeasure(){
 $("view-measure").addEventListener("click",async()=>{
   if(!project||busy)return;
   if(!measurePanel.hidden){closeMeasure();draw();return;}
+  setSectionOpen(false);
   measurePanel.hidden=false;$("view-measure").setAttribute("aria-expanded","true");
   measureSay("Finding CAD vertices for this revision…");
   const token=++measureSerial;

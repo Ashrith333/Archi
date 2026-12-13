@@ -8,61 +8,71 @@
   <link rel="stylesheet" href="/style.css">
   <script src="/ui.js" defer></script>
 </head>
-<body>
+<body data-stage="start">
 <header class="appbar">
   <div class="appbar-inner">
     <div class="identity"><span class="brand-mark" aria-hidden="true"></span><span class="brand">Archi</span></div>
     <div class="top-divider" aria-hidden="true"></div>
-    <div class="project-heading"><span class="tag">WORKSPACE</span><span id="project-title">Untitled project</span></div>
-    <div class="top-actions"><span class="environment"><i></i> Local workspace</span><a class="jump-export" href="#export-panel">Export <span aria-hidden="true">↗</span></a></div>
+    <div class="project-heading"><span id="project-title">New design</span></div>
+    <div class="top-actions">
+      <span class="environment"><i></i> Local workspace</span>
+      <button id="new-model" class="workspace-command" type="button" aria-controls="source-section" aria-expanded="false" hidden>New model</button>
+      <button id="open-layers" class="workspace-command" type="button" aria-controls="layer-panel" aria-expanded="false" hidden>Layers</button>
+      <button id="open-history" class="workspace-command" type="button" aria-controls="history-panel" aria-expanded="false" hidden>History</button>
+      <button id="open-export" class="workspace-command primary" type="button" aria-controls="export-panel" aria-expanded="false" hidden>Export</button>
+    </div>
   </div>
 </header>
 <main class="workspace-layout">
   <aside class="sidebar workflow" aria-labelledby="workflow-title">
-    <div class="sidebar-head"><div class="tag">WORKFLOW</div><h1 id="workflow-title">Design assistant</h1></div>
-    <section class="sidebar-section source-section" aria-label="Project source">
-      <div class="section-title"><span class="step">01</span><h2>Drawing source</h2></div>
-      <p>Start from a dimensioned PDF, an Archi-profile DXF, or a supported IFC4 model.</p>
+    <div class="sidebar-head onboarding-heading"><h1 id="workflow-title">Start a model</h1><p>Upload a drawing or describe what you want to build.</p></div>
+    <section id="source-section" class="sidebar-section source-section" aria-label="Project source">
+      <nav class="start-modes" aria-label="Start from">
+        <button type="button" id="mode-upload" aria-pressed="true" aria-controls="upload-form">Upload a drawing</button>
+        <button type="button" id="mode-brief" aria-pressed="false" aria-controls="brief-tools">Describe a model</button>
+      </nav>
       <form id="upload-form">
-        <label for="pdf-file">Source drawing</label>
+        <label for="pdf-file">Drawing file</label>
+        <p class="subtle source-form-note">Dimensioned PDF, supported DXF, or IFC4.</p>
         <input type="file" id="pdf-file" name="pdf" accept=".pdf,.dxf,.ifc,application/pdf,application/dxf,application/x-dxf" required>
         <div id="conflict-resolution" hidden>
           <label for="door-width-source">Resolve door width conflict</label>
           <select id="door-width-source" name="door_width_source"><option value="">Choose drawing authority</option><option value="A101">A101 plan width</option><option value="A201">A201 schedule width</option></select>
         </div>
-        <button class="primary" id="upload-button" type="submit">Build editable model</button>
+        <button class="primary" id="upload-button" type="submit">Build model</button>
       </form>
-      <details id="brief-tools" class="brief-tools">
-        <summary>Start from a written brief</summary>
+      <div id="brief-tools" class="brief-tools" hidden>
         <form id="brief-form">
-          <label for="brief-input">One rectangular shell with explicit dimensions and units</label>
+          <label for="brief-input">Describe a rectangular shell with exact dimensions</label>
           <textarea id="brief-input" rows="5" maxlength="2000" required placeholder="Rectangular shell 6.4 m by 4.4 m; walls 180 mm thick and 2.9 m high; slab 160 mm thick"></textarea>
           <button id="brief-preview" type="submit">Preview brief</button>
         </form>
         <p id="brief-status" role="status" aria-live="polite" class="subtle">Use exact dimensions. No model is created until you confirm the preview.</p>
         <ul id="brief-dimensions" hidden></ul>
         <button id="brief-build" class="primary" type="button" disabled>Build from reviewed brief</button>
-      </details>
+      </div>
     </section>
     <section class="sidebar-section assistant-section" aria-label="Instruction and exact edit">
-      <div class="section-title"><span class="step">02</span><h2>Model instructions</h2></div>
-      <p>Preview a supported opening move, then apply it as a new revision.</p>
+      <div class="section-title"><h2>Edit model</h2></div>
+      <p>Describe a door or window move, or enter it directly.</p>
       <form id="plan-form">
         <label for="instruction">Describe one opening move</label>
         <input id="instruction" type="text" maxlength="200" placeholder="Move D01 300 mm east" required disabled>
         <button id="plan-edit" type="submit" disabled>Preview instruction</button>
       </form>
       <div id="instruction-preview" class="instruction-preview" hidden><strong>Proposed change</strong><p id="instruction-preview-text"></p></div>
+      <details id="exact-edit-panel" class="exact-edit-panel"><summary>Enter an exact shift</summary>
       <form id="edit-form" class="exact-edit">
         <div class="edit-fields">
           <div><label for="opening">Opening</label><select id="opening" disabled></select></div>
           <div><label for="delta">Shift (mm)</label><input id="delta" type="number" step="any" required placeholder="300" disabled></div>
         </div>
-        <button id="apply-edit" disabled type="submit">Apply exact shift</button>
+        <button id="apply-edit" disabled type="submit">Apply change</button>
       </form>
+      </details>
     </section>
-    <section class="sidebar-section history-section" aria-label="Version history">
-      <div class="section-title"><span class="step">03</span><h2>Version history</h2></div>
+    <section id="history-panel" class="sidebar-section history-section" aria-label="Version history" hidden>
+      <div class="section-title"><h2>Version history</h2></div>
       <form id="restore-form">
         <label for="restore-revision">Restore revision as new</label>
         <div class="restore-fields"><input id="restore-revision" type="number" min="1" step="1" required disabled><button id="restore" type="submit" disabled>Restore revision</button></div>
@@ -71,7 +81,7 @@
   </aside>
   <section class="canvas-panel" aria-label="Model workspace">
     <div class="canvas-head">
-      <div><div class="tag">MODEL SPACE</div><h2>Geometry preview</h2></div>
+      <div><h2>Model</h2></div>
       <span id="revision" class="badge">NO REVISION</span>
     </div>
     <div class="view">
@@ -88,7 +98,7 @@
       <div class="viewport-footer"><span class="hint">DRAG TO ORBIT · MM</span><span id="view-layer-count" class="hint">NO SOLIDS</span></div>
     </div>
     <div class="model-info">
-      <p id="status" role="status" aria-live="polite">Ready for a source drawing.</p>
+      <p id="status" data-idle="true" role="status" aria-live="polite">Ready for a source drawing.</p>
       <div id="result" hidden>
         <div id="dimensions"></div>
         <details id="model-notes"><summary>Assumptions and checks</summary><ul id="warnings"></ul></details>
@@ -120,14 +130,13 @@
     </section>
   </section>
   <aside class="sidebar inspector" aria-labelledby="inspector-title">
-    <div class="sidebar-head"><div class="tag">INSPECT</div><h2 id="inspector-title">Model layers</h2></div>
-    <section class="sidebar-section layer-panel" aria-label="Layer controls">
+    <div class="sidebar-head"><h2 id="inspector-title">Layers</h2></div>
+    <section id="layer-panel" class="sidebar-section layer-panel" aria-label="Layer controls">
       <div class="layer-toolbar"><span id="layer-count">No layers yet</span><button id="layers-show-all" type="button" disabled>Show all</button></div>
       <div id="layer-list"><p class="subtle">Layers appear after a model is built.</p></div>
       <p id="layer-focus" class="subtle" aria-live="polite">Select a layer to highlight it.</p>
     </section>
-    <section class="sidebar-section export-panel" id="export-panel" aria-labelledby="export-title">
-      <div class="section-title"><span class="tag">HANDOFF</span><h2 id="export-title">Export</h2></div>
+    <section class="sidebar-section export-panel" id="export-panel" aria-label="Export files" hidden>
       <label for="export-scope">Geometry export scope</label>
       <select id="export-scope" disabled><option value="all">Entire model</option><option value="visible">Visible layers</option></select>
       <p id="export-scope-note" class="subtle" aria-live="polite">Build a model to export geometry.</p>

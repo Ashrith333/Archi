@@ -47,3 +47,14 @@ explicit project access, and build browser assets for the repository base path.
 Do not point a public Pages build at the local prototype or ship an API key
 in a public asset. Validate the actual hosted upload, edit, and download path
 before inviting users.
+
+## Simplified workspace interaction
+
+Before a model exists, the workspace offers only **Upload a drawing** and
+**Describe a model**. The model viewer and object tools appear only after a
+model builds. In a project, the header opens Layers, History, or Export as
+needed; Layer and Export views share one inspector. Use **New model** to show
+the source options without discarding the current geometry. The model editor
+shows the instruction first and reveals the exact edit fields on request or
+when there is a reviewed change ready to apply. Section and Measure do not
+stack their controls.

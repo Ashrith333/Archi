@@ -30,3 +30,34 @@ label{display:block;font-size:11px;font-weight:680;margin:8px 0 4px}button,input
 .measure-fields select{width:100%;min-width:0}
 #measure-status[data-error=true]{color:#7e2419}
 @media(max-width:720px){.measure-fields{grid-template-columns:1fr 1fr}}
+
+/* Show the starting decision first; keep modeling tools out of the empty state. */
+.workspace-command{font-size:12px;padding:7px 10px;white-space:nowrap}
+.workspace-command[aria-expanded=true]{background:var(--tint);border-color:var(--accent);color:var(--accent-deep)}
+.workspace-command.primary[aria-expanded=true]{background:var(--accent-deep);color:white}
+.onboarding-heading p{margin-top:6px;color:var(--muted);font-size:14px}
+.start-modes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.start-modes button[aria-pressed=true]{background:var(--tint);border-color:#90b6a6}
+.source-form-note{margin:0 0 6px!important}
+#source-section .brief-tools{padding-top:0;border-top:0;margin-top:8px}
+.exact-edit-panel{margin-top:12px}
+.exact-edit-panel .exact-edit{margin-top:6px;border-top:0;padding-top:0}
+body[data-stage=start] .workspace-layout{display:grid;grid-template-columns:minmax(0,600px);justify-content:center;gap:10px;margin:clamp(24px,9vh,90px) auto;padding:0 16px}
+body[data-stage=start] .workflow,body[data-stage=start] .canvas-panel{grid-row:auto;width:100%}
+body[data-stage=start] .sidebar-head{padding:26px 24px 15px}
+body[data-stage=start] .sidebar-head h1{font-size:30px;letter-spacing:-.045em;margin-top:0}
+body[data-stage=start] .source-section{padding:16px 24px 24px}
+body[data-stage=start] .assistant-section,body[data-stage=start] .inspector,body[data-stage=start] .canvas-head,body[data-stage=start] .view{display:none}
+body[data-stage=start] .model-info{padding:9px 17px}
+body[data-stage=model] .onboarding-heading{display:none}
+body[data-stage=model] .workflow .sidebar-section:first-of-type{border-top:0}
+body[data-stage=model] .canvas-head h2{margin:0}
+body[data-stage=model] .workspace-layout[data-inspector=closed]{grid-template-columns:minmax(230px,277px) minmax(0,1fr)}
+@media(max-width:700px){
+  body[data-stage=model] .top-divider{display:none}
+  body[data-stage=model] .appbar-inner{flex-wrap:wrap;height:auto;padding:10px 12px 8px}
+  body[data-stage=model] .top-actions{width:100%;margin-left:0;gap:6px}
+  body[data-stage=model] .workspace-command{padding:5px 8px}
+  body[data-stage=model] .workflow{order:2}
+}
+body[data-stage=start] .canvas-panel:has(#status[data-idle=true]){display:none}
