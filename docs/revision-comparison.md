@@ -49,3 +49,25 @@ measured authoring profile and its declared height annotations from figures
 derived from the saved revision. Neither a schedule nor native differences
 verify occupants, ventilation, code, accessibility, egress, or site survey.
 The schedule itself is not exported or applied by this view.
+
+## See where a plan cut changed
+
+On a rectangular CAD project, choose two saved revisions in **History →
+Compare geometry** and select **Show plan overlay**. The cut is at a local
+Z height in millimetres; the view looks down with north up. The muted outline
+is the selected **From** cut. Green shows material occupied only in the
+**Compare with** cut; magenta shows material occupied only in **From**. **Focus changes**
+zooms to changed contours without changing the cut or saved model.
+
+The overlay cuts both native CAD models with the same plane and computes
+two directional occupied-area differences. It is not a whole-model
+projection, colour-coded layer list, or volume indication. A plane above a
+moved doorway can show no changes even though the 3D comparison detects
+them. Separate 3D totals still use the existing **Compare** action. A cut
+on an existing CAD face, or outside either saved model, is rejected; choose
+a slightly different height. Layer visibility does not change this result.
+The initial overlay supports 2D horizontal cuts on rectangular projects,
+not courtyard profiles, other axes, or 3D overlay.
+
+The cut is read-only, uses only the explicitly selected pair, and does not
+reopen either revision as the working model or alter export history.

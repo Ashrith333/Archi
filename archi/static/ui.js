@@ -790,11 +790,111 @@ const compareDownload=$("compare-download");
 let compareLatest=null;
 let compareToken=0;
 let comparisonReport=null;
+let cutCompareSerial=0;
+let cutCompareViewport=null;
+const cutForm=$("compare-cut-form"), cutNote=$("compare-cut-status"), cutRun=$("compare-cut-run");
+const cutHeight=$("compare-cut-z"), cutSvg=$("compare-cut-svg"), cutZoom=$("compare-cut-zoom");
+const cutPaths=$("compare-cut-paths");
+function cutPairReady(){
+  return !!project&&!courtyardGraph()&&!!compareFrom.value&&!!compareTo.value&&compareFrom.value!==compareTo.value;
+}
+function clearCompareCut(){
+  cutCompareSerial++;
+  cutCompareViewport=null;
+  $("compare-cut-diagram").hidden=true;
+  cutSvg.removeAttribute("viewBox");
+  for(const name of ["fromRevision","toRevision","zMm","addedMm2","removedMm2"])delete cutSvg.dataset[name];
+  cutPaths.replaceChildren();
+  cutRun.disabled=!cutPairReady();
+  cutNote.textContent="";
+  cutNote.dataset.error="false";
+}
+function XYview(bounds){
+  const pad=Math.max(bounds[2]-bounds[0],bounds[3]-bounds[1],1)*.085;
+  return [bounds[0]-pad,bounds[1]-pad,bounds[2]-bounds[0]+2*pad,bounds[3]-bounds[1]+2*pad].join(" ");
+}
+function toggleCutZoom(focus){
+  if(!cutCompareViewport)return;
+  cutSvg.setAttribute("viewBox",XYview(focus&&cutCompareViewport.changed?cutCompareViewport.changed:cutCompareViewport.all));
+  cutZoom.setAttribute("aria-pressed",String(focus));
+  cutZoom.textContent=focus?"Show whole plan":"Focus changes";
+}
+cutZoom.addEventListener("click",()=>toggleCutZoom(cutZoom.getAttribute("aria-pressed")!=="true"));
+cutHeight.addEventListener("input",clearCompareCut);
+function presentCompareCut(data,pid,earlier,later,z){
+  const {before,added,removed,plane}=data;
+  const nonnegative=n=>Number.isFinite(n)&&n>=0;
+  if(data.id!==pid||data.from_revision!==earlier||data.to_revision!==later||
+    data.method!=="occt_xy_section_occupancy_difference"||data.units!=="mm2"||data.committed!==false||
+    plane?.axis!=="z"||plane.coordinate_mm!==z||plane.u_world_axis!=="x"||plane.v_world_axis!=="y"||
+    !nonnegative(data.after_area_mm2)||![before,added,removed].every(row=>nonnegative(row?.area_mm2)&&Array.isArray(row.regions)&&row.regions.length<=128)||
+    !before.regions.length)
+    throw Error("This overlay does not match the selected revisions or cut height.");
+  const paths=[], all=[Infinity,Infinity,-Infinity,-Infinity], changed=[...all];
+  const track=(extent,x,y)=>{
+    extent[0]=Math.min(extent[0],x);extent[1]=Math.min(extent[1],y);
+    extent[2]=Math.max(extent[2],x);extent[3]=Math.max(extent[3],y);
+  };
+  function drawGroup(kind,group){
+    let points=0;
+    for(const region of group.regions){
+      if(!Array.isArray(region.loops_mm)||!region.loops_mm.length||!Number.isFinite(region.area_mm2)||region.area_mm2<=0)
+        throw Error("The plan overlay contains an invalid region.");
+      const pathBits=[];
+      for(const loop of region.loops_mm){
+        points+=Array.isArray(loop)?loop.length:0;
+        if(!Array.isArray(loop)||loop.length<4||points>8192||!loop.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<=1e6))||
+          loop[0][0]!==loop.at(-1)[0]||loop[0][1]!==loop.at(-1)[1])
+          throw Error("The plan overlay contains invalid closed linework.");
+        for(const [x,y] of loop){track(all,x,-y);if(kind!=="before")track(changed,x,-y);}
+        pathBits.push("M "+loop.map(([x,y])=>x+" "+(-y)).join(" L ")+" Z");
+      }
+      const path=document.createElementNS("http://www.w3.org/2000/svg","path");
+      path.setAttribute("d",pathBits.join(" "));
+      path.setAttribute("fill-rule","evenodd");
+      path.setAttribute("vector-effect","non-scaling-stroke");
+      path.dataset.kind=kind;
+      paths.push(path);
+    }
+  }
+  drawGroup("before",before);drawGroup("removed",removed);drawGroup("added",added);
+  const different=added.area_mm2>0||removed.area_mm2>0;
+  if(different!==changed.every(Number.isFinite))throw Error("The plan cut has no matching changed contours.");
+  cutPaths.replaceChildren(...paths);
+  cutCompareViewport={all,changed:different?changed:null};
+  const {dataset}=cutSvg;
+  dataset.fromRevision=earlier;dataset.toRevision=later;dataset.zMm=z;
+  dataset.addedMm2=added.area_mm2;dataset.removedMm2=removed.area_mm2;
+  const f=new Intl.NumberFormat(undefined,{maximumFractionDigits:8});
+  cutNote.textContent=`r${earlier} → r${later} · Z ${f.format(z)} mm · `+(different?
+    `Added ${f.format(added.area_mm2/1e6)} m² · Removed ${f.format(removed.area_mm2/1e6)} m²`:
+    "No occupied area changes at this height.");
+  $("compare-cut-svg-title").textContent=cutNote.textContent;
+  cutZoom.hidden=!different;
+  toggleCutZoom(false);
+  $("compare-cut-diagram").hidden=false;
+}
+cutForm.addEventListener("submit",async event=>{
+  event.preventDefault();if(busy||!cutPairReady()||cutRun.disabled||!cutHeight.checkValidity())return;
+  const earlier=Number(compareFrom.value), later=Number(compareTo.value), pid=project.id, z=cutHeight.valueAsNumber;
+  clearCompareCut();const token=++cutCompareSerial;
+  cutRun.disabled=true;cutNote.textContent="Cutting both saved CAD revisions…";
+  const q=new URLSearchParams({from_revision:earlier,to_revision:later,coordinate_mm:z});
+  try{
+    const result=await request(route("/compare-section")+"?"+q);
+    if(token!==cutCompareSerial||project?.id!==pid||earlier!==Number(compareFrom.value)||
+      later!==Number(compareTo.value)||z!==cutHeight.valueAsNumber)return;
+    presentCompareCut(result,pid,earlier,later,z);
+  }catch(error){
+    if(token===cutCompareSerial){cutNote.textContent=error.message;cutNote.dataset.error="true";}
+  }finally{if(token===cutCompareSerial)cutRun.disabled=!cutPairReady();}
+});
 function compareNote(message,error=false){
   compareStatus.textContent=message;compareStatus.dataset.error=String(error);
 }
 function clearCompare(){
   compareToken++;
+  clearCompareCut();
   comparisonReport=null;compareDownload.hidden=true;
   compareLayers.replaceChildren();compareLayers.hidden=true;
   compareSchedule.replaceChildren();compareSchedule.hidden=true;
@@ -953,6 +1053,8 @@ async function load(data){
   layerLockSay("");
   courtyardReview=null;
   const courtyard=Boolean(courtyardGraph(data));
+  $("compare-cut").hidden=courtyard;
+  if(reset)cutHeight.value="1000";
   for(const id of ["exact-edit-panel","partition-tools","restore-tools"])$(id).hidden=courtyard;
   $("plan-form").hidden=courtyard&&!courtyardCanEdit(data);
   $("project-rules").hidden=courtyard&&!data.project_features?.exterior_rules;

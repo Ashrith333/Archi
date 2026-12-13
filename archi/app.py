@@ -321,6 +321,22 @@ def revision_compare_query(raw):
     return int(before),int(after)
 
 
+def compare_section_query(raw):
+    try:
+        query=parse_qs(raw,keep_blank_values=True,strict_parsing=True,
+                       errors="strict",max_num_fields=3)
+    except ValueError:
+        raise InputError("Use two saved revisions and one plan-cut Z coordinate.") from None
+    if set(query)!={"from_revision","to_revision","coordinate_mm"} or any(len(v)!=1 for v in query.values()):
+        raise InputError("Use exactly one from_revision, to_revision and coordinate_mm.")
+    first,second,z=(query[k][0] for k in ("from_revision","to_revision","coordinate_mm"))
+    if not all(re.fullmatch(r"[1-9][0-9]{0,10}",v) for v in (first,second)) or first==second:
+        raise InputError("Choose two distinct positive saved revision numbers.")
+    if not SECTION_DECIMAL.fullmatch(z) or not -1_000_000<=float(z)<=1_000_000:
+        raise InputError("Enter a finite local Z coordinate in millimetres.")
+    return int(first),int(second),float(z)
+
+
 def saved_revision_comparison(root,pid,before,after):
     """Pinned native comparison shared by GET and chat. Caller holds LOCK."""
     from revision_diff import compare_revisions
@@ -1588,7 +1604,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare|rules|layer-locks|underlay/(?:propose|apply)|context|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|context|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -1638,6 +1654,18 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     _,_,result=saved_revision_comparison(self.server.data,pid,before,after)
                 self.json(result); return
+            if action=="compare-section":
+                self.no_get_body()
+                before,after,z=compare_section_query(u.query)
+                from revision_section import compare_sections
+
+                with LOCK:
+                    old=read_project_revision(self.server.data,pid,before)["model"]
+                    new=read_project_revision(self.server.data,pid,after)["model"]
+                    if is_courtyard(old) or is_courtyard(new):
+                        raise InputError("The plan-cut overlay currently supports rectangular CAD projects only.")
+                    result=compare_sections(solids(old),solids(new),from_revision=before,to_revision=after,z_mm=z)
+                self.json({"id":pid,**result}); return
             if not action:
                 self.no_get_body()
                 requested=open_revision_query(u.query)

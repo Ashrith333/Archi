@@ -411,6 +411,25 @@
         <div id="compare-schedule" class="compare-schedule" hidden></div>
         <ul id="compare-layers" class="compare-results" hidden></ul>
         <button id="compare-download" type="button" hidden>Download geometry report</button>
+        <section id="compare-cut" class="compare-cut" aria-labelledby="compare-cut-title" hidden>
+          <h4 id="compare-cut-title">See changes on a plan cut</h4>
+          <p class="subtle">Shows changes only at the chosen height in both saved models, not total volume. North is up.</p>
+          <form id="compare-cut-form" class="compare-fields">
+            <div><label for="compare-cut-z">Cut height (Z, mm)</label><input id="compare-cut-z" type="number" value="1000" step="any" min="-1000000" max="1000000" required></div>
+            <button id="compare-cut-run" type="submit" disabled>Show plan overlay</button>
+          </form>
+          <p id="compare-cut-status" role="status" aria-live="polite" class="subtle"></p>
+          <div id="compare-cut-diagram" hidden>
+            <ul class="compare-cut-legend" aria-label="Plan overlay legend">
+              <li data-kind="before">From-revision cut</li><li data-kind="added">Added material</li><li data-kind="removed">Removed material</li>
+            </ul>
+            <svg id="compare-cut-svg" role="img" aria-labelledby="compare-cut-svg-title">
+              <title id="compare-cut-svg-title">Saved revisions plan-cut geometry</title>
+              <g id="compare-cut-paths"></g>
+            </svg>
+            <button id="compare-cut-zoom" type="button" aria-pressed="false">Focus changes</button>
+          </div>
+        </section>
       </details>
     </section>
     <section class="sidebar-section export-panel" id="export-panel" aria-label="Export files" hidden>
