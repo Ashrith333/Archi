@@ -114,13 +114,17 @@ close the old opening and open the new one. Room names, uses and
 the separately saved site approach stay unchanged. Extra tasks such
 as swapping rooms aren't part of an entrance move.
 
-A courtyard may have two separately named windows on the same exterior
-wall. Review each new aperture against the clear space beside the other
-window and entrance. An existing frame stays attached to its named
-opening, even when the new mark sorts earlier. The plan and native
-handoff distinguish both actual voids from above-cut projections.
+A courtyard may have up to four individually named windows across
+exterior walls, at most two on a single wall. Review each new aperture
+against clearances to the other openings on its own wall. The project's
+one supported timber grid and optional glass stay attached to their exact
+mark, even when another mark sorts earlier. The plan distinguishes cut
+voids from overhead projections. If different window faces are not
+already shown in the approach or entry elevation, the gallery adds their
+actual cardinal elevations (C411 north through C414 west). Previous
+one-face C403 sheets remain available at their saved revisions.
 
-With two reviewed windows on one wall, ask `Move both windows on the
+With exactly two reviewed windows on the target wall, ask `Move both windows on the
 north wall 150 mm east` (use the actual host and an along-wall direction).
 The review names both marks and their old and new stations. A frame
 moves with its named window. If either new location violates clearances

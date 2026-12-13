@@ -42,8 +42,9 @@ def denominator(model):
         l+=2*o
         b+=2*o
     views=((l,b),(b,h),(l,h))
+    depth_limit=176 if len({w["host"] for w in model.get("windows",[])})>1 else VIEW_DEPTH_MM
     for n in (50,100,200):
-        if all(w<=VIEW_WIDTH_MM*n and z<=VIEW_DEPTH_MM*n for w,z in views):
+        if all(w<=VIEW_WIDTH_MM*n and z<=depth_limit*n for w,z in views):
             return n
     raise InputError("The courtyard does not fit the supported A3 drawing scales at 100% print size.")
 

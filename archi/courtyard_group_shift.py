@@ -7,6 +7,7 @@ from courtyard_ring import CourtyardError, solids, validate_graph
 from model import mesh_data
 from revision_diff import compare_revisions
 from window_assembly import layer_id
+from courtyard_glazing import pane_ids
 
 _NUM=r"([0-9]{1,5}(?:\.[0-9]{1,4})?)\s*(mm|cm|m|in|ft)"
 _MOVE_TAIL=rf"{_NUM}\s+(east|west|north|south)\s*\.?"
@@ -15,13 +16,17 @@ _FOLLOW_UP=re.compile(rf"(?:please\s+)?move\s+them\s+another\s+{_MOVE_TAIL}",re.
 _FACTORS={"mm":1,"cm":10,"m":1000,"in":Decimal("25.4"),"ft":Decimal("304.8")}
 
 
+def windows_on_host(graph,host):
+    return sorted((w for w in graph.get("windows",[]) if w["host"]==host),key=lambda row:row["id"])
+
+
 def group_context(graph,operation):
     """No remembered pronoun unless the last typed group still exactly matches."""
     if not isinstance(operation,dict) or operation.get("type")!="courtyard_window_group_move":
         return None
-    rows=graph.get("windows",[])
     members=operation.get("members")
     host=operation.get("host")
+    rows=windows_on_host(graph,host)
     shift=operation.get("delta_mm")
     if (not isinstance(members,list) or len(members)!=2 or len(rows)!=2
             or type(shift) not in (float,int) or not -30000<=shift<=30000 or shift==0):
@@ -55,8 +60,8 @@ def _resolve(model,instruction,previous):
         value,unit,direction=m.groups()
     else:
         raise CourtyardError("Name the pair, e.g. Move both windows on the north wall 150 mm east.")
-    rows=model.get("windows",[])
-    if len(rows)!=2 or any(row["host"]!=host for row in rows):
+    rows=windows_on_host(model,host)
+    if len(rows)!=2:
         raise CourtyardError("Place exactly two reviewed windows on the named wall first.")
     along=("east","west") if rows[0]["axis"]=="x" else ("north","south")
     direction=direction.lower()
@@ -71,9 +76,10 @@ def _resolve(model,instruction,previous):
 def prepare_group(model,instruction,*,previous=None):
     baseline=validate_graph(model)
     host,delta=_resolve(baseline,instruction,previous)
-    rows=baseline["windows"]
+    rows=windows_on_host(baseline,host)
     changed=[{**row,"center_mm":row["center_mm"]+delta} for row in rows]
-    candidate=validate_graph({**baseline,"windows":changed})
+    by_mark={row["id"]:row for row in changed}
+    candidate=validate_graph({**baseline,"windows":[by_mark.get(row["id"],row) for row in baseline["windows"]]})
     op={"type":"courtyard_window_group_move","host":host,"delta_mm":delta,
         "members":[{"opening":old["id"],"from_mm":old["center_mm"],"to_mm":new["center_mm"]}
                    for old,new in zip(rows,changed)]}
@@ -83,8 +89,10 @@ def prepare_group(model,instruction,*,previous=None):
 def preview_group(baseline,candidate,op,revision):
     host=op["host"]
     before,after=solids(baseline),solids(candidate)
-    from courtyard_glazing import pane_specs
-    keys=[host,*[layer_id(o["opening"]) for o in candidate.get("window_assemblies",[])],*pane_specs(candidate)]
+    members={row["opening"] for row in op["members"]}
+    # The single optional frame and panes on another facade do not move.
+    keys=[host,*[layer_id(o["opening"]) for o in candidate.get("window_assemblies",[]) if o["opening"] in members],
+          *[pane for row in candidate.get("glazing",[]) if row["opening"] in members for pane in pane_ids(row["opening"])]]
     flow=compare_revisions({k:before[k] for k in keys},{k:after[k] for k in keys},
                            from_revision=revision,to_revision=revision)
     by_layer={n["layer"]:{"method":flow["method"],**n} for n in flow["layers"]}

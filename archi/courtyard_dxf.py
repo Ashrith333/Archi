@@ -111,7 +111,9 @@ def write_courtyard_plan(model,path,revision):
     for portal in g["portals"]:
         lo,hi=portal["station_mm"]
         opening_dim(portal["axis"],walls[portal["host"]],lo,hi)
-    for i,w in enumerate(g.get("windows",[])):
+    windows=g.get("windows",[])
+    n_windows=len(windows)
+    for i,w in enumerate(windows):
         x,y,X,Y=walls[w["host"]]
         a,b=w["center_mm"]-w["width_mm"]/2,w["center_mm"]+w["width_mm"]/2
         opening_dim(w["axis"],(x,y,X,Y),a,b,index=1)
@@ -141,16 +143,23 @@ def write_courtyard_plan(model,path,revision):
         else:
             status="TRUE CUT MATERIAL"
         text(f"{frame['opening']} TIMBER-GRID FRAME | {status} | "+("SEPARATE GLAZING SHEETS" if g.get("glazing") else "NO GLAZING"),
-             (0,D+(13 if len(g.get("windows",[]))==1 else 15)*text_height),notes)
+             (0,D+(11+2*n_windows)*text_height),notes)
         if g.get("glazing"):
             count=sum(layer.startswith("glazing_") for layer in cut["layer_area_mm2"])
             text(f"{frame['opening']} GLAZING | {count} OF 6 PANES SHOWN WHERE CUT; NO SEALS OR RATINGS",
-                 (0,D+(15 if len(g.get("windows",[]))==1 else 17)*text_height),notes)
+                 (0,D+(13+2*n_windows)*text_height),notes)
     if roof_rings:
         text("ROOM ROOF ABOVE CUT | DASHED EAVE AND INNER EDGE | ROOF DOES NOT COVER THE WALK OR OPEN COURT",
-             (0,D+21*text_height),notes)
-    doc.set_modelspace_vport(height=D+(32 if roof_rings else 26 if g.get("glazing") else 18)*text_height,
-                            center=(L/2,D/2+(6 if g.get("glazing") else 4)*text_height))
+             (0,D+max(21,15+2*n_windows)*text_height),notes)
+    extra=32 if roof_rings else 26 if g.get("glazing") else 18
+    center=6 if g.get("glazing") else 4
+    if n_windows>2:
+        last=(max(21,15+2*n_windows) if roof_rings else 13+2*n_windows if g.get("glazing")
+              else 11+2*n_windows if g.get("window_assemblies") else 9+2*n_windows)
+        growth=max(0,last+3-(center+extra/2))
+        extra+=growth
+        center+=growth/2
+    doc.set_modelspace_vport(height=D+extra*text_height,center=(L/2,D/2+center*text_height))
     doc.saveas(path,fmt="asc")
     verify_courtyard_plan(path,expected_dims,roof_rings)
 

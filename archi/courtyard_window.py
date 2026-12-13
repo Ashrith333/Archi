@@ -1,4 +1,4 @@
-"""Exact one or two exterior courtyard apertures on one shared host."""
+"""Exact exterior courtyard apertures with independently bounded hosts."""
 from decimal import Decimal
 import math
 import re
@@ -8,7 +8,8 @@ import courtyard_ring as ring
 
 CLEARANCE_MM=75
 MIN_DIMENSION_MM=300
-WINDOW_CAP=2
+WINDOW_CAP=4
+WINDOW_HOST_CAP=2
 _MARK=re.compile(r"W[0-9]{1,4}")
 FIELDS={"id","host","axis","center_mm","width_mm","height_mm","sill_mm"}
 _NUM=r"([0-9]{1,5}(?:\.[0-9]{1,4})?)\s*(mm|cm|m|in|ft)"
@@ -80,17 +81,21 @@ def validate_window(graph,row):
 
 def validate_windows(graph,rows):
     if not isinstance(rows,list) or not 1<=len(rows)<=WINDOW_CAP:
-        raise ring.CourtyardError("Use one or two reviewed courtyard windows.")
+        raise ring.CourtyardError("Use one to four reviewed courtyard windows.")
     items=sorted((validate_window(graph,row) for row in rows),key=lambda row:row["id"])
     if len({row["id"] for row in items})!=len(items):
         raise ring.CourtyardError("Each courtyard window needs a distinct W mark.")
-    if len({row["host"] for row in items})!=1:
-        raise ring.CourtyardError("Both courtyard windows must be on the same exterior wall.")
-    if len(items)==2:
-        left,right=sorted(items,key=lambda row:row["center_mm"])
-        gap=right["center_mm"]-right["width_mm"]/2-left["center_mm"]-left["width_mm"]/2
-        if gap<CLEARANCE_MM:
-            raise ring.CourtyardError(f"Keep at least {CLEARANCE_MM} mm between courtyard window aperture stations.")
+    hosts={}
+    for row in items:
+        hosts.setdefault(row["host"],[]).append(row)
+    if any(len(rows)>WINDOW_HOST_CAP for rows in hosts.values()):
+        raise ring.CourtyardError("Keep at most two courtyard windows on each exterior wall.")
+    for rows_on_host in hosts.values():
+        ordered=sorted(rows_on_host,key=lambda row:row["center_mm"])
+        for left,right in zip(ordered,ordered[1:]):
+            gap=right["center_mm"]-right["width_mm"]/2-left["center_mm"]-left["width_mm"]/2
+            if gap<CLEARANCE_MM:
+                raise ring.CourtyardError(f"Keep at least {CLEARANCE_MM} mm between courtyard window aperture stations on the same wall.")
     return items
 
 
@@ -98,7 +103,7 @@ def apply_window(graph, request):
     old=ring.validate_graph(graph)
     rows=old.get("windows",[])
     if len(rows)>=WINDOW_CAP:
-        raise ring.CourtyardError("This release supports two courtyard windows.")
+        raise ring.CourtyardError("This release supports four courtyard windows.")
     row=validate_window(old,request)
     candidate=ring.validate_graph({**old,"windows":validate_windows(old,[*rows,row])})
     return candidate,{

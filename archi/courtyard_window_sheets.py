@@ -11,6 +11,7 @@ from courtyard_roof_views import ROOF_FILL, ROOF_STROKE, draw_plan_edge, draw_el
 
 WINDOW_PROJECTION=(.65,.32,.19)
 CUT_Z=1000
+HOST_SHEETS={"C411":"north","C412":"east","C413":"south","C414":"west"}
 
 
 def catalogue(model,design):
@@ -20,9 +21,14 @@ def catalogue(model,design):
             ("C401",f"{approach.title()} approach elevation")]
     if entry!=approach:
         result.append(("C402",f"{entry.title()} entrance elevation"))
-    host=model["windows"][0]["host"].removeprefix("outside_")
-    if host not in (approach,entry):
-        result.append(("C403",f"{host.title()} window elevation"))
+    hosts={aperture["host"].removeprefix("outside_") for aperture in model["windows"]}
+    if len(hosts)==1:
+        host,=hosts
+        if host not in (approach,entry):
+            result.append(("C403",f"{host.title()} window elevation"))
+    else:
+        result.extend((sid,f"{side.title()} window elevation") for sid,side in HOST_SHEETS.items()
+                      if side in hosts-{approach,entry})
     return result
 
 
@@ -72,6 +78,11 @@ def render(model,design,out,revision):
     frame_layer=frame_view["paths"][0]["layer"] if frame_view is not None else None
     apertures=g["windows"]
     host=apertures[0]["host"].removeprefix("outside_")
+    hosts={aperture["host"] for aperture in apertures}
+    multiple_hosts=len(hosts)>1
+    owner=g["window_assemblies"][0]["opening"] if g.get("window_assemblies") else None
+    frame_host=next((w["host"].removeprefix("outside_") for w in apertures if w["id"]==owner),None)
+    rect_by_id={row["id"]:row["rect_mm"] for row in g["walls"]}
     marks=[(open_,window_plan_interpretation(open_),
             open_["center_mm"]-open_["width_mm"]/2,open_["center_mm"]+open_["width_mm"]/2) for open_ in apertures]
     multiple=len(marks)>1
@@ -109,8 +120,8 @@ def render(model,design,out,revision):
         if row["id"].startswith("floor_"):
             _rect(c,x,y,k,row["rect_mm"],SLAB)
     _section_material(c,sections["z"],x,y,k)
-    host_rect=next(row["rect_mm"] for row in g["walls"] if row["id"]==apertures[0]["host"])
     for aperture,interpretation,a_w,b_w in marks:
+        host_rect=rect_by_id[aperture["host"]]
         if aperture["axis"]=="x":
             plan_window=(a_w,host_rect[1],b_w,host_rect[3])
         else:
@@ -160,11 +171,14 @@ def render(model,design,out,revision):
                  f"CT open court {A-a:g} x {B-b:g}  |  walk {w:g} clear  |  5 portals each {d['door_width']:g} clear")
     c.drawString(235*PT,249*PT,f"Entry: {g['input']['entry_side']} exterior wall")
     for i,(aperture,interpretation,_,_) in enumerate(marks):
-        c.drawString((16+195*i)*PT,41*PT,
-                     f"{aperture['id']} on {host} wall: {interpretation}; {aperture['width_mm']:g} mm wide at station {aperture['center_mm']:g} mm.")
+        label=f"{aperture['id']} on {aperture['host'].removeprefix('outside_')} wall: {interpretation}; {aperture['width_mm']:g} mm wide at station {aperture['center_mm']:g} mm."
+        if multiple_hosts:
+            c.drawString((16+195*(i%2))*PT,(243-5*(i//2))*PT,label)
+        else:
+            c.drawString((16+195*i)*PT,41*PT,label)
     if frame_layer:
         frame_plan="Timber-grid material shown where cut" if frame_layer in sections["z"]["layer_area_mm2"] else "Timber grid does not intersect this cut"
-        c.drawString(250*PT,(245 if multiple else 41)*PT,frame_plan)
+        c.drawString((16 if multiple_hosts else 250)*PT,(233 if multiple_hosts else 245 if multiple else 41)*PT,frame_plan)
     c.showPage()
     if roof:
         y=VIEW_BOTTOM
@@ -189,14 +203,14 @@ def render(model,design,out,revision):
     entry=g["input"]["entry_side"]
     index=catalogue(g,design)
     for sid,name in index[3:]:
-        side={"C401":approach,"C402":entry,"C403":host}[sid]
+        side={"C401":approach,"C402":entry,"C403":host,**HOST_SHEETS}[sid]
         direction,key,reflect=DIRECTIONS[side]
         width=d[key]
         basis={"unknown":"default south; approach not specified","assumed":"assumed approach",
                "user_confirmed":"approach confirmed by user"}[design["approach_basis"]] if sid=="C401" else ("actual entrance side" if sid=="C402" else "actual window host")
         suffix=(" | Actual entry shown on C402" if side!=entry and entry!=approach else
                 " | Entry shown on C401" if side!=entry else " | One exterior entry opening")
-        if multiple and side==host and frame_view is not None:
+        if multiple and side==frame_host and frame_view is not None:
             suffix+=" | Timber grid and separate glazing sheets" if glazed_mark else " | Timber-grid frame: six open panes"
         title(sid,name,f"Exterior view | {direction} | {basis}"+suffix+(" | Room roof silhouette" if roof else ""))
         _rect(c,x,ffl,k,(0,-S,width,0),SLAB)
@@ -215,8 +229,10 @@ def render(model,design,out,revision):
             outline.lineTo(x+u*k,ffl+z*k)
         outline.close()
         viewed=[]
-        if side==host:
+        if "outside_"+side in hosts:
             for aperture,_,lo,hi in marks:
+                if aperture["host"]!="outside_"+side:
+                    continue
                 if reflect:
                     lo,hi=width-hi,width-lo
                 sill=aperture["sill_mm"]
@@ -225,7 +241,7 @@ def render(model,design,out,revision):
                 viewed.append((aperture,lo,hi,sill,wy))
         c.setStrokeColorRGB(*INK); c.setFillColorRGB(*WALL); c.setLineWidth(.45)
         c.drawPath(outline,stroke=1,fill=1,fillMode=0)
-        if side==host and frame_view is not None:
+        if side==frame_host and frame_view is not None:
             frame_path=c.beginPath()
             for ring in frame_view["paths"]:
                 pts=[(x+(width-u if reflect else u)*k,ffl+z*k) for u,z in ring["points_mm"]]
@@ -235,7 +251,7 @@ def render(model,design,out,revision):
                 frame_path.close()
             c.setStrokeColorRGB(*FRAME_STROKE); c.setFillColorRGB(*FRAME_FILL)
             c.drawPath(frame_path,stroke=1,fill=1,fillMode=0)
-        if side==host and panes:
+        if side==frame_host and panes:
             c.saveState()
             c.setStrokeColorRGB(*GLASS); c.setFillColorRGB(*GLASS); c.setLineWidth(.45); c.setFillAlpha(.36)
             for (px,py,z),(dx,dy,dz) in panes.values():
@@ -251,8 +267,8 @@ def render(model,design,out,revision):
             if reflect:
                 e,E=width-E,width-e
             c.drawString(16*PT,41*PT,f"Entry {E-e:g} wide x {p['height_mm']:g} high | Center {(e+E)/2:g} from view left")
-        if side==host:
-            if frame_view is not None and not multiple:
+        if viewed:
+            if side==frame_host and frame_view is not None and not multiple:
                 c.drawString(235*PT,36*PT,"Timber-grid frame with six inset glazing sheets" if glazed_mark else "Timber-grid frame: six open panes")
             for i,(aperture,lo,hi,sill,wy) in enumerate(viewed):
                 c.drawString((16+195*i)*PT,36*PT,

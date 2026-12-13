@@ -111,7 +111,7 @@ class CourtyardTwoWindows(unittest.TestCase):
         pdf3=self.call(at+'/export/drawing-set?revision=3')
         dxf3=self.signature(self.parse(self.call(at+'/export/dxf?revision=3')))
         frozen=self.snapshot()
-        for instruction in (CLOSE,NEW.replace('W21','W64'),NEW.replace('east wall','north wall'),
+        for instruction in (CLOSE,NEW.replace('W21','W64'),NEW.replace('east wall','north wall').replace('567 cm','24 cm'),
                             NEW.replace('567 cm','4090 mm')):
             self.reject(chat+'/propose',{'revision':3,'instruction':instruction},422)
         req={'revision':3,'instruction':NEW}
