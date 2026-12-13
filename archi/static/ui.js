@@ -98,18 +98,19 @@ function updateExports(){
   const scoped=exportScope.value==="visible";
   const available=project.export_formats||FORMAT_FALLBACK;
   exportScope.disabled=!layerData.length;
-  for(const format of ["step","3dm","glb","pdf"]){
+  for(const format of ["step","3dm","glb","dxf","dxf-model","pdf"]){
+    const fullOnly=format==="pdf"||format==="dxf"||format==="dxf-model";
     const link=$("export-"+format);
-    const enabled=available.includes(format)&&(format==="pdf"||!scoped||visible.length>0);
+    const enabled=available.includes(format)&&(fullOnly||!scoped||visible.length>0);
     link.setAttribute("aria-disabled",String(!enabled));
     if(!enabled){link.removeAttribute("href");continue;}
     let href=route("/export/"+format)+"?revision="+project.revision;
-    if(scoped&&format!=="pdf")href+="&layers="+visible.map(encodeURIComponent).join(",");
+    if(scoped&&!fullOnly)href+="&layers="+visible.map(encodeURIComponent).join(",");
     link.href=href;
   }
-  $("export-scope-note").textContent=!scoped?"Geometry: all layers. PDF: entire model.":
-    visible.length?`Geometry: ${visible.length} visible layer${visible.length===1?"":"s"}. PDF: entire model.`:
-    "No visible layers. Show a layer or choose Entire model. PDF still uses the entire model.";
+  $("export-scope-note").textContent=!scoped?"Geometry: all layers. PDF and DXF: entire model.":
+    visible.length?`Geometry: ${visible.length} visible layer${visible.length===1?"":"s"}. PDF and DXF: entire model.`:
+    "No visible layers. Show a layer or choose Entire model. PDF and DXF still use the entire model.";
 }
 exportScope.addEventListener("change",updateExports);
 function status(message,error=false){$("status").textContent=message;$("status").dataset.error=error;}
@@ -165,7 +166,10 @@ function action(form,message,fn){
 function resetResolution(){$("conflict-resolution").hidden=true;$("door-width-source").value="";}
 $("pdf-file").addEventListener("change",resetResolution);
 action("upload-form","Reading drawings and building solids…",body=>{
-  sourceTitle=body.get("pdf")?.name?.replace(/\.pdf$/i,"").replaceAll("_"," ")||"Drawing project";
+  const file=body.get("pdf");
+  const isDxf=/\.dxf$/i.test(file?.name||"");
+  sourceTitle=file?.name?.replace(/\.(?:pdf|dxf)$/i,"").replaceAll("_"," ")||"Drawing project";
+  if(isDxf){body.delete("pdf");body.delete("door_width_source");body.set("dxf",file);}
   return request("/api/projects",{method:"POST",body});
 });
 action("edit-form","Regenerating scoped geometry…",()=>send(route("/edit"),{opening:$("opening").value,delta_mm:Number($("delta").value),revision:project.revision}));

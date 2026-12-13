@@ -46,7 +46,10 @@ python -m unittest discover -s tests -v
   It sends extracted text to the API and can incur charges. Do not enable it on
   confidential drawings without permission. No API calls occur by default.
 
-Archi does not support arbitrary PDFs, native Revit/Grasshopper interoperability,
+Native editable 2D DXF plan export and a bounded DXF re-import profile are documented
+in the [DXF handoff guide](docs/dxf-handoff.md).
+
+Archi does not support arbitrary PDFs or DXFs, native Revit/Grasshopper interoperability,
 or construction-grade documents yet. The local service has no account or tenant
 isolation; do not expose it publicly. Third-party benchmark materials and
 credentials are not part of this repository.

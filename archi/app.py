@@ -8,14 +8,16 @@ from urllib.parse import parse_qs, urlsplit
 from model import (InputError, LAYER_LABELS, export_all, export_formats, export_rhino,
                    export_step, glb, layer_catalog, parse, solids, validate)
 from intent import parse_move
+from dxf_import import parse_dxf
+from dxf_export import write_dxf_plan, write_dxf_exchange
 
 LIMIT=12*1024*1024
 APP=Path(__file__).resolve().parent
 LOCK=threading.RLock()
-EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","application/pdf"),"glb":("model.glb","model/gltf-binary"),"mesh":("mesh.json","application/json"),"3dm":("model.3dm","application/octet-stream")}
+EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","application/pdf"),"glb":("model.glb","model/gltf-binary"),"mesh":("mesh.json","application/json"),"3dm":("model.3dm","application/octet-stream"),"dxf":("archi-plan.dxf","application/dxf"),"dxf-model":("archi-envelope-v1.dxf","application/dxf")}
 
 def capabilities(revision):
-    return {**revision, "layers": layer_catalog(), "export_formats": export_formats()}
+    return {**revision, "layers": layer_catalog(), "export_formats": export_formats() + ["dxf", "dxf-model"]}
 
 def export_query(raw, current_revision, kind):
     try:
@@ -106,25 +108,32 @@ class Handler(BaseHTTPRequestHandler):
         return d
     def upload(self):
         if self.headers.get_content_type()!="multipart/form-data":
-            raise InputError("Upload a multipart PDF in the pdf field.")
+            raise InputError("Upload a multipart PDF in the pdf field or an ASCII DXF in the dxf field.")
         raw=self.body(LIMIT)
         field=BytesParser(policy=policy.default).parsebytes(b"Content-Type: "+self.headers["Content-Type"].encode()+b"\r\n\r\n"+raw)
-        parts=[p for p in field.iter_parts() if p.get_param("name",header="content-disposition")=="pdf"]
-        if len(parts)!=1: raise InputError("Supply exactly one PDF in the pdf field.")
-        data=parts[0].get_payload(decode=True)
-        if not data or not data.startswith(b"%PDF-"): raise InputError("File must be a valid PDF.")
-        resolution=[p.get_payload(decode=True) for p in field.iter_parts() if p.get_param("name",header="content-disposition")=="door_width_source"]
+        parts=[(p.get_param("name",header="content-disposition"),p) for p in field.iter_parts()]
+        drawing=[(name,part) for name,part in parts if name in ("pdf","dxf")]
+        if len(drawing)!=1: raise InputError("Supply exactly one PDF or ASCII DXF in the pdf or dxf field.")
+        kind,part=drawing[0]
+        data=part.get_payload(decode=True)
+        if not data: raise InputError("Drawing file is empty.")
+        resolution=[p.get_payload(decode=True) for name,p in parts if name=="door_width_source"]
         if len(resolution)>1 or resolution and resolution[0] not in (b"",b"A101",b"A201"):
             raise InputError("door_width_source must be A101 or A201.")
         source=resolution[0].decode("ascii") if resolution else None
-        try: model,warnings,planner=parse(data,source)
-        except InputError: raise
-        except RuntimeError: raise InputError("The PDF could not be read.") from None
+        if kind=="dxf":
+            if source: raise InputError("PDF door-width clarification does not apply to DXF.")
+            model,warnings,planner=parse_dxf(data)
+        else:
+            if not data.startswith(b"%PDF-"): raise InputError("File must be a valid PDF.")
+            try: model,warnings,planner=parse(data,source)
+            except InputError: raise
+            except RuntimeError: raise InputError("The PDF could not be read.") from None
         pid=uuid.uuid4().hex
         project=self.server.data/pid
         project.mkdir(mode=0o700)
         try:
-            d=commit(project,{"id":pid,"revision":1,"model":model,"warnings":warnings,"planner":planner,"source":{"sha256":hashlib.sha256(data).hexdigest()},"operation":{"type":"import"}})
+            d=commit(project,{"id":pid,"revision":1,"model":model,"warnings":warnings,"planner":planner,"source":{"sha256":hashlib.sha256(data).hexdigest(),"kind":kind},"operation":{"type":"import"}})
         except Exception:
             shutil.rmtree(project)
             raise
@@ -141,7 +150,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|export/(?:step|pdf|glb|mesh|3dm)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -153,12 +162,16 @@ class Handler(BaseHTTPRequestHandler):
                 kind=action.split("/")[1]
                 revision,layers=export_query(u.query,n,kind)
                 name,mime=EXPORTS[kind]
-                if kind=="3dm" or kind=="step" and layers is not None:
+                if kind in ("3dm","dxf","dxf-model") or kind=="step" and layers is not None:
                     model=read_rev(project,revision)["model"]
                     with LOCK, tempfile.TemporaryDirectory(prefix="archi-export-") as tmp:
                         path=Path(tmp)/name
                         if kind=="3dm":
                             export_rhino(model,layers or tuple(LAYER_LABELS),path,revision)
+                        elif kind=="dxf":
+                            write_dxf_plan(model,path)
+                        elif kind=="dxf-model":
+                            write_dxf_exchange(model,path)
                         else:
                             shapes=solids(model)
                             export_step({k:shapes[k] for k in layers},path)

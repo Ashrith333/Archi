@@ -22,10 +22,10 @@
     <div class="sidebar-head"><div class="tag">WORKFLOW</div><h1 id="workflow-title">Design assistant</h1></div>
     <section class="sidebar-section source-section" aria-label="Project source">
       <div class="section-title"><span class="step">01</span><h2>Drawing source</h2></div>
-      <p>Start from a dimensioned plan and opening schedule.</p>
+      <p>Start from a dimensioned PDF or an Archi-profile DXF plan.</p>
       <form id="upload-form">
-        <label for="pdf-file">Source PDF</label>
-        <input type="file" id="pdf-file" name="pdf" accept="application/pdf" required>
+        <label for="pdf-file">Source drawing</label>
+        <input type="file" id="pdf-file" name="pdf" accept=".pdf,.dxf,application/pdf,application/dxf,application/x-dxf" required>
         <div id="conflict-resolution" hidden>
           <label for="door-width-source">Resolve door width conflict</label>
           <select id="door-width-source" name="door_width_source"><option value="">Choose drawing authority</option><option value="A101">A101 plan width</option><option value="A201">A201 schedule width</option></select>
@@ -70,7 +70,7 @@
         <button id="view-front" type="button" aria-pressed="false" title="Front elevation view">Front</button>
       </div>
       <canvas id="geometry" width="1100" height="700" aria-label="Interactive solid preview. Use arrow keys or drag to rotate." tabindex="0"></canvas>
-      <div id="empty-view" class="empty-state"><div class="empty-symbol" aria-hidden="true"><svg viewBox="0 0 88 88" width="76" height="76" fill="none"><path d="M44 11 73 27v34L44 77 15 61V27L44 11Z" stroke="currentColor" stroke-width="1.5"/><path d="m15 27 29 17 29-17M44 44v33" stroke="currentColor" stroke-width="1.5"/><path d="M44 11v33m-29 17 29-17 29 17" stroke="currentColor" opacity=".35" stroke-dasharray="4 4"/></svg></div><strong>Make space for your drawing.</strong><span>Upload a PDF to see the generated solids here.</span></div>
+      <div id="empty-view" class="empty-state"><div class="empty-symbol" aria-hidden="true"><svg viewBox="0 0 88 88" width="76" height="76" fill="none"><path d="M44 11 73 27v34L44 77 15 61V27L44 11Z" stroke="currentColor" stroke-width="1.5"/><path d="m15 27 29 17 29-17M44 44v33" stroke="currentColor" stroke-width="1.5"/><path d="M44 11v33m-29 17 29-17 29 17" stroke="currentColor" opacity=".35" stroke-dasharray="4 4"/></svg></div><strong>Make space for your drawing.</strong><span>Upload a PDF or supported DXF to see the generated solids here.</span></div>
       <div id="no-layers" class="empty-state" hidden><strong>No visible layers</strong><span>Use Show all in the Layers panel to bring them back.</span></div>
       <div class="viewport-footer"><span class="hint">DRAG TO ORBIT · MM</span><span id="view-layer-count" class="hint">NO SOLIDS</span></div>
     </div>
@@ -98,9 +98,11 @@
         <a id="export-step" aria-disabled="true"><span><b>STEP</b><small>Exact CAD solids</small></span><span aria-hidden="true">↓</span></a>
         <a id="export-3dm" aria-disabled="true"><span><b>Rhino 3DM</b><small>Layered editable solids</small></span><span aria-hidden="true">↓</span></a>
         <a id="export-glb" aria-disabled="true"><span><b>GLB</b><small>Viewer mesh</small></span><span aria-hidden="true">↓</span></a>
+        <a id="export-dxf" aria-disabled="true"><span><b>DXF plan</b><small>Full, editable 2D linework</small></span><span aria-hidden="true">↓</span></a>
+        <a id="export-dxf-model" aria-disabled="true"><span><b>DXF for re-import</b><small>Archi footprint and opening data</small></span><span aria-hidden="true">↓</span></a>
         <a id="export-pdf" aria-disabled="true"><span><b>PDF sheets</b><small>Full coordinated drawings</small></span><span aria-hidden="true">↓</span></a>
       </nav>
-      <details id="export-details"><summary>What does each export preserve?</summary><p>STEP contains exact boundary-representation solids. Rhino 3DM contains individually selectable, layered CAD solids, not Archi’s parametric edit history. GLB is a triangulated display mesh. PDF always uses the entire current model.</p></details>
+      <details id="export-details"><summary>What does each export preserve?</summary><p>STEP contains exact boundary-representation solids. Rhino 3DM contains individually selectable, layered CAD solids, not Archi’s parametric edit history. GLB is a triangulated display mesh. DXF plan contains editable 2D linework, not 3D solids. Use DXF for re-import to rebuild a model in Archi. PDF always uses the entire current model.</p></details>
     </section>
   </aside>
 </main>
