@@ -145,8 +145,18 @@ all six. Moving the owning window and timber grid carries the glass with
 it; the exterior lock applies. The model does not specify fixings, seals,
 or performance ratings.
 
+Ask `Apply the concept room roof` to review four actual sloped roof wings over
+the rooms. The covered walk and open courtyard stay as they were. The preset
+uses a 240 mm horizontal overhang, 1,050 mm rise and 140 mm vertical
+thickness; pitches follow each wing's measured run. The exterior lock and
+any user-supplied plot extent cap apply. The model does not establish
+boundary siting, setbacks, a sealed envelope, structural supports, drainage
+or waterproofing. Native room-roof solids are separate and named. The low
+plan cut has no roof material; its overhead roof outline, both true room-roof
+sections and the cardinal silhouettes have distinct representations.
+
 This is a single-storey concept, not a construction or accessibility
-design. It does not infer room programs, roof slopes, structure, surveyed
+design. It does not infer room programs or roof slopes from a brief, structure, surveyed
 site data, or building rules. Other courtyard structural edits, restore,
 the legacy two-sheet PDF and courtyard DXF/IFC re-import are gated. The older
 rectangular models and their workflows remain available separately.

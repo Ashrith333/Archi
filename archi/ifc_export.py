@@ -18,6 +18,9 @@ except (ImportError, OSError):
 COURTYARD_FILE_DESCRIPTION="Archi IFC4 semantic courtyard"
 
 
+ROOM_ROOF_SUPPORTED = True
+
+
 def ifc_available():
     return ifcopenshell is not None
 
@@ -248,6 +251,9 @@ def _courtyard_products(model,e,root,place,representation,storey,body):
             pset=root("IfcPropertySet",name="Pset_WallCommon",identity=f"{tag}:Pset_WallCommon",HasProperties=[prop])
             root("IfcRelDefinesByProperties",name=f"{tag} wall properties",RelatedObjects=[product],
                  RelatingPropertyDefinition=pset)
+    from courtyard_roof_ifc import ROOF_TAG, wing_specs, write_roof
+    if roof_wings:=wing_specs(model):
+        products[ROOF_TAG]=write_roof(roof_wings,e,root,place,storey,body)
     frames=_courtyard_frame_specs(model)
     # Preserve the original entity order (and STEP bytes) for unframed revisions.
     if not frames:
@@ -333,10 +339,14 @@ def _check_courtyard_readback(model,f):
     scope=scope_id(glazed_mark) if glazed_mark else None
     glass=pane_specs(model)
     scope_tags={scope} if scope else set()
+    from courtyard_roof_ifc import ROOF_TAG, wing_specs, verify_roof
+    wings=wing_specs(model)
+    roof_tag={ROOF_TAG} if wings else set()
     actual=[*f.by_type("IfcWall"),*f.by_type("IfcSlab"),*f.by_type("IfcOpeningElement"),
-            *f.by_type("IfcBuildingElementProxy"),*f.by_type("IfcPlate"),*f.by_type("IfcElementAssembly")]
+            *f.by_type("IfcBuildingElementProxy"),*f.by_type("IfcPlate"),*f.by_type("IfcElementAssembly"),*f.by_type("IfcRoof")]
     tags={item.Tag:item for item in actual}
-    if len(actual)!=len(parts)+len(voids)+len(frames)+len(glass)+len(scope_tags) or len(tags)!=len(actual) or set(tags)!=set(parts)|set(voids)|set(frames)|set(glass)|scope_tags:
+    wanted=set(parts)|set(voids)|set(frames)|set(glass)|scope_tags|set(wings)|roof_tag
+    if len(actual)!=len(wanted) or len(tags)!=len(actual) or set(tags)!=wanted:
         raise InputError("IFC courtyard readback has the wrong native product count or layer scope.")
     allowed_ids={item.id() for item in actual}|{item.id() for item in
                                                [*f.by_type("IfcSite"),*f.by_type("IfcBuilding"),*f.by_type("IfcBuildingStorey")]}
@@ -373,7 +383,7 @@ def _check_courtyard_readback(model,f):
     if len(containment)!=1 or not containment[0].RelatingStructure.is_a("IfcBuildingStorey"):
         raise InputError("IFC courtyard readback lost its single storey containment.")
     elems=containment[0].RelatedElements
-    built=set(parts)|set(frames)|scope_tags
+    built=set(parts)|set(frames)|scope_tags|roof_tag
     if len(elems)!=len(built) or {item.id() for item in elems}!={tags[tag].id() for tag in built}:
         raise InputError("IFC courtyard readback changed the contained building elements.")
     specs={**parts,**{key:("IfcOpeningElement","OPENING",anchor,size)
@@ -409,6 +419,8 @@ def _check_courtyard_readback(model,f):
         expected=(*points,points[0])
         return curve.is_a()=="IfcPolyline" and len(curve.Points)==len(expected) and all(
             equal(p.Coordinates,q) for p,q in zip(curve.Points,expected))
+    if wings:
+        verify_roof(tags,wings,containment[0].RelatingStructure,equal,same_wire)
     for mark,(opening,origin,along,normal,outer,inner,depth) in frames.items():
         frame=tags[mark]
         body,=frame.Representation.Representations

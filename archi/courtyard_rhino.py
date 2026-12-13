@@ -2,7 +2,16 @@
 from intake import InputError
 
 
+ROOM_ROOF_SUPPORTED = True
+
+
 def build_brep(r, graph, name):
+    if name.startswith("roof_"):
+        from courtyard_roof import native_rhino, roof_specs
+        spec = roof_specs(graph).get(name) if graph.get("room_roof") else None
+        if spec is None:
+            raise InputError("The requested native room roof wing is absent.")
+        return native_rhino(r, spec)
     if name.startswith("glazing_"):
         from courtyard_glazing import pane_specs
         spec=pane_specs(graph).get(name)

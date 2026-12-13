@@ -16,6 +16,8 @@ function layerId(mesh){return mesh.layer||mesh.name;}
 function isPartitionLayer(id){return id.startsWith("partition_");}
 function isFrameLayer(id){return id.startsWith("assembly_");}
 function isGlazingLayer(id){return /^glazing_w[0-9]{1,4}_p[12][123]$/.test(id);}
+const ROOF_WINGS=["south","east","north","west"];
+function isRoomRoofLayer(id){return ROOF_WINGS.some(side=>id==="roof_"+side);}
 function hasFrames(view=project){return Boolean(view?.model?.window_assemblies?.length);}
 function courtyardGraph(view=project){return view?.model?.schema==="courtyard-ring-v1"?view.model:null;}
 function courtyardCanEdit(view=project){return Boolean(courtyardGraph(view)&&view.project_features?.courtyard_entry_edit);}
@@ -25,12 +27,14 @@ function courtyardWindowReview(){return reviewedChat?.operation?.type==="courtya
 function courtyardFrameReview(){return reviewedChat?.operation?.type==="courtyard_window_frame_apply"?reviewedChat.preview:null;}
 function courtyardGroupReview(){return reviewedChat?.operation?.type==="courtyard_window_group_move"?reviewedChat.preview:null;}
 function courtyardGlazingReview(){return reviewedChat?.operation?.type==="courtyard_window_glaze"?reviewedChat.preview:null;}
-function courtyardPlanReview(){return courtyardEntryReview()||courtyardWindowReview()||courtyardFrameReview()||courtyardGroupReview()||courtyardGlazingReview();}
+function courtyardRoofReview(){return reviewedChat?.operation?.type==="courtyard_room_roof_apply"?reviewedChat.preview:null;}
+function courtyardPlanReview(){return courtyardEntryReview()||courtyardWindowReview()||courtyardFrameReview()||courtyardGroupReview()||courtyardGlazingReview()||courtyardRoofReview();}
 function courtyardWindowCapacity(view=project){return view?.project_features?.courtyard_window_capacity===2?2:1;}
 function canAddCourtyardWindow(view=project){return Boolean(view?.project_features?.courtyard_window_add&&(view.model?.windows?.length||0)<courtyardWindowCapacity(view));}
 function courtyardFrameTargets(view=project){return view?.project_features?.courtyard_frame_apply&&!hasFrames(view)?(view.model?.windows||[]):[];}
 function canMoveCourtyardGroup(view=project){return Boolean(courtyardGraph(view)&&view.project_features?.courtyard_window_group_move&&view.model?.windows?.length===2);}
 function courtyardGlazingTarget(view=project){return view?.project_features?.courtyard_window_glaze&&!view.model?.glazing?.length?view.model?.window_assemblies?.[0]?.opening:null;}
+function canApplyRoomRoof(view=project){return Boolean(courtyardGraph(view)&&view.project_features?.courtyard_room_roof_apply&&!view.model.room_roof);}
 function wallSide(id){return /^outside_(north|east|south|west)$/.exec(id)?.[1];}
 function modelDimensions(m){const d=m.input?.dimensions_mm;return m.schema==="courtyard-ring-v1"?{length:d.length,depth:d.depth,height:d.wall_height,slab:d.slab}:m;}
 function layerLabel(id){return layerData.find(l=>l.id===id)?.label||(isPartitionLayer(id)?"Partition "+id.slice(10).toUpperCase():
@@ -87,7 +91,8 @@ function setupLayers(metadata,reset){
     ["FLOOR SLAB",layerData.filter(l=>l.id.startsWith("floor_"))],
     ["CANOPY",layerData.filter(l=>l.id.startsWith("canopy_"))],
     ["WINDOW FRAMES",layerData.filter(l=>isFrameLayer(l.id))],
-    ["GLAZING PANES",layerData.filter(l=>isGlazingLayer(l.id))]
+    ["GLAZING PANES",layerData.filter(l=>isGlazingLayer(l.id))],
+    ["ROOM ROOF",layerData.filter(l=>isRoomRoofLayer(l.id))]
   ]:[
     ["EXTERIOR WALLS",layerData.filter(l=>WALLS.includes(l.id))],
     ["INTERIOR PARTITIONS",layerData.filter(l=>isPartitionLayer(l.id))],
@@ -443,7 +448,7 @@ async function refreshHistory(){
     historyList.replaceChildren(...data.revisions.map(row=>{
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
-      const change={import:"Created",opening_center_shift:"Opening moved",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",partition_add:"Partition added",
+      const change={import:"Created",opening_center_shift:"Opening moved",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
         partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",design_context_update:"Project brief updated",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
@@ -524,7 +529,8 @@ async function load(data){
   const frameTip=courtyardFrameTargets(data).length?"Add one timber grid by naming its aperture. ":"";
   const glazingTip=courtyardGlazingTarget(data)?"Add glazing to the named timber grid. ":"";
   const groupTip=canMoveCourtyardGroup(data)?"Move both apertures together. ":"";
-  $("edit-capability").textContent=courtyard?(courtyardCanEdit(data)?apertureTip+frameTip+glazingTip+groupTip+"You can also move the entrance. Review before saving. ":"")+
+  const roofTip=canApplyRoomRoof(data)?"Add a concept roof over the rooms. ":"";
+  $("edit-capability").textContent=courtyard?(courtyardCanEdit(data)?apertureTip+frameTip+glazingTip+groupTip+roofTip+"You can also move the entrance. Review before saving. ":"")+
     (courtyardHasSheets(data)?"Ask for the drawing set to download sheets for the saved revision.":"Printable sheets aren’t available for this concept."):
     "Move an opening or add a timber grid. Review before saving.";
   syncCompareRevisions([]);
@@ -598,6 +604,7 @@ async function load(data){
     op.type==="courtyard_window_frame_apply"?`Timber grid saved for ${op.opening}. Aperture unchanged; no glazing.`:
     op.type==="courtyard_window_group_move"?`Both windows moved on the ${wallSide(op.host)} wall in one revision.`:
     op.type==="courtyard_window_glaze"?`Saved six concept glazing panes for ${op.opening}. The timber grid and aperture stayed unchanged.`:
+    op.type==="courtyard_room_roof_apply"?"Saved four room roof wings. The courtyard stays open, and the existing walk canopy is unchanged.":
     op.type==="window_group_shift"?`Moved ${op.members.length} windows on the ${op.wall} wall in one revision.`:
     op.type==="window_assembly_apply"?`Timber grid saved for ${op.openings.join(", ")}. Opening dimensions unchanged.`:
     op.type==="restore"?`Restored revision ${op.restored_from} as revision ${data.revision}.`:
@@ -950,6 +957,7 @@ $("plan-form").addEventListener("submit",async e=>{
     const windowProposal=op.type==="courtyard_window_add";
     const groupProposal=op.type==="courtyard_window_group_move";
     const glazingProposal=op.type==="courtyard_window_glaze";
+    const roofProposal=op.type==="courtyard_room_roof_apply";
     const candidateWindow=windowProposal?courtyardGraph(result.preview)?.windows?.find(w=>w.id===op.opening):null;
     if(entryProposal&&(result.id!==project.id||result.revision!==project.revision||!courtyardGraph(result.preview)||
       result.preview.model.input.entry_side!==op.to_side||project.model.input.entry_side!==op.from_side||
@@ -998,6 +1006,16 @@ $("plan-form").addEventListener("submit",async e=>{
         meshes.size!==6||op.layers?.length!==6||!exactLayers.every(id=>meshes.has(id)&&op.layers.includes(id)))
         throw Error("This six-pane preview no longer matches the saved revision.");
     }
+    const candidateRoof=roofProposal?courtyardGraph(result.preview)?.room_roof:null;
+    let roofWings=[];
+    if(roofProposal){
+      const ids=ROOF_WINGS.map(side=>"roof_"+side), parts=proposalMeshes(result.preview);
+      if(result.id!==project.id||result.revision!==project.revision||result.preview?.base_revision!==project.revision||
+        project.model.room_roof||!candidateRoof||candidateRoof.profile!=="room-wing-roof-v1"||op.profile!==candidateRoof.profile||
+        op.scope!=="room_roof"||parts.size!==4||op.layers?.length!==4||!ids.every(id=>parts.has(id)&&op.layers.includes(id)))
+        throw Error("This four-wing roof preview no longer matches the saved revision.");
+      roofWings=roomRoofProjection(result.preview.model);
+    }
     reviewedChat={...result,instruction};
     if(op.type==="opening_center_shift"){
       $("opening").value=op.opening;
@@ -1005,7 +1023,8 @@ $("plan-form").addEventListener("submit",async e=>{
       $("exact-edit-panel").open=!result.preview?.mesh;
     }
     const shiftDirection=groupProposal?(groupAxis==="x"?(op.delta_mm>0?"east":"west"):(op.delta_mm>0?"north":"south")):null;
-    $("instruction-preview-text").textContent=glazingProposal?`Add six clear glazing panes to ${op.opening}.`:
+    $("instruction-preview-text").textContent=roofProposal?"Add four sloped roof wings over the rooms.":
+      glazingProposal?`Add six clear glazing panes to ${op.opening}.`:
       groupProposal?`Move both ${wallSide(op.host)}-wall windows ${briefFormat.format(Math.abs(op.delta_mm))} mm ${shiftDirection}.`:
       courtFrameProposal?`Add a timber grid to ${op.opening} on the ${wallSide(op.host)} wall.`:
       windowProposal?`Cut aperture ${op.opening} in the ${wallSide(op.host)} exterior wall.`:
@@ -1013,7 +1032,16 @@ $("plan-form").addEventListener("submit",async e=>{
       frameProposal?`Add a timber grid to ${op.openings.join(" and ")} on the ${op.wall} wall.`:
       result.summary||`${op.opening} centerline: ${op.from_mm} → ${op.to_mm} mm.`;
     $("instruction-preview").hidden=false;
-    if(glazingProposal){
+    if(roofProposal){
+      const list=$("preview-members"), mm=n=>briefFormat.format(n)+" mm";
+      const pitch=n=>new Intl.NumberFormat("en",{maximumFractionDigits:1}).format(n)+"°";
+      for(const text of [`${mm(candidateRoof.overhang_mm)} overhang · ${mm(candidateRoof.inner_rise_mm)} inner rise · ${mm(candidateRoof.vertical_thickness_mm)} vertical thickness`,
+        "Pitch: "+roofWings.map(w=>w.side[0].toUpperCase()+" "+pitch(w.pitch)).join(" · "),
+        "Concept only. No supports, drainage or waterproofing designed."]){
+        const row=document.createElement("li");row.textContent=text;list.append(row);
+      }
+      list.hidden=false;
+    }else if(glazingProposal){
       const list=$("preview-members");
       for(const text of [`${glassRecord.thickness_mm} mm thick per pane · ${glassRecord.edge_gap_mm} mm clearance at each edge`,
         "Concept geometry only. No seals, fixings or safety rating."]){
@@ -1062,8 +1090,10 @@ $("plan-form").addEventListener("submit",async e=>{
       if(windowProposal)faceAssemblyWall(wallSide(op.host));
       if(groupProposal)faceAssemblyWall(wallSide(op.host));
       if(glazingProposal){focusCourtyardFrame(glassHost);switchViewer("model");}
+      if(roofProposal){cameraPreset("iso",INITIAL_AZIMUTH,.90);switchViewer("model");}
       const affected=[...proposalMeshes(result.preview).keys()].map(layerLabel);
-      $("preview-change").textContent=glazingProposal?"Amber shows only the six proposed panes. The wall, aperture and timber grid stay unchanged.":
+      $("preview-change").textContent=roofProposal?"Amber shows only the room roof. The courtyard stays open and the covered walk keeps its separate canopy.":
+        glazingProposal?"Amber shows only the six proposed panes. The wall, aperture and timber grid stay unchanged.":
         groupProposal?`Centres measured ${groupAxis==="x"?"east":"north"} from the southwest corner. ${project.model.glazing?.length?"The timber grid and glazing move with the framed window. ":hasFrames()?"The timber grid moves with its window. ":""}Both opening sizes stay unchanged.`:
         courtFrameProposal?"Amber shows the new frame only. The aperture stays unchanged; no glazing.":
         windowProposal?(project.model.windows?.length?"Only this wall changes; the existing aperture stays. No frame or glazing for the new aperture.":"Only this wall changes. No frame or glazing."):entryProposal?
@@ -1082,6 +1112,7 @@ $("plan-form").addEventListener("submit",async e=>{
       courtFrameProposal?`Proposed timber grid for ${op.opening}. No change yet. Save to apply.`:
       groupProposal?"Two-window move proposed. No change yet. Save to apply.":
       glazingProposal?`Six panes proposed for ${op.opening}. No change yet. Save to apply.`:
+      roofProposal?"Four room roof wings proposed. No change yet. Save to apply.":
       op.type==="window_group_shift"?`Proposed: ${op.members.length} windows on the ${op.wall} wall. No change yet. Save to apply.`:
       frameProposal?`Timber grid preview for ${op.openings.join(", ")}. No change yet. Save to apply.`:
       `Proposed: ${op.opening} ${op.from_mm} → ${op.to_mm} mm. No change yet. Save to apply.`);
@@ -1104,11 +1135,12 @@ function paintCourtyardPlan(){
   const frame=showProposedGeometry?courtyardFrameReview():null;
   const group=showProposedGeometry?courtyardGroupReview():null;
   const glasses=showProposedGeometry?courtyardGlazingReview():null;
-  const graph=courtyardReview?.model||entry?.model||window?.model||frame?.model||group?.model||glasses?.model||courtyardGraph();
+  const roof=showProposedGeometry?courtyardRoofReview():null;
+  const graph=courtyardReview?.model||entry?.model||window?.model||frame?.model||group?.model||glasses?.model||roof?.model||courtyardGraph();
   const target=$("courtyard-plan-view");
-  try{renderCourtyardPlan(target,graph,{revision:project?.revision,proposed:Boolean(courtyardReview||entry||window||frame||group||glasses),
+  try{renderCourtyardPlan(target,graph,{revision:project?.revision,proposed:Boolean(courtyardReview||entry||window||frame||group||glasses||roof),
     formerEntrance:entry?courtyardGraph():null,windowProposal:window?reviewedChat.operation.opening:null,frameProposal:Boolean(frame),
-    groupWindows:group?reviewedChat.operation.members.map(m=>m.opening):[],glassProposal:Boolean(glasses)});}
+    groupWindows:group?reviewedChat.operation.members.map(m=>m.opening):[],glassProposal:Boolean(glasses),roofProposal:Boolean(roof)});}
   catch(err){target.textContent=err.message;}
 }
 function switchViewer(which,inspectorChange=true){
@@ -1293,9 +1325,10 @@ function updateRules(){
     const style=!lockedOrPast&&targets.length?`Try “Apply timber grid to ${targets[0].id}”${targets.length>1?` or name ${targets[1].id}.`:'.'}`:"";
     const groupTip=!lockedOrPast&&canMoveCourtyardGroup()?`Try “Move both windows on the ${wallSide(saved[0].host)} wall 150 mm ${saved[0].axis==="x"?"east":"north"}”`:"";
     const glaze=!lockedOrPast&&courtyardGlazingTarget()?`Try “Glaze ${courtyardGlazingTarget()}”`:"";
-    $("composer-example").textContent=glaze||(tip+style).trim()||groupTip||`Try “Move the entrance to the ${side} side”`;
+    const roof=!lockedOrPast&&canApplyRoomRoof()?"Try “Apply the concept room roof”":"";
+    $("composer-example").textContent=glaze||roof||(tip+style).trim()||groupTip||`Try “Move the entrance to the ${side} side”`;
     $("rules-description").textContent=historical?"View rules for this saved revision. Return to latest to change them.":
-      locked?"The exterior is locked. Unlock it here to change exterior openings.":"Lock the exterior to prevent changes to openings.";
+      locked?"The exterior is locked. Unlock it here before changing openings or adding the room roof.":"Lock the exterior to prevent changes to openings or the room roof.";
     return;
   }
   const interior=project?.model?.partitions?.find(part=>part.doorway);
@@ -1527,6 +1560,7 @@ function draw(){
         isGlass?(highlight?"rgba(47,163,197,.54)":"rgba(67,175,208,.22)"):
         highlight?`rgb(${light-35},${light-6},${light+28})`:
         isFrameLayer(id)?`rgb(${light+32},${light-20},${light-62})`:
+        isRoomRoofLayer(id)?`rgb(${light-35},${light-48},${light-26})`:
         isPartitionLayer(id)?`rgb(${light+39},${light+23},${light+4})`:`rgb(${light-6},${light+4},${light+15})`});
     }
   }
@@ -1548,8 +1582,25 @@ canvas.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","A
 const resumeProject=new URL(window.location.href).searchParams.get("project");
 if(resumeProject&&/^[a-f0-9]{32}$/.test(resumeProject))openSavedProject(resumeProject);
 
+/* Exact overhead footprints for the canonical four room-roof wings. */
+function roomRoofProjection(graph){
+  const roof=graph?.room_roof;
+  if(!roof)return [];
+  const {overhang_mm:o,inner_rise_mm:rise,vertical_thickness_mm:thickness}=roof;
+  const {length:L,depth:D,walk}=graph.input.dimensions_mm;
+  const [x1,y1,x2,y2]=graph.court.rect_mm;
+  if(roof.profile!=="room-wing-roof-v1"||![o,rise,thickness,L,D,walk].every(v=>Number.isFinite(v)&&v>0))
+    throw Error("Unsupported concept room roof projection.");
+  const a=-o,b=-o,A=L+o,B=D+o,l=x1-walk,h=y1-walk,r=x2+walk,t=y2+walk;
+  const footprints=[[[a,b],[A,b],[r,h],[l,h]],[[A,b],[A,B],[r,t],[r,h]],
+    [[A,B],[a,B],[l,t],[r,t]],[[a,B],[a,b],[l,h],[l,t]]];
+  const runs=[h-b,A-r,B-t,l-a];
+  if(!runs.every(run=>run>0))throw Error("Invalid room roof boundary.");
+  return ROOF_WINGS.map((side,i)=>({side,points:footprints[i],pitch:Math.atan(rise/runs[i])*180/Math.PI}));
+}
+
 /* Render the validated courtyard-ring-v1 graph in a common world-mm viewport. */
-function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEntrance=null,windowProposal=null,frameProposal=false,groupWindows=[],glassProposal=false}={}) {
+function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEntrance=null,windowProposal=null,frameProposal=false,groupWindows=[],glassProposal=false,roofProposal=false}={}) {
   const doc=target.ownerDocument, ns='http://www.w3.org/2000/svg';
   const make=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;};
   const svg=(tag,attrs,text)=>{const n=doc.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text)n.textContent=text;return n;};
@@ -1558,8 +1609,10 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
   if(![L,D].every(x=>Number.isFinite(x)&&x>0))throw Error('Invalid plan dimensions.');
   const rect=r=>Array.isArray(r)&&r.length===4&&r.every(Number.isFinite)&&r[0]<r[2]&&r[1]<r[3]&&r[0]>=0&&r[1]>=0&&r[2]<=L&&r[3]<=D;
   if(!rect(graph.court.rect_mm)||![...graph.rooms,...graph.walls,...graph.circulation.bands,...graph.panels].every(s=>rect(s.rect_mm)))throw Error('Invalid courtyard bounds.');
-  const pad=Math.max(L,D)*.1, size=pad*.23, format=(n)=>new Intl.NumberFormat('en',{maximumFractionDigits:3}).format(n);
-  const label=glassProposal?`Proposed glazing · based on revision ${revision} · not saved`:
+  const roomRoof=roomRoofProjection(graph);
+  const pad=Math.max(Math.max(L,D)*.1,(graph.room_roof?.overhang_mm||0)*2), size=pad*.23, format=(n)=>new Intl.NumberFormat('en',{maximumFractionDigits:3}).format(n);
+  const label=roofProposal?`Proposed room roof · based on revision ${revision} · not saved`:
+    glassProposal?`Proposed glazing · based on revision ${revision} · not saved`:
     groupWindows.length?`Proposed two-window move · based on revision ${revision} · not saved`:
     frameProposal?`Proposed timber grid · based on revision ${revision} · not saved`:
     windowProposal?`Proposed window aperture · based on revision ${revision} · not saved`:
@@ -1576,6 +1629,23 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
   const draw=(group,r,attrs)=>group.append(rr(r,attrs));
   const panels=svg('g',{}), court=svg('g',{}), canopy=svg('g',{}), ink=svg('g',{}), annotation=svg('g',{});
   plan.append(panels,court,canopy,ink,annotation);
+  let roofToggleLabel=null;
+  if(roomRoof.length){
+    const projections=svg('g',{'data-plan-roof-projection':''});
+    for(const wing of roomRoof){
+      projections.append(svg('polygon',{points:wing.points.map(([x,y])=>`${x},${D-y}`).join(' '),
+        fill:'none',stroke:roofProposal?'#ac570f':'#785284','stroke-width':size/9,
+        'stroke-dasharray':`${size*.65} ${size*.33}`,'data-plan-roof-wing':wing.side}));
+    }
+    plan.insertBefore(projections,ink);
+    const roofToggle=make('input');
+    roofToggle.type='checkbox';roofToggle.dataset.roomRoofToggle="";
+    roofToggle.checked=target.querySelector('input[data-room-roof-toggle]')?.checked??true;
+    projections.style.display=roofToggle.checked?'':'none';
+    roofToggle.addEventListener('change',()=>{projections.style.display=roofToggle.checked?'':'none';});
+    roofToggleLabel=make('label');
+    roofToggleLabel.append(roofToggle,doc.createTextNode(' Show room roof projection'));
+  }
   for(const floor of graph.panels.filter(p=>p.id.startsWith('floor_')))draw(panels,floor.rect_mm,{fill:'#eee9dd'});
   for(const band of graph.circulation.bands)draw(panels,band.rect_mm,{fill:'#e4ecf3'});
   for(const room of graph.rooms)draw(panels,room.rect_mm,{fill:'#faf0dc'});
@@ -1663,8 +1733,9 @@ function renderCourtyardPlan(target, graph, {revision, proposed=false, formerEnt
   toggle.addEventListener('change',()=>{canopy.style.display=toggle.checked?'':'none';});
   const [a,b,c,d]=graph.court.rect_mm;
   const summary=make('p',`C: open-to-sky courtyard · ${format((c-a)/1000)} × ${format((d-b)/1000)} m clear · no floor slab. Covered walk: ${format(graph.circulation.clear_width_mm/1000)} m clear. Exterior entrance: ${graph.input.entry_side}.`);
-  const legend=make('p','Plan cut: 1,000 mm above finished floor. Wall gaps show exact clear openings, not door swings. Dashed blue outlines show canopy projections. The Plan shows the entire layout; the Layers panel controls the Model view.');
-  target.replaceChildren(heading,toggleLabel,plan,legend,...windowNotes,summary,rooms);
+  const legend=make('p','Plan cut: 1,000 mm above finished floor. Wall gaps show exact clear openings, not door swings. Dashed blue outlines show walk canopy projections. The Plan shows the entire layout; the Layers panel controls the Model view.');
+  const roofNote=roomRoof.length?make('p',`${roofProposal?"Amber":"Purple"} dashes show the four room roof wings above the cut. The walk canopy is separate and the courtyard remains open to the sky. Concept geometry only.`):null;
+  target.replaceChildren(heading,toggleLabel,...(roofToggleLabel?[roofToggleLabel]:[]),plan,legend,...(roofNote?[roofNote]:[]),...windowNotes,summary,rooms);
   return plan;
 }
 

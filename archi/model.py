@@ -29,12 +29,14 @@ def is_courtyard(model):
 def layer_catalog(model=None):
     if is_courtyard(model):
         from courtyard_glazing import layer_groups
+        from courtyard_roof import ROOF_LAYERS
         glazing=[{"id": pane,"label": group["label"]+" pane "+pane.rsplit("_p",1)[1]}
                  for group in layer_groups(model) for pane in group["layer_ids"]]
         return [{"id": row["id"],"label": row["id"].replace("_"," ").title()}
                 for row in [*model["walls"],*model["panels"]]]+[
                     {"id":frame_layer_id(a["opening"]),"label":f'Timber grid {a["opening"]}'}
-                    for a in model.get("window_assemblies",[])]+glazing
+                    for a in model.get("window_assemblies",[])]+glazing+[
+                    {"id":key,"label":key.replace("_"," ").title()} for key in ROOF_LAYERS if model.get("room_roof")]
     layers=[{"id": key, "label": label} for key, label in LAYER_LABELS.items()]
     layers.extend({"id":partition_layer_id(p["id"]),"label":f'Partition {p["id"]}'}
                   for p in (model or {}).get("partitions",[]))

@@ -8,8 +8,12 @@ from ezdxf.enums import TextEntityAlignment
 
 from courtyard_frame import validated_frames
 from courtyard_ring import validate_graph, solids
+from courtyard_roof_views import plan_rings, ROOF_LAYER
 from intake import InputError
 from section_view import cut_section
+
+ROOM_ROOF_SUPPORTED = True
+
 
 CUT_Z=1000
 PREFIX="ARCHI_COURT_"
@@ -67,6 +71,12 @@ def write_courtyard_plan(model,path,revision):
     above=layer(PREFIX+"CANOPY_ABOVE",color=5,dashed=True)
     rect((cx,cy,CX,CY),above)
     rect((cx-walk,cy-walk,CX+walk,CY+walk),above)
+
+    roof_rings=plan_rings(g)
+    if roof_rings:
+        roof_above=layer(ROOF_LAYER,color=12,dashed=True,weight=16)
+        for ring in roof_rings:
+            rect(ring,roof_above)
 
     label_layer=layer(PREFIX+"ROOM_NAMES",color=3)
     for room in g["rooms"]:
@@ -136,13 +146,16 @@ def write_courtyard_plan(model,path,revision):
             count=sum(layer.startswith("glazing_") for layer in cut["layer_area_mm2"])
             text(f"{frame['opening']} GLAZING | {count} OF 6 PANES SHOWN WHERE CUT; NO SEALS OR RATINGS",
                  (0,D+(15 if len(g.get("windows",[]))==1 else 17)*text_height),notes)
-    doc.set_modelspace_vport(height=D+(26 if g.get("glazing") else 18)*text_height,
+    if roof_rings:
+        text("ROOM ROOF ABOVE CUT | DASHED EAVE AND INNER EDGE | ROOF DOES NOT COVER THE WALK OR OPEN COURT",
+             (0,D+21*text_height),notes)
+    doc.set_modelspace_vport(height=D+(32 if roof_rings else 26 if g.get("glazing") else 18)*text_height,
                             center=(L/2,D/2+(6 if g.get("glazing") else 4)*text_height))
     doc.saveas(path,fmt="asc")
-    verify_courtyard_plan(path,expected_dims)
+    verify_courtyard_plan(path,expected_dims,roof_rings)
 
 
-def verify_courtyard_plan(path,expected_dims):
+def verify_courtyard_plan(path,expected_dims,roof_rings=()):
     try:
         opened=ezdxf.readfile(path)
         if opened.units!=units.MM or opened.dxfversion!="AC1024" or opened.audit().errors:
@@ -152,5 +165,14 @@ def verify_courtyard_plan(path,expected_dims):
         expected=Counter((layer,round(value,6)) for layer,value in expected_dims)
         if measured!=expected:
             raise InputError("Courtyard DXF did not retain every true linear dimension.")
+        if roof_rings:
+            entities=[item for item in opened.modelspace().query("LWPOLYLINE") if item.dxf.layer==ROOF_LAYER]
+            expected=[((a,b),(A,b),(A,B),(a,B)) for a,b,A,B in roof_rings]
+            actual=[tuple(tuple(round(v,7) for v in pair) for pair in item.get_points("xy"))
+                    for item in entities]
+            if (any(not item.closed for item in entities) or len(actual)!=2 or
+                    actual!=[tuple(tuple(round(v,7) for v in pair) for pair in ring) for ring in expected] or
+                    opened.layers.get(ROOF_LAYER).dxf.linetype.upper()!="DASHED"):
+                raise InputError("Courtyard DXF could not verify the separate overhead roof outline.")
     except (OSError,ValueError,ezdxf.DXFError) as exc:
         raise InputError("Could not read back the courtyard DXF drawing.") from exc

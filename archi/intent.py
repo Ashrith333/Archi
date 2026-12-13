@@ -250,9 +250,19 @@ def is_unspecified_courtyard_entry(instruction):
             and _UNSPECIFIED_COURTYARD_ENTRY.fullmatch(instruction.strip()) is not None)
 
 
+_CONCEPT_ROOM_ROOF=re.compile(r"(?:please\s+)?apply\s+the\s+concept\s+room\s+roof\s*\.?",re.I)
+
+
+def is_courtyard_roof_request(instruction):
+    return (isinstance(instruction,str) and len(instruction)<=110
+            and _CONCEPT_ROOM_ROOF.fullmatch(instruction.strip()) is not None)
+
+
 def operation_summary(operation):
     """Reconstruct a display message from safe typed data, never a raw input."""
     kind=operation["type"]
+    if kind=="courtyard_room_roof_apply":
+        return "Added four concept room-roof wings. Rooms, covered walk and open courtyard stay unchanged."
     if kind=="courtyard_window_glaze":
         return f"Added six inset glazing sheets to {operation['opening']}. The aperture and timber frame stay unchanged."
     if kind=="courtyard_window_group_move":

@@ -7,6 +7,7 @@ from courtyard_sheets import (PT, WIDTH, HEIGHT, VIEW_LEFT, VIEW_BOTTOM, WALL, S
                               INK, FRAME_FILL, FRAME_STROKE, GLASS, DIRECTIONS, denominator, _rect, _section_material, _h_dim, _v_dim, _name)
 from intake import InputError
 from section_view import cut_section
+from courtyard_roof_views import ROOF_FILL, ROOF_STROKE, draw_plan_edge, draw_elevation
 
 WINDOW_PROJECTION=(.65,.32,.19)
 CUT_Z=1000
@@ -58,6 +59,10 @@ def render(model,design,out,revision):
     N=denominator(g)
     k=PT/N
     ffl=y+S*k
+    roof=g.get("room_roof")
+    if roof:
+        x+=roof["overhang_mm"]*k
+        y+=roof["overhang_mm"]*k
     from courtyard_glazing import pane_specs
     glazing=g.get("glazing",[])
     glazed_mark=glazing[0]["opening"] if glazing else None
@@ -94,6 +99,8 @@ def render(model,design,out,revision):
         c.drawString(bx,17*PT,f"{50*N/1000:g} m at 1:{N}")
 
     plan_summary="Cut Z = 1000 mm above FFL | Dashed perimeter: canopy above | Shaded floor is below the cut"
+    if roof:
+        plan_summary="Cut Z = 1000 | Long dash: room roof above | Blue dash: canopy above/shared inner roof edge"
     if glazed_mark:
         count=sum(layer.startswith("glazing_") for layer in sections["z"]["layer_area_mm2"])
         plan_summary+=f" | {glazed_mark} glazing: {count} of 6 panes cut" if count else f" | {glazed_mark} glazing: no panes cut"
@@ -126,6 +133,7 @@ def render(model,design,out,revision):
     c.line(x+L*k/2,y-2*PT,x+L*k/2,y+D*k+2*PT)
     c.line(x-2*PT,y+D*k/2,x+L*k+2*PT,y+D*k/2)
     c.restoreState()
+    draw_plan_edge(c,g,x,y,k)
     c.setFillColorRGB(*INK); c.setFont("Helvetica-Bold",8)
     c.drawString(x+L*k/2+3,y+D*k+3*PT,"C301")
     c.drawString(x+L*k+3*PT,y+D*k/2+3,"C302")
@@ -145,8 +153,8 @@ def render(model,design,out,revision):
         c.drawCentredString(x+mx*k,y+my*k+1,mark)
         px=(16+98*i)*PT
         c.setFont("Helvetica",8); c.drawString(px,36*PT,f'{mark}  {_name(room["name"])}')
-    _h_dim(c,x,x+L*k,y-5*PT,f"{L:g} E-W overall")
-    _v_dim(c,x-8*PT,y,y+D*k,f"{D:g} N-S overall")
+    _h_dim(c,x,x+L*k,(VIEW_BOTTOM if roof else y)-5*PT,f"{L:g} E-W "+("wall overall" if roof else "overall"))
+    _v_dim(c,(VIEW_LEFT if roof else x)-8*PT,y,y+D*k,f"{D:g} N-S "+("wall overall" if roof else "overall"))
     c.setFillColorRGB(*INK); c.setFont("Helvetica",8)
     c.drawString(16*PT,249*PT,
                  f"CT open court {A-a:g} x {B-b:g}  |  walk {w:g} clear  |  5 portals each {d['door_width']:g} clear")
@@ -158,17 +166,20 @@ def render(model,design,out,revision):
         frame_plan="Timber-grid material shown where cut" if frame_layer in sections["z"]["layer_area_mm2"] else "Timber grid does not intersect this cut"
         c.drawString(250*PT,(245 if multiple else 41)*PT,frame_plan)
     c.showPage()
+    if roof:
+        y=VIEW_BOTTOM
 
     for sid,name,axis,cut,extent,court_span,along in (
             ("C301","North–south section","x",L/2,D,(b,B),"Y"),
             ("C302","East–west section","y",D/2,L,(a,A),"X")):
-        title(sid,name,f"Cut {axis.upper()} = {cut:g} mm from local southwest origin; +{along} runs right | Court open through floor and canopy")
+        title(sid,name,f"Cut {axis.upper()} = {cut:g} mm from local southwest origin; +{along} runs right | Court open through floor, canopy and room roof" if roof else
+              f"Cut {axis.upper()} = {cut:g} mm from local southwest origin; +{along} runs right | Court open through floor and canopy")
         _section_material(c,sections[axis],x,ffl,k)
         _h_dim(c,x,x+extent*k,y-6*PT,f"{extent:g} overall")
         _h_dim(c,x+court_span[0]*k,x+court_span[1]*k,247*PT,f"{court_span[1]-court_span[0]:g} open court")
         c.setFillColorRGB(*INK); c.setFont("Helvetica",9)
         c.drawString(16*PT,36*PT,
-                     f"Slab underside -{S:g} | FFL 0 | Canopy underside +{d['canopy_underside']:g} | Canopy top +{d['canopy_underside']+d['canopy_depth']:g} | Wall top +{H:g}")
+                     f"Slab underside -{S:g} | FFL 0 | Canopy underside +{d['canopy_underside']:g} | Canopy top +{d['canopy_underside']+d['canopy_depth']:g} | Wall top +{H:g}" + (f" | Roof top +{H+roof['inner_rise_mm']+roof['vertical_thickness_mm']:g}" if roof else ""))
         if frame_layer:
             frame_section="Timber-grid material shown where cut" if frame_layer in sections[axis]["layer_area_mm2"] else "Timber grid does not intersect this cut"
             c.drawString(270*PT,41*PT,frame_section)
@@ -187,7 +198,7 @@ def render(model,design,out,revision):
                 " | Entry shown on C401" if side!=entry else " | One exterior entry opening")
         if multiple and side==host and frame_view is not None:
             suffix+=" | Timber grid and separate glazing sheets" if glazed_mark else " | Timber-grid frame: six open panes"
-        title(sid,name,f"Exterior view | {direction} | {basis}"+suffix)
+        title(sid,name,f"Exterior view | {direction} | {basis}"+suffix+(" | Room roof silhouette" if roof else ""))
         _rect(c,x,ffl,k,(0,-S,width,0),SLAB)
         outline=c.beginPath()
         outline.moveTo(x,ffl)
@@ -232,6 +243,7 @@ def render(model,design,out,revision):
                 left=width-u-span if reflect else u
                 c.rect(x+left*k,ffl+z*k,span*k,dz*k,stroke=1,fill=1)
             c.restoreState()
+        draw_elevation(c,g,key,reflect,x,ffl,k)
         c.setFillColorRGB(*INK); c.setFont("Helvetica",8)
         if side==entry:
             p=g["portals"][-1]

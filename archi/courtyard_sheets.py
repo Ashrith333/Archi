@@ -8,6 +8,10 @@ from reportlab.pdfgen import canvas
 from intake import InputError
 from courtyard_ring import validate_graph, solids
 from section_view import cut_section
+from courtyard_roof_views import ROOF_FILL, ROOF_STROKE, draw_plan_edge, draw_elevation
+
+ROOM_ROOF_SUPPORTED = True
+
 
 PT=72/25.4
 WIDTH, HEIGHT=420*PT,297*PT
@@ -32,6 +36,11 @@ def denominator(model):
     d=model["input"]["dimensions_mm"]
     l,b=d["length"],d["depth"]
     h=d["slab"]+d["wall_height"]
+    if roof:=model.get("room_roof"):
+        o=roof["overhang_mm"]
+        h+=roof["inner_rise_mm"]+roof["vertical_thickness_mm"]
+        l+=2*o
+        b+=2*o
     views=((l,b),(b,h),(l,h))
     for n in (50,100,200):
         if all(w<=VIEW_WIDTH_MM*n and z<=VIEW_DEPTH_MM*n for w,z in views):
@@ -68,7 +77,8 @@ def _section_material(c, section, x,y,k):
     for (part,_),loops in grouped.items():
         frame=part.startswith("assembly_")
         glass=part.startswith("glazing_")
-        fill=GLASS if glass else FRAME_FILL if frame else SLAB if part.startswith("floor_") else CANOPY if part.startswith("canopy_") else WALL
+        roof=part.startswith("roof_")
+        fill=ROOF_FILL if roof else GLASS if glass else FRAME_FILL if frame else SLAB if part.startswith("floor_") else CANOPY if part.startswith("canopy_") else WALL
         target=c.beginPath()
         for ring in loops:
             a,b=ring[0]
@@ -79,7 +89,7 @@ def _section_material(c, section, x,y,k):
         if glass:
             c.saveState()
             c.setFillAlpha(.36)
-        c.setStrokeColorRGB(*(GLASS if glass else FRAME_STROKE if frame else INK))
+        c.setStrokeColorRGB(*(ROOF_STROKE if roof else GLASS if glass else FRAME_STROKE if frame else INK))
         c.setFillColorRGB(*fill)
         c.setLineWidth(.45)
         c.drawPath(target,stroke=1,fill=1,fillMode=0)
@@ -128,6 +138,10 @@ def render(model,design,out,revision):
     N=denominator(g)
     k=PT/N
     ffl=y+S*k
+    roof=g.get("room_roof")
+    if roof:
+        x+=roof["overhang_mm"]*k
+        y+=roof["overhang_mm"]*k
     material=solids(g)
     c=canvas.Canvas(out,pagesize=(WIDTH,HEIGHT),invariant=1)
     c.setTitle("Archi | Courtyard dimensioned drawing set")
@@ -152,7 +166,10 @@ def render(model,design,out,revision):
             c.line(edge,21.6*PT,edge,24.4*PT)
         c.drawString(bx,17*PT,f"{50*N/1000:g} m at 1:{N}")
 
-    title("C101","Ground-floor plan","Cut Z = 1000 mm above FFL | Dashed perimeter: canopy above | Shaded floor is below the cut")
+    plan_summary="Cut Z = 1000 mm above FFL | Dashed perimeter: canopy above | Shaded floor is below the cut"
+    if roof:
+        plan_summary="Cut Z = 1000 | Long dash: room roof above | Blue dash: canopy above/shared inner roof edge"
+    title("C101","Ground-floor plan",plan_summary)
     for row in g["panels"]:
         if row["id"].startswith("floor_"):
             _rect(c,x,y,k,row["rect_mm"],SLAB)
@@ -169,6 +186,7 @@ def render(model,design,out,revision):
     c.line(x+L*k/2,y-2*PT,x+L*k/2,y+D*k+2*PT)
     c.line(x-2*PT,y+D*k/2,x+L*k+2*PT,y+D*k/2)
     c.restoreState()
+    draw_plan_edge(c,g,x,y,k)
     c.setFillColorRGB(*INK); c.setFont("Helvetica-Bold",8)
     c.drawString(x+L*k/2+3,y+D*k+3*PT,"C301")
     c.drawString(x+L*k+3*PT,y+D*k/2+3,"C302")
@@ -188,24 +206,27 @@ def render(model,design,out,revision):
         c.drawCentredString(x+mx*k,y+my*k+1,mark)
         px=(16+98*i)*PT
         c.setFont("Helvetica",8); c.drawString(px,36*PT,f'{mark}  {_name(room["name"])}')
-    _h_dim(c,x,x+L*k,y-5*PT,f"{L:g} E-W overall")
-    _v_dim(c,x-8*PT,y,y+D*k,f"{D:g} N-S overall")
+    _h_dim(c,x,x+L*k,(VIEW_BOTTOM if roof else y)-5*PT,f"{L:g} E-W "+("wall overall" if roof else "overall"))
+    _v_dim(c,(VIEW_LEFT if roof else x)-8*PT,y,y+D*k,f"{D:g} N-S "+("wall overall" if roof else "overall"))
     c.setFillColorRGB(*INK); c.setFont("Helvetica",8)
     c.drawString(16*PT,249*PT,
                  f"CT open court {A-a:g} x {B-b:g}  |  walk {w:g} clear  |  5 portals each {d['door_width']:g} clear")
     c.drawString(235*PT,249*PT,f"Entry: {g['input']['entry_side']} exterior wall")
     c.showPage()
+    if roof:
+        y=VIEW_BOTTOM
 
     for sid,name,axis,cut,extent,court_span,along in (
             ("C301","North–south section","x",L/2,D,(b,B),"Y"),
             ("C302","East–west section","y",D/2,L,(a,A),"X")):
-        title(sid,name,f"Cut {axis.upper()} = {cut:g} mm from local southwest origin; +{along} runs right | Court open through floor and canopy")
+        title(sid,name,f"Cut {axis.upper()} = {cut:g} mm from local southwest origin; +{along} runs right | Court open through floor, canopy and room roof" if roof else
+              f"Cut {axis.upper()} = {cut:g} mm from local southwest origin; +{along} runs right | Court open through floor and canopy")
         _section_material(c,cut_section(material,axis=axis,coordinate_mm=cut,revision=revision),x,ffl,k)
         _h_dim(c,x,x+extent*k,y-6*PT,f"{extent:g} overall")
         _h_dim(c,x+court_span[0]*k,x+court_span[1]*k,247*PT,f"{court_span[1]-court_span[0]:g} open court")
         c.setFillColorRGB(*INK); c.setFont("Helvetica",9)
         c.drawString(16*PT,36*PT,
-                     f"Slab underside -{S:g} | FFL 0 | Canopy underside +{d['canopy_underside']:g} | Canopy top +{d['canopy_underside']+d['canopy_depth']:g} | Wall top +{H:g}")
+                     f"Slab underside -{S:g} | FFL 0 | Canopy underside +{d['canopy_underside']:g} | Canopy top +{d['canopy_underside']+d['canopy_depth']:g} | Wall top +{H:g}" + (f" | Roof top +{H+roof['inner_rise_mm']+roof['vertical_thickness_mm']:g}" if roof else ""))
         c.showPage()
 
     approach=design["approach_side"] or "south"
@@ -217,7 +238,8 @@ def render(model,design,out,revision):
         basis={"unknown":"default south; approach not specified","assumed":"assumed approach",
                "user_confirmed":"approach confirmed by user"}[design["approach_basis"]] if sid=="C401" else "actual entrance side"
         title(sid,name,f"Exterior view | {direction} | {basis}"+
-              (" | Actual entry shown on C402" if side!=entry else " | One exterior entry opening"))
+              (" | Actual entry shown on C402" if side!=entry else " | One exterior entry opening") +
+              (" | Room roof silhouette" if roof else ""))
         _rect(c,x,ffl,k,(0,-S,width,0),SLAB)
         if side==entry:
             p=g["portals"][-1]
@@ -239,6 +261,7 @@ def render(model,design,out,revision):
                          f"Entry {hi-lo:g} wide x {height:g} high | Center {(lo+hi)/2:g} from view left | No glazing modeled")
         else:
             _rect(c,x,ffl,k,(0,0,width,H),WALL)
+        draw_elevation(c,g,key,reflect,x,ffl,k)
         _h_dim(c,x,x+width*k,y-6*PT,f"{width:g} overall")
         _v_dim(c,x-8*PT,ffl,ffl+H*k,f"{H:g} wall height")
         c.showPage()

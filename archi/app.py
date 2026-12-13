@@ -11,10 +11,11 @@ from courtyard_ring import METHOD as COURTYARD_METHOD, SIDES as COURTYARD_SIDES,
 from courtyard_window import apply_window as add_courtyard_window, parse_instruction as parse_courtyard_window
 from courtyard_frame import apply_frame as fit_courtyard_frame, parse_style as parse_courtyard_style, validated_frames
 from courtyard_glazing import apply_glazing, parse_glazing, layer_groups as glazing_layer_groups
+from courtyard_roof import apply_roof, roof_specs, layer_groups as roof_layer_groups
 from courtyard_group_shift import is_group_request, prepare_group as prepare_courtyard_group, preview_group as preview_courtyard_group
 from short_courtyard_brief import (METHOD as SHORT_COURTYARD_METHOD, apply_review_overrides,
                                    initial_review_record, is_short_request, normalized_overrides)
-from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, is_unspecified_courtyard_entry, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
+from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, is_unspecified_courtyard_entry, is_courtyard_roof_request, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
 from partition import partition_layer_id, valid_partition_mark, valid_partition_door_mark
 from drawing_set import gallery, render_sheet_png, sheet_index
 from design_context import assumption_summary, context_for, open_checks, validate_context
@@ -59,6 +60,25 @@ def ifc_supported():
 def import_formats():
     return ["pdf", "dxf"] + (["ifc"] if ifc_intake_available() else [])
 
+def roof_export_ready(kind):
+    if kind=="ifc":
+        return ifc_supported() and getattr(ifc_export,"ROOM_ROOF_SUPPORTED",False)
+    if kind=="3dm":
+        import courtyard_rhino
+        return getattr(courtyard_rhino,"ROOM_ROOF_SUPPORTED",False)
+    if kind=="drawing-set":
+        import courtyard_sheets
+        return getattr(courtyard_sheets,"ROOM_ROOF_SUPPORTED",False)
+    if kind=="dxf":
+        import courtyard_dxf
+        return getattr(courtyard_dxf,"ROOM_ROOF_SUPPORTED",False)
+    return True
+
+
+def courtyard_layer_groups(model):
+    return [*glazing_layer_groups(model),*roof_layer_groups(model)]
+
+
 def capabilities(revision):
     model=revision["model"]
     formats=export_formats(model)
@@ -73,20 +93,24 @@ def capabilities(revision):
                 formats.append("ifc")
         else:
             formats.append("drawing-set")
+    if is_courtyard(model) and model.get("room_roof"):
+        formats=[kind for kind in formats if roof_export_ready(kind)]
     latest=revision.get("current_revision",revision["revision"])
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
         response.update(project_features={"drawings":True,"structural_edit":False,"restore":False,
-                                           "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_capacity":2,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"exterior_rules":True},
+                                           "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_capacity":2,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))
     if is_courtyard(model):
-        groups=glazing_layer_groups(model)
+        groups=courtyard_layer_groups(model)
         if groups:
             response["layer_groups"]=groups
         response["warnings"]+=entry_approach_warning(model,design)
+        if model.get("room_roof"):
+            response["warnings"].append("Four concept roof wings cover rooms; the courtyard and covered walk stay unchanged. No structural, drainage, or surveyed-site assumptions are verified.")
         if "ifc" in formats:
             response["warnings"].append("Courtyard IFC4 is export only. This courtyard profile cannot be re-imported into Archi.")
     if model.get("partitions"):
@@ -104,6 +128,8 @@ def capabilities(revision):
 
 def require_frame_output(model, kind):
     if is_courtyard(model):
+        if model.get("room_roof") and not roof_export_ready(kind):
+            raise InputError("This export does not yet represent the concept room roof. Use a listed format.")
         if kind not in ("step","glb","mesh","drawing-set","3dm","ifc","dxf"):
             raise InputError("This export is unsupported for courtyard concepts. Use a listed export format.")
     elif model.get("window_assemblies") and kind not in ("step","glb","mesh","drawing-set"):
@@ -152,7 +178,7 @@ def export_query(raw, current_revision, kind):
     if len(raw_layers) != 1:
         raise InputError("Use one comma-separated layers option.")
     keys = raw_layers[0].split(",")
-    if len(keys)>27 or not all(re.fullmatch(r"[a-z][a-z0-9_]{0,31}",k) for k in keys) or len(set(keys)) != len(keys):
+    if len(keys)>31 or not all(re.fullmatch(r"[a-z][a-z0-9_]{0,31}",k) for k in keys) or len(set(keys)) != len(keys):
         raise InputError("Choose one or more distinct valid layer IDs.")
     return int(wanted[0]), tuple(keys)
 
@@ -437,6 +463,44 @@ def courtyard_glazing_preview(base,candidate,operation,revision):
             "change":{k:v for k,v in changes[0].items() if k!="layer"}}
 
 
+def roof_preview(base,candidate,operation,revision):
+    from revision_diff import compare_revisions
+
+    keys=operation["layers"]
+    before,after=solids(base),solids(candidate)
+    if set(after)-set(before)!=set(keys) or set(before)-set(after):
+        raise InputError("The concept roof must add only the four named wing solids.")
+    diff=compare_revisions({},{key:after[key] for key in keys},from_revision=revision,to_revision=revision)
+    specs=roof_specs(candidate)
+    changes={}
+    for row in diff["layers"]:
+        spec=specs[row["layer"]]
+        edges=list(zip(spec["xy"],(*spec["xy"][1:],spec["xy"][0])))
+        area=abs(math.fsum(x*Y-y*X for (x,y),(X,Y) in edges))/2
+        expected=area*spec["thickness_mm"]
+        if (row["status"]!="added" or row["removed_mm3"]!=0
+                or not math.isclose(row["added_mm3"],expected,rel_tol=0,abs_tol=row["tolerance_mm3"])):
+            raise InputError("Could not verify all four exact concept roof volumes.")
+        changes[row["layer"]]={"method":diff["method"],**row}
+    meshes=mesh_data({key:after[key] for key in keys})
+    return {"base_revision":revision,"units":"mm","layer_id":keys[0],"mesh":meshes[0],"model":candidate,
+            "meshes":meshes,"changes":[changes[k] for k in keys],"scope":operation["scope"],
+            "room_roof":candidate["room_roof"],"roof_specs":specs,
+            "change":{k:v for k,v in changes[keys[0]].items() if k!="layer"}}
+
+
+def roof_plot_guard(head,candidate):
+    review=head.get("courtyard_review",{})
+    bounds=review.get("plot_bound_mm")
+    if bounds is None:
+        return
+    specs=roof_specs(candidate)
+    vertices=[point for spec in specs.values() for point in spec["xy"]]
+    extent=tuple(max(p[i] for p in vertices)-min(p[i] for p in vertices) for i in (0,1))
+    if any(size>limit for size,limit in zip(extent,bounds)):
+        raise InputError("The concept roof overhang exceeds the stated plot dimensions. No siting or setback is inferred.")
+
+
 def courtyard_entry_clarification(head,pid):
     from courtyard_window_sheets import drawing_preflight
 
@@ -710,6 +774,10 @@ class Handler(BaseHTTPRequestHandler):
                 elif is_group_request(instruction):
                     require_exterior_editable(active)
                     model,operation=prepare_courtyard_group(head["model"],instruction,previous=head["operation"])
+                elif is_courtyard_roof_request(instruction):
+                    require_exterior_editable(active)
+                    model,operation=apply_roof(head["model"])
+                    roof_plot_guard(head,model)
                 elif opening:=parse_glazing(instruction):
                     require_exterior_editable(active)
                     model,operation=apply_glazing(head["model"],opening)
@@ -720,7 +788,7 @@ class Handler(BaseHTTPRequestHandler):
                     require_exterior_editable(active)
                     model,operation=add_courtyard_window(head["model"],parse_courtyard_window(instruction))
                 else:
-                    raise InputError("Specify a courtyard entrance move, an exterior aperture, a timber grid, glazing for one framed mark, or a two-window move.")
+                    raise InputError("Specify a courtyard entrance move, an exterior aperture, a timber grid, glazing for one framed mark, a two-window move, or the named concept room roof.")
                 review_models=[head["model"],model]
             elif style:=parse_window_style(instruction,head["model"]):
                 require_exterior_editable(active)
@@ -739,11 +807,17 @@ class Handler(BaseHTTPRequestHandler):
             token=chat_token(pid,n,instruction,operation,review_models=review_models)
             if apply and not hmac.compare_digest(supplied,token):
                 raise InputError("This proposal cannot be used for that instruction and revision. Review a new proposal.")
-            if review_models is not None and model.get("windows"):
+            if review_models is not None and (model.get("windows") or model.get("room_roof")):
                 from courtyard_window_sheets import drawing_preflight
                 drawing_preflight(model,n)
+                if model.get("room_roof") and roof_export_ready("drawing-set"):
+                    from courtyard_sheets import denominator
+                    denominator(model)
             if not apply:
-                if operation["type"]=="courtyard_window_glaze":
+                if operation["type"]=="courtyard_room_roof_apply":
+                    preview=roof_preview(head["model"],model,operation,n)
+                    summary=operation_summary(operation)
+                elif operation["type"]=="courtyard_window_glaze":
                     preview=courtyard_glazing_preview(head["model"],model,operation,n)
                     summary=operation_summary(operation)
                 elif operation["type"]=="courtyard_window_group_move":
@@ -962,7 +1036,7 @@ class Handler(BaseHTTPRequestHandler):
                 require_frame_output(model,kind)
                 allowed=tuple(item["id"] for item in layer_catalog(model))
                 if layers is not None:
-                    groups={row["id"]:tuple(row["layer_ids"]) for row in glazing_layer_groups(model)} if is_courtyard(model) else {}
+                    groups={row["id"]:tuple(row["layer_ids"]) for row in courtyard_layer_groups(model)} if is_courtyard(model) else {}
                     expanded=[item for key in layers for item in groups.get(key,(key,))]
                     if not set(expanded)<=set(allowed):
                         raise InputError("A requested layer is absent from this revision.")
