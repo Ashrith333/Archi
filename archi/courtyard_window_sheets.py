@@ -4,7 +4,7 @@ from reportlab.pdfgen import canvas
 
 from courtyard_ring import validate_graph, solids
 from courtyard_sheets import (PT, WIDTH, HEIGHT, VIEW_LEFT, VIEW_BOTTOM, WALL, SLAB, CANOPY,
-                              INK, FRAME_FILL, FRAME_STROKE, GLASS, DIRECTIONS, denominator, _rect, _section_material, _h_dim, _v_dim, _name)
+                              INK, FRAME_FILL, FRAME_STROKE, GLASS, DIRECTIONS, denominator, _rect, _section_material, _h_dim, _v_dim, _name, _screen_note)
 from intake import InputError
 from section_view import cut_section
 from courtyard_roof_views import ROOF_FILL, ROOF_STROKE, draw_plan_edge, draw_elevation
@@ -116,6 +116,7 @@ def render(model,design,out,revision):
         count=sum(layer.startswith("glazing_") for layer in sections["z"]["layer_area_mm2"])
         plan_summary+=f" | {glazed_mark} glazing: {count} of 6 panes cut" if count else f" | {glazed_mark} glazing: no panes cut"
     title("C101","Ground-floor plan",plan_summary)
+    _screen_note(c,g)
     for row in g["panels"]:
         if row["id"].startswith("floor_"):
             _rect(c,x,y,k,row["rect_mm"],SLAB)

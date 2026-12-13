@@ -21,7 +21,7 @@ def catalog(model):
 
 
 def normalized(model,records):
-    if not isinstance(records,list) or len(records)>33:
+    if not isinstance(records,list) or len(records)>34:
         raise InputError("Invalid saved layer locks.")
     keys=[target(r) for r in records]
     allowed=catalog(model) if keys else {}
@@ -91,6 +91,12 @@ def _recipes(model):
     layers.update(pane_specs(m))
     if m.get("room_roof"):
         layers.update({r["id"]:(r["xy"],r["bottom"],r["plane"],r["thickness_mm"]) for r in roof_specs(m).values()})
+    if "interior_screen" in m:
+        from courtyard_interior import LAYER, screen_rect
+        p=m["interior_screen"]
+        d=p.get("passage")
+        layers[LAYER]=(screen_rect(p),p["height_mm"],None if d is None else
+                       (p["axis"],d["station_mm"],d["width_mm"],d["height_mm"]))
     if set(layers)!={i for k,i in catalog(m) if k=="layer"}:
         raise InputError("Could not verify every named layer while protection is active.")
     return layers

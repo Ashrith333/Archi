@@ -13,11 +13,12 @@ from intake import InputError
 from section_view import cut_section
 
 ROOM_ROOF_SUPPORTED = True
+INTERIOR_SCREEN_SUPPORTED = True
 
 
 CUT_Z=1000
 PREFIX="ARCHI_COURT_"
-DIMENSIONS={name:PREFIX+"DIM_"+name for name in ("OVERALL","COURT","WALK","OPENINGS")}
+DIMENSIONS={name:PREFIX+"DIM_"+name for name in ("OVERALL","COURT","WALK","OPENINGS","INTERIOR")}
 
 
 def write_courtyard_plan(model,path,revision):
@@ -59,7 +60,7 @@ def write_courtyard_plan(model,path,revision):
         # closed exteriors. Never flatten an unsupported inner opening.
         if path_row["role"]!="outer":
             raise InputError("The courtyard plan contains an unsupported inner cut contour.")
-        name=layer(PREFIX+"CUT_"+path_row["layer"].upper(),color=4 if path_row["layer"].startswith("glazing_") else 34 if path_row["layer"].startswith("assembly_") else 7,
+        name=layer(PREFIX+"CUT_"+path_row["layer"].upper(),color=32 if path_row["layer"]=="partition_p01" else 4 if path_row["layer"].startswith("glazing_") else 34 if path_row["layer"].startswith("assembly_") else 7,
                    weight=35)
         polygon(path_row["points_mm"][:-1],name)
 
@@ -157,6 +158,23 @@ def write_courtyard_plan(model,path,revision):
         last=(max(21,15+2*n_windows) if roof_rings else 13+2*n_windows if g.get("glazing")
               else 11+2*n_windows if g.get("window_assemblies") else 9+2*n_windows)
         growth=max(0,last+3-(center+extra/2))
+        extra+=growth
+        center+=growth/2
+    if screen:=g.get("interior_screen"):
+        from courtyard_interior import screen_rect
+        x,y,X,Y=screen_rect(screen)
+        line=max(21,15+2*n_windows)+2
+        msg="P01 INTERIOR SCREEN | NONSTRUCTURAL CONCEPT"
+        if door:=screen.get("passage"):
+            lo=door["station_mm"]-door["width_mm"]/2
+            hi=door["station_mm"]+door["width_mm"]/2
+            if screen["axis"]=="x":
+                dimension("INTERIOR",(lo,y),(hi,y),(lo,y-1.3*text_height))
+            else:
+                dimension("INTERIOR",(x,lo),(x,hi),(x-1.3*text_height,lo),90)
+            msg+=f" | D01 UNFILLED PASSAGE {door['width_mm']:g} BY {door['height_mm']:g} MM"
+        text(msg,(0,D+line*text_height),notes)
+        growth=max(0,line+3-(center+extra/2))
         extra+=growth
         center+=growth/2
     doc.set_modelspace_vport(height=D+extra*text_height,center=(L/2,D/2+center*text_height))

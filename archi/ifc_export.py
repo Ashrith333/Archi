@@ -19,6 +19,7 @@ COURTYARD_FILE_DESCRIPTION="Archi IFC4 semantic courtyard"
 
 
 ROOM_ROOF_SUPPORTED = True
+INTERIOR_SCREEN_SUPPORTED = True
 
 
 def ifc_available():
@@ -184,6 +185,11 @@ def _courtyard_specs(model):
         x,y,X,Y=part["rect_mm"]
         kind="FLOOR" if tag.startswith("floor_") else "USERDEFINED"
         parts[tag]=("IfcSlab",kind,(x,y,part["bottom_mm"]),(X-x,Y-y,part["thickness_mm"]))
+    screen=model.get("interior_screen")
+    if screen:
+        from courtyard_interior import LAYER as screen_layer, screen_rect
+        x,y,X,Y=screen_rect(screen)
+        parts[screen_layer]=("IfcWall","STANDARD",(x,y,0),(X-x,Y-y,screen["height_mm"]))
     voids={}
     for portal in model["portals"]:
         host=portal["host"]
@@ -207,6 +213,12 @@ def _courtyard_specs(model):
         else:
             anchor,size=(x,lo,z),(dx,width,height)
         voids[window["id"]]=(host,anchor,size)
+    if screen and (door:=screen.get("passage")):
+        _,_,(x,y,_),(dx,dy,_)=parts[screen_layer]
+        width,height=door["width_mm"],door["height_mm"]
+        lo=door["station_mm"]-width/2
+        anchor,size=((lo,y,0),(width,dy,height)) if screen["axis"]=="x" else ((x,lo,0),(dx,width,height))
+        voids[door["id"]]=(screen_layer,anchor,size)
     return parts,voids
 
 
@@ -248,7 +260,10 @@ def _courtyard_products(model,e,root,place,representation,storey,body):
         products[tag]=product
         if kind=="IfcWall":
             prop=e("IfcPropertySingleValue",Name="IsExternal",NominalValue=e("IfcBoolean",tag.startswith("outside_")))
-            pset=root("IfcPropertySet",name="Pset_WallCommon",identity=f"{tag}:Pset_WallCommon",HasProperties=[prop])
+            props=[prop]
+            if model.get("interior_screen") and tag=="partition_p01":
+                props.append(e("IfcPropertySingleValue",Name="LoadBearing",NominalValue=e("IfcBoolean",False)))
+            pset=root("IfcPropertySet",name="Pset_WallCommon",identity=f"{tag}:Pset_WallCommon",HasProperties=props)
             root("IfcRelDefinesByProperties",name=f"{tag} wall properties",RelatedObjects=[product],
                  RelatingPropertyDefinition=pset)
     from courtyard_roof_ifc import ROOF_TAG, wing_specs, write_roof
@@ -264,7 +279,7 @@ def _courtyard_products(model,e,root,place,representation,storey,body):
         relative=tuple(a-b for a,b in zip(anchor,parts[host][2]))
         framed=any(spec[0]==tag for spec in frames.values())
         kind=("Window void with separate timber grid and glazing sheets" if tag==glazed_mark else
-              ("Window void (frame only, no glazing)" if framed else "Window void (no glazing or frame)")) if tag.startswith("W") else "Door void"
+              ("Window void (frame only, no glazing)" if framed else "Window void (no glazing or frame)")) if tag.startswith("W") else "Unfilled screen passage" if tag=="D01" else "Door void"
         element=root("IfcOpeningElement",name=tag,Tag=tag,ObjectType=kind,PredefinedType="OPENING",
                      ObjectPlacement=place(products[host].ObjectPlacement,relative),Representation=representation(*size))
         root("IfcRelVoidsElement",name=tag+" void",RelatingBuildingElement=products[host],RelatedOpeningElement=element)
@@ -379,6 +394,15 @@ def _check_courtyard_readback(model,f):
         for rel in relationships
     ) or len({rel.RelatedOpeningElement.Tag for rel in relationships})!=len(voids):
         raise InputError("IFC courtyard readback changed a native portal host.")
+    if screen:=model.get("interior_screen"):
+        from ifcopenshell.util.element import get_psets
+        screen_tag="partition_p01"
+        props=get_psets(tags[screen_tag]).get("Pset_WallCommon",{})
+        if props.get("IsExternal") is not False or props.get("LoadBearing") is not False:
+            raise InputError("IFC courtyard readback lost the interior non-load-bearing screen classification.")
+        if (door:=screen.get("passage")) and (tags[door["id"]].ObjectType!="Unfilled screen passage"
+                                              or tags[door["id"]].HasFillings):
+            raise InputError("IFC courtyard readback changed the unfilled screen opening.")
     containment=f.by_type("IfcRelContainedInSpatialStructure")
     if len(containment)!=1 or not containment[0].RelatingStructure.is_a("IfcBuildingStorey"):
         raise InputError("IFC courtyard readback lost its single storey containment.")

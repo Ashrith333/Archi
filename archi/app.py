@@ -21,6 +21,7 @@ from partition import partition_layer_id, valid_partition_mark, valid_partition_
 from drawing_set import gallery, render_sheet_png, sheet_index
 from design_context import assumption_summary, context_for, open_checks, validate_context
 from window_assembly import PROFILE as FRAME_PROFILE, PRESET as FRAME_PRESET, layer_id as frame_layer_id, validated_window_assemblies
+import courtyard_interior as interior
 import layer_locks
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
 from dxf_import import parse_dxf
@@ -77,6 +78,21 @@ def roof_export_ready(kind):
     return True
 
 
+def interior_export_ready(kind):
+    if kind=="ifc":
+        return ifc_supported() and getattr(ifc_export,"INTERIOR_SCREEN_SUPPORTED",False)
+    if kind=="3dm":
+        import courtyard_rhino
+        return getattr(courtyard_rhino,"INTERIOR_SCREEN_SUPPORTED",False)
+    if kind=="drawing-set":
+        import courtyard_sheets
+        return getattr(courtyard_sheets,"INTERIOR_SCREEN_SUPPORTED",False)
+    if kind=="dxf":
+        import courtyard_dxf
+        return getattr(courtyard_dxf,"INTERIOR_SCREEN_SUPPORTED",False)
+    return True
+
+
 def courtyard_layer_groups(model):
     return [*glazing_layer_groups(model),*roof_layer_groups(model)]
 
@@ -97,11 +113,13 @@ def capabilities(revision):
             formats.append("drawing-set")
     if is_courtyard(model) and model.get("room_roof"):
         formats=[kind for kind in formats if roof_export_ready(kind)]
+    if is_courtyard(model) and model.get("interior_screen"):
+        formats=[kind for kind in formats if interior_export_ready(kind)]
     latest=revision.get("current_revision",revision["revision"])
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
-        response.update(project_features={"drawings":True,"structural_edit":False,"restore":False,
+        response.update(project_features={"drawings":"drawing-set" in formats,"courtyard_interior_screen":True,"structural_edit":False,"restore":False,
                                            "courtyard_entry_edit":True,"courtyard_entry_clarification":True,"courtyard_window_add":True,"courtyard_window_width":True,"courtyard_window_capacity":WINDOW_CAP,"courtyard_window_per_host_capacity":WINDOW_HOST_CAP,"courtyard_window_group_move":True,"courtyard_frame_apply":True,"courtyard_window_glaze":True,"courtyard_room_roof_apply":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     if is_courtyard(model):
@@ -118,6 +136,8 @@ def capabilities(revision):
         response["warnings"]+=entry_approach_warning(model,design)
         if model.get("room_roof"):
             response["warnings"].append("Four concept roof wings cover rooms; the courtyard and covered walk stay unchanged. No structural, drainage, or surveyed-site assumptions are verified.")
+        if model.get("interior_screen"):
+            response["warnings"].append("P01 is one concept screen within the original room. The clear-boundary margin and reserved approach strip are geometry checks only; no structural, egress, accessibility or door-hardware design is inferred.")
         if "ifc" in formats:
             response["warnings"].append("Courtyard IFC4 is export only. This courtyard profile cannot be re-imported into Archi.")
     if model.get("partitions"):
@@ -135,6 +155,8 @@ def capabilities(revision):
 
 def require_frame_output(model, kind):
     if is_courtyard(model):
+        if model.get("interior_screen") and not interior_export_ready(kind):
+            raise InputError("This output does not yet represent the interior screen. Use a listed format.")
         if model.get("room_roof") and not roof_export_ready(kind):
             raise InputError("This export does not yet represent the concept room roof. Use a listed format.")
         if kind not in ("step","glb","mesh","drawing-set","3dm","ifc","dxf"):
@@ -797,6 +819,9 @@ class Handler(BaseHTTPRequestHandler):
                     require_exterior_editable(active)
                     model,operation=relocate_entry(head["model"],side)
                     notes=entry_approach_warning(model,context_for(head))
+                elif screen_request:=interior.parse_interior(instruction):
+                    model,operation=interior.prepare(head["model"],screen_request)
+                    interior.check_scope(head["model"],model)
                 elif width:=parse_width(instruction):
                     require_exterior_editable(active)
                     model,operation=change_courtyard_width(head["model"],*width)
@@ -817,7 +842,7 @@ class Handler(BaseHTTPRequestHandler):
                     require_exterior_editable(active)
                     model,operation=add_courtyard_window(head["model"],parse_courtyard_window(instruction))
                 else:
-                    raise InputError("Specify a courtyard entrance move, an exterior aperture, one named window width, a timber grid, glazing for one framed mark, a two-window move, or the named concept room roof.")
+                    raise InputError("Specify a courtyard entrance move, an exterior aperture, one named window width, a timber grid, glazing for one framed mark, a two-window move, a concept room roof, or one in-room screen or passage edit.")
                 review_models=[head["model"],model]
             elif style:=parse_window_style(instruction,head["model"]):
                 require_exterior_editable(active)
@@ -837,7 +862,7 @@ class Handler(BaseHTTPRequestHandler):
             token=chat_token(pid,n,instruction,operation,review_models=review_models)
             if apply and not hmac.compare_digest(supplied,token):
                 raise InputError("This proposal cannot be used for that instruction and revision. Review a new proposal.")
-            if review_models is not None and (model.get("windows") or model.get("room_roof")):
+            if review_models is not None and (model.get("windows") or model.get("room_roof") or model.get("interior_screen")):
                 from courtyard_window_sheets import drawing_preflight
                 drawing_preflight(model,n)
                 if model.get("room_roof") and roof_export_ready("drawing-set"):
@@ -849,6 +874,9 @@ class Handler(BaseHTTPRequestHandler):
                     summary=operation_summary(operation)
                 elif operation["type"]=="courtyard_window_glaze":
                     preview=courtyard_glazing_preview(head["model"],model,operation,n)
+                    summary=operation_summary(operation)
+                elif operation["type"] in ("courtyard_interior_screen_add","courtyard_interior_passage_move"):
+                    preview=interior.preview(head["model"],model,operation,n)
                     summary=operation_summary(operation)
                 elif operation["type"]=="courtyard_window_width":
                     preview=preview_width(head["model"],model,operation,n)
@@ -882,6 +910,8 @@ class Handler(BaseHTTPRequestHandler):
             if operation["type"]=="courtyard_entry_relocate" and "courtyard_review" in draft:
                 draft["courtyard_review"]={**draft["courtyard_review"],
                                           "current_entry":{"side":operation["to_side"],"source":"explicit_edit"}}
+            if operation["type"] in ("courtyard_interior_screen_add","courtyard_interior_passage_move"):
+                interior.check_scope(head["model"],model)
             result=commit(project,draft)
             self.json(capabilities(result),201)
     def rules_edit(self, pid, project):

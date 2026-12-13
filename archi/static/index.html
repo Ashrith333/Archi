@@ -223,6 +223,15 @@
     <div class="sidebar-head"><h2 id="inspector-title">Layers</h2></div>
     <section id="layer-panel" class="sidebar-section layer-panel" aria-label="Layer controls">
       <div class="layer-toolbar"><span id="layer-count">No layers yet</span><button id="layers-show-all" type="button" disabled>Show all</button></div>
+      <section id="screen-inspector" class="width-tweak" aria-labelledby="screen-inspector-title" hidden>
+        <h3 id="screen-inspector-title">Interior screen</h3>
+        <p id="screen-inspector-record" class="subtle"></p>
+        <form id="screen-passage-form" aria-describedby="screen-passage-note" hidden>
+          <div><label for="screen-passage-mm">Passage station (mm)</label><input id="screen-passage-mm" type="number" min="1" max="30000" step="any" inputmode="decimal" required></div>
+          <button id="screen-passage-preview" type="submit" disabled>Preview passage move</button>
+        </form>
+        <p id="screen-passage-note" class="subtle" role="status" aria-live="polite"></p>
+      </section>
       <section id="width-tweak" class="width-tweak" aria-labelledby="width-tweak-title" hidden>
         <h3 id="width-tweak-title">Window width</h3>
         <form id="width-tweak-form" aria-describedby="width-tweak-note">

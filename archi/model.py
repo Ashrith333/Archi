@@ -36,7 +36,8 @@ def layer_catalog(model=None):
                 for row in [*model["walls"],*model["panels"]]]+[
                     {"id":frame_layer_id(a["opening"]),"label":f'Timber grid {a["opening"]}'}
                     for a in model.get("window_assemblies",[])]+glazing+[
-                    {"id":key,"label":key.replace("_"," ").title()} for key in ROOF_LAYERS if model.get("room_roof")]
+                    {"id":key,"label":key.replace("_"," ").title()} for key in ROOF_LAYERS if model.get("room_roof")]+(
+                    [{"id":"partition_p01","label":"Interior screen P01"}] if model.get("interior_screen") else [])
     layers=[{"id": key, "label": label} for key, label in LAYER_LABELS.items()]
     layers.extend({"id":partition_layer_id(p["id"]),"label":f'Partition {p["id"]}'}
                   for p in (model or {}).get("partitions",[]))

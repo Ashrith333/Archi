@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from model import InputError, is_courtyard, validate
 from courtyard_ring import SIDES as COURTYARD_SIDES, METHOD as COURTYARD_METHOD, SOLID_CAP as COURTYARD_SOLIDS, validate_graph as courtyard_validate
 from intent import move_context, operation_summary
+import courtyard_interior as interior
 from rules import policy_for
 from layer_locks import target as layer_lock_target, catalog as layer_lock_catalog
 from short_courtyard_brief import METHOD as SHORT_COURTYARD_METHOD, validate_saved_review
@@ -203,6 +204,22 @@ def _operation(op,n):
         r=op.get("restored_from")
         if type(r) is int and 0<r<n:
             return {"type":"restore","restored_from":r}
+    if kind in ("courtyard_interior_screen_add","courtyard_interior_passage_move") and n>1:
+        if op.get("layer")!=interior.LAYER or op.get("origin")!="chat":
+            raise _BadRecord("Invalid courtyard interior operation.")
+        result={"type":kind,"layer":interior.LAYER,"origin":"chat"}
+        if kind=="courtyard_interior_screen_add":
+            if not isinstance(op.get("screen"),dict):
+                raise _BadRecord("Missing added interior screen.")
+            result["screen"]=op["screen"]
+        else:
+            a,b=op.get("from_station_mm"),op.get("to_station_mm")
+            if (not _is_number(a,30_000) or not _is_number(b,30_000) or min(a,b)<=0 or abs(a-b)<=1e-6
+                    or op.get("room") not in tuple("room_"+side for side in COURTYARD_SIDES)
+                    or op.get("opening")!=interior.PASSAGE_ID):
+                raise _BadRecord("Invalid interior passage move.")
+            result.update(opening=interior.PASSAGE_ID,room=op["room"],from_station_mm=a,to_station_mm=b)
+        return result
     if kind=="courtyard_room_roof_apply" and n>1:
         if (op.get("profile")!=COURTYARD_ROOF_PROFILE or op.get("scope")!=COURTYARD_ROOF_SCOPE
                 or op.get("layers")!=list(ROOF_LAYERS) or op.get("origin")!="chat"):
@@ -339,8 +356,19 @@ def _manifest(project, pid, n, *, include_provenance=False):
             validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
-        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply"):
+        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move"):
             raise _BadRecord("This courtyard schema does not support the archived operation.")
+        if operation["type"] in ("courtyard_interior_screen_add","courtyard_interior_passage_move"):
+            screen=model.get("interior_screen")
+            if not is_courtyard(model) or screen is None:
+                raise _BadRecord("Interior operation has no courtyard screen.")
+            if operation["type"]=="courtyard_interior_screen_add":
+                if operation["screen"]!=screen:
+                    raise _BadRecord("Interior screen operation disagrees with the saved graph.")
+                operation["screen"]=screen
+            elif (screen["room"]!=operation["room"] or
+                    screen.get("passage",{}).get("station_mm")!=operation["to_station_mm"]):
+                raise _BadRecord("Interior passage operation disagrees with the saved graph.")
         if operation["type"]=="courtyard_room_roof_apply" and (not is_courtyard(model) or not model.get("room_roof")):
             raise _BadRecord("Courtyard roof operation disagrees with the saved graph.")
         if operation["type"]=="courtyard_window_glaze" and (not is_courtyard(model)
@@ -387,7 +415,7 @@ def _manifest(project, pid, n, *, include_provenance=False):
             raise _BadRecord("Saved rule operation and project policy disagree.")
         checks=doc["checks"]
         solid_count,volume=checks["solids"],checks["volume_mm3"]
-        expected_count=(COURTYARD_SOLIDS+len(model.get("window_assemblies",[]))+6*len(model.get("glazing",[]))+(4 if model.get("room_roof") else 0) if is_courtyard(model)
+        expected_count=(COURTYARD_SOLIDS+len(model.get("window_assemblies",[]))+6*len(model.get("glazing",[]))+(4 if model.get("room_roof") else 0)+(1 if model.get("interior_screen") else 0) if is_courtyard(model)
                         else 5+len(model.get("partitions",[]))+len(model.get("window_assemblies",[])))
         if type(solid_count) is not int or solid_count!=expected_count or not _is_number(volume,1e18) or volume<=0:
             raise _BadRecord("Invalid saved geometry checks.")
@@ -475,6 +503,11 @@ def _project_history(root,pid,*,chat=False):
                         row["exterior_locked"]=operation["exterior_locked"]
                     if operation["type"]=="courtyard_entry_relocate":
                         row.update(from_side=operation["from_side"],to_side=operation["to_side"])
+                    if operation["type"]=="courtyard_interior_screen_add":
+                        row.update(layer=interior.LAYER,room=operation["screen"]["room"])
+                    if operation["type"]=="courtyard_interior_passage_move":
+                        row.update(layer=interior.LAYER,opening=operation["opening"],room=operation["room"],
+                                   from_station_mm=operation["from_station_mm"],to_station_mm=operation["to_station_mm"])
                     if operation["type"]=="courtyard_room_roof_apply":
                         row.update(scope=operation["scope"],layers=operation["layers"])
                     if operation["type"]=="courtyard_window_glaze":

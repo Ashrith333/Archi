@@ -11,6 +11,7 @@ from section_view import cut_section
 from courtyard_roof_views import ROOF_FILL, ROOF_STROKE, draw_plan_edge, draw_elevation
 
 ROOM_ROOF_SUPPORTED = True
+INTERIOR_SCREEN_SUPPORTED = True
 
 
 PT=72/25.4
@@ -24,6 +25,7 @@ INK=(.12,.22,.25)
 FRAME_FILL=(.78,.59,.40)
 FRAME_STROKE=(.38,.23,.14)
 GLASS=(.23,.61,.72)
+SCREEN_FILL=(.65,.49,.37)
 DIRECTIONS={
     "south":("West to east","length",False),
     "north":("East to west","length",True),
@@ -79,7 +81,7 @@ def _section_material(c, section, x,y,k):
         frame=part.startswith("assembly_")
         glass=part.startswith("glazing_")
         roof=part.startswith("roof_")
-        fill=ROOF_FILL if roof else GLASS if glass else FRAME_FILL if frame else SLAB if part.startswith("floor_") else CANOPY if part.startswith("canopy_") else WALL
+        fill=SCREEN_FILL if part=="partition_p01" else ROOF_FILL if roof else GLASS if glass else FRAME_FILL if frame else SLAB if part.startswith("floor_") else CANOPY if part.startswith("canopy_") else WALL
         target=c.beginPath()
         for ring in loops:
             a,b=ring[0]
@@ -128,6 +130,19 @@ def _name(value):
     return value
 
 
+
+
+def _screen_note(c,g):
+    if screen:=g.get("interior_screen"):
+        room=next(row for row in g["rooms"] if row["id"]==screen["room"])
+        note=f"P01 nonstructural screen | {_name(room['name'])}"
+        if door:=screen.get("passage"):
+            note+=f" | D01 unfilled passage {door['width_mm']:g} × {door['height_mm']:g} mm"
+        c.setFillColorRGB(*INK)
+        c.setFont("Helvetica",8)
+        c.drawString(16*PT,254*PT,note)
+
+
 def render(model,design,out,revision):
     if model.get("windows"):
         from courtyard_window_sheets import render as window_render
@@ -171,6 +186,7 @@ def render(model,design,out,revision):
     if roof:
         plan_summary="Cut Z = 1000 | Long dash: room roof above | Blue dash: canopy above/shared inner roof edge"
     title("C101","Ground-floor plan",plan_summary)
+    _screen_note(c,g)
     for row in g["panels"]:
         if row["id"].startswith("floor_"):
             _rect(c,x,y,k,row["rect_mm"],SLAB)

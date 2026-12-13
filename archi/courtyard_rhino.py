@@ -3,6 +3,7 @@ from intake import InputError
 
 
 ROOM_ROOF_SUPPORTED = True
+INTERIOR_SCREEN_SUPPORTED = True
 
 
 def build_brep(r, graph, name):
@@ -34,12 +35,21 @@ def build_brep(r, graph, name):
         rise=panel["thickness_mm"]
         profile=((0,0),(X-x,0),(X-x,Y-y),(0,Y-y))
     else:
-        wall=next((w for w in graph["walls"] if w["id"]==name),None)
-        if wall is None:
-            raise InputError("A requested Rhino layer is absent from this courtyard revision.")
-        x,y,X,Y=wall["rect_mm"]
-        portal=next((p for p in graph["portals"] if p["host"]==name),None)
-        horizontal=(portal["axis"]=="x") if portal is not None else X-x>=Y-y
+        screen=graph.get("interior_screen") if name=="partition_p01" else None
+        if screen:
+            from courtyard_interior import screen_rect
+            x,y,X,Y=screen_rect(screen)
+            horizontal=screen["axis"]=="x"
+            door=screen.get("passage")
+            portal={"station_mm":[door["station_mm"]-door["width_mm"]/2,door["station_mm"]+door["width_mm"]/2],
+                    "height_mm":door["height_mm"]} if door else None
+        else:
+            wall=next((w for w in graph["walls"] if w["id"]==name),None)
+            if wall is None:
+                raise InputError("A requested Rhino layer is absent from this courtyard revision.")
+            x,y,X,Y=wall["rect_mm"]
+            portal=next((p for p in graph["portals"] if p["host"]==name),None)
+            horizontal=(portal["axis"]=="x") if portal is not None else X-x>=Y-y
         if horizontal:
             # Profile Y is vertical Z, so positive extrusion moves south.
             plane=r.Plane(r.Point3d(x,Y,0),r.Vector3d(1,0,0),r.Vector3d(0,0,1))
@@ -48,7 +58,7 @@ def build_brep(r, graph, name):
             # Profile Y is vertical Z, so positive extrusion moves east.
             plane=r.Plane(r.Point3d(x,y,0),r.Vector3d(0,1,0),r.Vector3d(0,0,1))
             start,span,rise=y,Y-y,X-x
-        height=graph["input"]["dimensions_mm"]["wall_height"]
+        height=screen["height_mm"] if screen else graph["input"]["dimensions_mm"]["wall_height"]
         profile=[(0,0)]
         if portal is not None:
             a,b=(u-start for u in portal["station_mm"])

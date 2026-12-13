@@ -149,6 +149,16 @@ all six. Moving the owning window and timber grid carries the glass with
 it; the exterior lock applies. The model does not specify fixings, seals,
 or performance ratings.
 
+With the outside locked, use the **Interior screen** controls to add one
+freestanding nonstructural screen in a named room, optionally with a
+real unfilled passage D01. Its wall and passage stay clear of the room
+boundary and the reserved approach to existing openings. Review the
+actual screen before saving. Later, `Move passage D01 to station 3305 mm`
+moves only that opening if the result fits. A direct layer lock on P01
+protects the passage. Room-to-courtyard walls and doorways are not
+treated as interior overrides. CAD includes the screen and actual cut,
+not a door swing, structural wall, or compliance determination.
+
 Ask `Apply the concept room roof` to review four actual sloped roof wings over
 the rooms. The covered walk and open courtyard stay as they were. The preset
 uses a 240 mm horizontal overhang, 1,050 mm rise and 140 mm vertical
@@ -180,7 +190,7 @@ not yet support these layer locks.
 
 This is a single-storey concept, not a construction or accessibility
 design. It does not infer room programs or roof slopes from a brief, structure, surveyed
-site data, or building rules. Other courtyard structural edits, restore,
+site data, or building rules. Other courtyard generic structural edits, restore,
 the legacy two-sheet PDF and courtyard DXF/IFC re-import are gated. The older
 rectangular models and their workflows remain available separately.
 

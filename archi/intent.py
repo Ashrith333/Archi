@@ -266,6 +266,11 @@ def operation_summary(operation):
         return f"{label} {'locked' if operation['locked'] else 'unlocked'}. Geometry unchanged."
     """Reconstruct a display message from safe typed data, never a raw input."""
     kind=operation["type"]
+    if kind=="courtyard_interior_screen_add":
+        screen=operation["screen"]
+        return f"Added freestanding concept screen P01 inside the {screen['room'].removeprefix('room_')} room. Existing enclosure and walk unchanged."
+    if kind=="courtyard_interior_passage_move":
+        return f"Moved screen passage D01 from station {operation['from_station_mm']:g} to {operation['to_station_mm']:g} mm. Existing enclosure and walk unchanged."
     if kind=="courtyard_room_roof_apply":
         return "Added four concept room-roof wings. Rooms, covered walk and open courtyard stay unchanged."
     if kind=="courtyard_window_glaze":
