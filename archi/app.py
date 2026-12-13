@@ -11,13 +11,26 @@ from intent import parse_move
 from dxf_import import parse_dxf
 from dxf_export import write_dxf_plan, write_dxf_exchange
 
+try:
+    import ifc_export
+except ModuleNotFoundError as exc:
+    if exc.name != "ifc_export":
+        raise
+    ifc_export = None
+
 LIMIT=12*1024*1024
 APP=Path(__file__).resolve().parent
 LOCK=threading.RLock()
-EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","application/pdf"),"glb":("model.glb","model/gltf-binary"),"mesh":("mesh.json","application/json"),"3dm":("model.3dm","application/octet-stream"),"dxf":("archi-plan.dxf","application/dxf"),"dxf-model":("archi-envelope-v1.dxf","application/dxf")}
+EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","application/pdf"),"glb":("model.glb","model/gltf-binary"),"mesh":("mesh.json","application/json"),"3dm":("model.3dm","application/octet-stream"),"dxf":("archi-plan.dxf","application/dxf"),"dxf-model":("archi-envelope-v1.dxf","application/dxf"),"ifc":("model.ifc","application/octet-stream")}
+
+def ifc_supported():
+    return ifc_export is not None and ifc_export.ifc_available()
 
 def capabilities(revision):
-    return {**revision, "layers": layer_catalog(), "export_formats": export_formats() + ["dxf", "dxf-model"]}
+    formats = export_formats() + ["dxf", "dxf-model"]
+    if ifc_supported():
+        formats.append("ifc")
+    return {**revision, "layers": layer_catalog(), "export_formats": formats}
 
 def export_query(raw, current_revision, kind):
     try:
@@ -150,7 +163,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|export/(?:step|pdf|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -162,7 +175,9 @@ class Handler(BaseHTTPRequestHandler):
                 kind=action.split("/")[1]
                 revision,layers=export_query(u.query,n,kind)
                 name,mime=EXPORTS[kind]
-                if kind in ("3dm","dxf","dxf-model") or kind=="step" and layers is not None:
+                if kind=="ifc" and not ifc_supported():
+                    raise InputError("IFC export is unavailable because the optional IfcOpenShell backend is not available.")
+                if kind in ("3dm","dxf","dxf-model","ifc") or kind=="step" and layers is not None:
                     model=read_rev(project,revision)["model"]
                     with LOCK, tempfile.TemporaryDirectory(prefix="archi-export-") as tmp:
                         path=Path(tmp)/name
@@ -172,6 +187,8 @@ class Handler(BaseHTTPRequestHandler):
                             write_dxf_plan(model,path)
                         elif kind=="dxf-model":
                             write_dxf_exchange(model,path)
+                        elif kind=="ifc":
+                            ifc_export.write_ifc(model,path,project_id=pid)
                         else:
                             shapes=solids(model)
                             export_step({k:shapes[k] for k in layers},path)
@@ -186,6 +203,8 @@ class Handler(BaseHTTPRequestHandler):
                     body=(revdir(project,revision)/name).read_bytes()
                 if layers is not None:
                     name=f'archi-r{revision}-{"-".join(layers)}.{kind}'
+                elif kind=="ifc":
+                    name=f"archi-r{revision}.ifc"
                 extra={"Content-Disposition":f'attachment; filename="{name}"'} if kind!="mesh" else None
                 self.send_bytes(body,mime,headers=extra); return
         if method=="POST" and action in ("edit","plan","restore"):

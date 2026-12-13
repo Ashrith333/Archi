@@ -20,7 +20,7 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"archi"))
-from app import Handler, Server
+from app import Handler, Server, ifc_supported
 from sample_drawing import sample
 
 try:
@@ -84,7 +84,7 @@ class ExportWorkflow(unittest.TestCase):
         project,_ = request("/api/projects",body,f"multipart/form-data; boundary={boundary}")
         endpoint="/api/projects/"+project["id"]
         self.assertEqual({x["id"] for x in project["layers"]},{"south","north","east","west","slab"})
-        self.assertEqual(set(project["export_formats"]),{"step","glb","pdf","dxf","dxf-model"}|({"3dm"} if rhino3dm else set()))
+        self.assertEqual(set(project["export_formats"]),{"step","glb","pdf","dxf","dxf-model"}|({"3dm"} if rhino3dm else set())|({"ifc"} if ifc_supported() else set()))
         edit,_ = request(endpoint+"/edit",{"opening":"D01","delta_mm":300,"revision":1})
         self.assertEqual(edit["revision"],2)
         self.assertEqual(edit["layers"],project["layers"])

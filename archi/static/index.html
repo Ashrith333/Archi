@@ -98,11 +98,12 @@
         <a id="export-step" aria-disabled="true"><span><b>STEP</b><small>Exact CAD solids</small></span><span aria-hidden="true">↓</span></a>
         <a id="export-3dm" aria-disabled="true"><span><b>Rhino 3DM</b><small>Layered editable solids</small></span><span aria-hidden="true">↓</span></a>
         <a id="export-glb" aria-disabled="true"><span><b>GLB</b><small>Viewer mesh</small></span><span aria-hidden="true">↓</span></a>
+        <a id="export-ifc" aria-disabled="true"><span><b>IFC4</b><small>Full typed BIM model</small></span><span aria-hidden="true">↓</span></a>
         <a id="export-dxf" aria-disabled="true"><span><b>DXF plan</b><small>Full, editable 2D linework</small></span><span aria-hidden="true">↓</span></a>
         <a id="export-dxf-model" aria-disabled="true"><span><b>DXF for re-import</b><small>Archi footprint and opening data</small></span><span aria-hidden="true">↓</span></a>
         <a id="export-pdf" aria-disabled="true"><span><b>PDF sheets</b><small>Full coordinated drawings</small></span><span aria-hidden="true">↓</span></a>
       </nav>
-      <details id="export-details"><summary>What does each export preserve?</summary><p>STEP contains exact boundary-representation solids. Rhino 3DM contains individually selectable, layered CAD solids, not Archi’s parametric edit history. GLB is a triangulated display mesh. DXF plan contains editable 2D linework, not 3D solids. Use DXF for re-import to rebuild a model in Archi. PDF always uses the entire current model.</p></details>
+      <details id="export-details"><summary>What does each export preserve?</summary><p>STEP contains exact boundary-representation solids. Rhino 3DM contains individually selectable, layered CAD solids, not Archi’s parametric edit history. GLB is a triangulated display mesh. IFC preserves walls, slab and hosted opening relationships, not native Revit families. DXF plan contains editable 2D linework, not 3D solids. Use DXF for re-import to rebuild a model in Archi. PDF always uses the entire current model.</p></details>
     </section>
   </aside>
 </main>

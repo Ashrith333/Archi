@@ -98,8 +98,8 @@ function updateExports(){
   const scoped=exportScope.value==="visible";
   const available=project.export_formats||FORMAT_FALLBACK;
   exportScope.disabled=!layerData.length;
-  for(const format of ["step","3dm","glb","dxf","dxf-model","pdf"]){
-    const fullOnly=format==="pdf"||format==="dxf"||format==="dxf-model";
+  for(const format of ["step","3dm","glb","ifc","dxf","dxf-model","pdf"]){
+    const fullOnly=["pdf","ifc","dxf","dxf-model"].includes(format);
     const link=$("export-"+format);
     const enabled=available.includes(format)&&(fullOnly||!scoped||visible.length>0);
     link.setAttribute("aria-disabled",String(!enabled));
@@ -108,9 +108,9 @@ function updateExports(){
     if(scoped&&!fullOnly)href+="&layers="+visible.map(encodeURIComponent).join(",");
     link.href=href;
   }
-  $("export-scope-note").textContent=!scoped?"Geometry: all layers. PDF and DXF: entire model.":
-    visible.length?`Geometry: ${visible.length} visible layer${visible.length===1?"":"s"}. PDF and DXF: entire model.`:
-    "No visible layers. Show a layer or choose Entire model. PDF and DXF still use the entire model.";
+  $("export-scope-note").textContent=!scoped?"Geometry: all layers. PDF, IFC, and DXF: entire model.":
+    visible.length?`Geometry: ${visible.length} visible layer${visible.length===1?"":"s"}. PDF, IFC, and DXF: entire model.`:
+    "No visible layers. Show a layer or choose Entire model. PDF, IFC, and DXF still use the entire model.";
 }
 exportScope.addEventListener("change",updateExports);
 function status(message,error=false){$("status").textContent=message;$("status").dataset.error=error;}

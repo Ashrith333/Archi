@@ -47,7 +47,8 @@ python -m unittest discover -s tests -v
   confidential drawings without permission. No API calls occur by default.
 
 Native editable 2D DXF plan export and a bounded DXF re-import profile are documented
-in the [DXF handoff guide](docs/dxf-handoff.md).
+in the [DXF handoff guide](docs/dxf-handoff.md). For optional BIM interchange,
+see the [IFC4 handoff guide](docs/ifc-handoff.md).
 
 Archi does not support arbitrary PDFs or DXFs, native Revit/Grasshopper interoperability,
 or construction-grade documents yet. The local service has no account or tenant
