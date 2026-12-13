@@ -16,6 +16,7 @@ function isFrameLayer(id){return id.startsWith("assembly_");}
 function hasFrames(view=project){return Boolean(view?.model?.window_assemblies?.length);}
 function courtyardGraph(view=project){return view?.model?.schema==="courtyard-ring-v1"?view.model:null;}
 function courtyardCanEdit(view=project){return Boolean(courtyardGraph(view)&&view.project_features?.courtyard_entry_edit);}
+function courtyardHasSheets(view=project){return Boolean(courtyardGraph(view)&&view.project_features?.drawings&&view.export_formats?.includes("drawing-set"));}
 function courtyardEntryReview(){return reviewedChat?.operation?.type==="courtyard_entry_relocate"?reviewedChat.preview:null;}
 function modelDimensions(m){const d=m.input?.dimensions_mm;return m.schema==="courtyard-ring-v1"?{length:d.length,depth:d.depth,height:d.wall_height,slab:d.slab}:m;}
 function layerLabel(id){return layerData.find(l=>l.id===id)?.label||(isPartitionLayer(id)?"Partition "+id.slice(10).toUpperCase():
@@ -141,7 +142,9 @@ function updateExports(){
     link.href=href;
   }
   if(courtyardGraph()){
-    $("export-scope-note").textContent=(scoped?"Visible layers only.":"All saved layers.")+" STEP preserves exact solids; GLB is a viewer mesh. Printable sheets are not available for this concept.";
+    const scope=scoped?(visible.length?"3D geometry: visible layers only.":"No visible 3D layers. Show a layer or choose Entire model."):"3D geometry: all saved layers.";
+    $("export-scope-note").textContent=scope+" STEP preserves exact solids; GLB is a viewer mesh."+
+      (courtyardHasSheets()?" The drawing set covers the entire saved revision.":" Printable sheets are not available for this concept.");
     return;
   }
   if(framed){
@@ -236,10 +239,10 @@ function setBusy(v){
   $("rule-lock-action").disabled=v||!project||historical;
   $("context-controls").disabled=v||!project||historical;
   $("ask-assumptions").disabled=v||!project||historical;
-  $("workspace-sheets").disabled=v||!project||courtyard;
+  $("workspace-sheets").disabled=v||!project||(courtyard&&!courtyardHasSheets());
   $("workspace-plan").disabled=v;
   $("workspace-plan").hidden=!courtyardReview&&!courtyard;
-  $("workspace-sheets").hidden=courtyard||Boolean(courtyardReview);
+  $("workspace-sheets").hidden=(courtyard&&!courtyardHasSheets())||Boolean(courtyardReview);
   for(const id of ["instruction","plan-edit"])$(id).disabled=v||!project||historical||(courtyard&&!courtyardCanEdit());
   for(const id of ["opening","delta","apply-edit"])$(id).disabled=v||!project||historical||Boolean(project?.policy?.exterior_locked);
   for(const id of ["restore-revision","restore","return-latest"]) $(id).disabled=v||!project;
@@ -471,7 +474,9 @@ async function load(data){
   for(const id of ["exact-edit-panel","partition-tools","restore-tools"])$(id).hidden=courtyard;
   $("plan-form").hidden=courtyard&&!courtyardCanEdit(data);
   $("project-rules").hidden=courtyard&&!data.project_features?.exterior_rules;
-  $("edit-capability").textContent=courtyard?(courtyardCanEdit(data)?"Move the exterior entrance and review the change before saving. Room edits and printable sheets aren’t available yet.":"Courtyard concepts support Plan, Model and STEP/GLB export. Structural edits and printable sheets aren’t available yet."):"Move an opening or add a timber grid. Review before saving.";
+  $("edit-capability").textContent=courtyard?(courtyardCanEdit(data)?"Move the exterior entrance and review it before saving. ":"")+
+    (courtyardHasSheets(data)?"Ask for the drawing set to download sheets for the saved revision.":"Printable sheets aren’t available for this concept."):
+    "Move an opening or add a timber grid. Review before saving.";
   syncCompareRevisions([]);
   loadWorkspaceChrome(reset);
   $("return-latest").hidden=!isHistorical(data);
@@ -532,7 +537,10 @@ async function load(data){
   setupLayers(data.layers,reset);
   const op=data.operation;
   if(!historyPanel.hidden)refreshHistory();
-  if(courtyard||viewerMode==="plan")switchViewer(courtyard?"plan":"model");
+  if(courtyard){
+    if(viewerMode==="sheets"&&courtyardHasSheets(data))loadSheets(data);
+    else if(reset||viewerMode!=="model")switchViewer("plan");
+  }else if(viewerMode==="plan")switchViewer("model");
   else if(viewerMode==="sheets")loadSheets(data);
   status(isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${op.from_mm} → ${op.to_mm} mm. Revision validated.`:
     op.type==="courtyard_entry_relocate"?`Entrance moved from ${op.from_side} to ${op.to_side}. Rooms and canopy unchanged.`:
@@ -877,7 +885,7 @@ $("plan-form").addEventListener("submit",async e=>{
       $("partition-tools").open=false;
       setSectionOpen(false);
       closeMeasure();
-      if(viewerMode==="sheets")switchViewer("model");
+      if(viewerMode==="sheets")switchViewer(entryProposal?"plan":"model");
       if(frameProposal)faceAssemblyWall(op.wall);
       const affected=[...proposalMeshes(result.preview).keys()].map(layerLabel);
       $("preview-change").textContent=entryProposal?
@@ -914,7 +922,8 @@ function paintCourtyardPlan(){
 }
 function switchViewer(which,inspectorChange=true){
   const plan=which==="plan", graph=courtyardReview?.model||courtyardGraph();
-  if((plan&&!graph)||(which==="sheets"&&courtyardGraph()))which="model";
+  if(plan&&!graph)which="model";
+  if(which==="sheets"&&courtyardGraph()&&!courtyardHasSheets())which="plan";
   const sheets=which==="sheets";
   viewerMode=which;
   $("solid-view").hidden=which!=="model";
@@ -986,10 +995,15 @@ async function loadSheets(view){
     if(serial!==sheetSeq||project?.id!==view.id||project?.revision!==view.revision||viewerMode!=="sheets")return;
     if(response.id!==view.id||response.revision!==view.revision||!Array.isArray(response.sheets))
       throw Error("This sheet list does not match the selected revision.");
-    const sheetIds=["A101","A301","A401","A402"];
-    sheetCatalog=sheetIds.map(id=>response.sheets.find(item=>item?.id===id&&item.preview_url===url+"/"+id+suffix)).filter(Boolean);
+    const isCourt=Boolean(courtyardGraph(view));
+    const sheetIds=isCourt?["C101","C301","C302","C401","C402"]:["A101","A301","A401","A402"];
+    sheetCatalog=sheetIds.map(id=>response.sheets.find(item=>item?.id===id&&typeof item.title==="string"&&item.title&&item.preview_url===url+"/"+id+suffix)).filter(Boolean);
     if(!sheetCatalog.length)throw Error("No saved drawing sheets found.");
+    if(isCourt&&(!sheetIds.slice(0,4).every(id=>sheetCatalog.some(item=>item.id===id))||
+      sheetCatalog.length!==response.sheets.length||response.download_url!==route("/export/drawing-set")+suffix))
+      throw Error("The drawing set could not be verified for this saved revision.");
     const count=sheetCatalog.length;
+    if(isCourt)$("active-sheet-meta").textContent=`Saved revision ${view.revision} · ${response.paper} at ${response.scale}`;
     $("sheets-note").textContent=`Saved revision ${view.revision} · ${count} sheet${count===1?"":"s"} · ${response.paper} · ${response.scale}`;
     if(response.download_url===route("/export/drawing-set")+suffix){
       $("sheet-download").href=response.download_url;$("sheet-download").hidden=false;

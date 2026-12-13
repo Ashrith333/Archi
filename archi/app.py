@@ -39,7 +39,7 @@ COURTYARD_PLANNER="Deterministic courtyard concept brief"
 COURTYARD_WARNINGS=(
     "Single-storey concept: four named rooms, open-to-sky courtyard and a covered walkway. No ground surface is modeled inside the courtyard.",
     "Canopy and walls show concept geometry only; supports, site levels, drainage, accessibility and compliance are not verified.",
-    "Exact STEP, GLB, sections and reviewed entrance moves are supported; other structural edits and printable drawings are not supported.",
+    "STEP, GLB, dimensioned drawings and reviewed entrance moves are supported; other structural edits are not supported.",
 )
 BRIEF_METHOD="deterministic-written-brief-v1"
 BRIEF_PLANNER="Deterministic written brief"
@@ -58,7 +58,9 @@ def import_formats():
 def capabilities(revision):
     model=revision["model"]
     formats=export_formats(model)
-    if not is_courtyard(model):
+    if is_courtyard(model):
+        formats.append("drawing-set")
+    else:
         if not model.get("window_assemblies"):
             formats.extend(("dxf","dxf-model","drawing-set"))
             if ifc_supported():
@@ -69,7 +71,7 @@ def capabilities(revision):
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
-        response.update(project_features={"drawings":False,"structural_edit":False,"restore":False,
+        response.update(project_features={"drawings":True,"structural_edit":False,"restore":False,
                                            "courtyard_entry_edit":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     design=context_for(revision)
@@ -84,8 +86,8 @@ def capabilities(revision):
     return response
 
 def require_frame_output(model, kind):
-    if is_courtyard(model) and kind not in ("step","glb","mesh"):
-        raise InputError("This export is unsupported for courtyard concepts. Use STEP or GLB.")
+    if is_courtyard(model) and kind not in ("step","glb","mesh","drawing-set"):
+        raise InputError("This export is unsupported for courtyard concepts. Use STEP, GLB or the dimensioned drawing set.")
     if model.get("window_assemblies") and kind not in ("step","glb","mesh","drawing-set"):
         raise InputError("This output does not yet represent timber-grid frames. Use STEP, GLB or the dimensioned drawing set for this revision.")
 
@@ -107,7 +109,11 @@ def courtyard_review_signature(pid, digest, model, evidence=None):
 def drawing_set_bytes(item):
     require_frame_output(item["model"],"drawing-set")
     with LOCK, io.BytesIO() as buffer:
-        sheets(item["model"],buffer,item["revision"],design_context=context_for(item),drawing_set=True)
+        if is_courtyard(item["model"]):
+            from courtyard_sheets import render
+            render(item["model"],context_for(item),buffer,item["revision"])
+        else:
+            sheets(item["model"],buffer,item["revision"],design_context=context_for(item),drawing_set=True)
         return buffer.getvalue()
 
 
@@ -569,8 +575,9 @@ class Handler(BaseHTTPRequestHandler):
                 require_frame_output(head["model"],"drawing-set")
                 if apply:
                     raise InputError("A drawing set request is read-only and cannot be applied.")
+                deliverable="plan, sections and elevations" if is_courtyard(head["model"]) else "plan, north-south section and elevations"
                 self.json({"kind":"drawing_set","id":pid,"revision":n,
-                           "summary":f"Download the dimensioned plan, north-south section and elevations for revision {n}.",
+                           "summary":f"Download the dimensioned {deliverable} for revision {n}.",
                            "artifact":{"format":"drawing-set","url":f"/api/projects/{pid}/export/drawing-set?revision={n}",
                                        "sheet_count":len(sheet_index(head["model"],context_for(head)))},"committed":False})
                 return
@@ -737,7 +744,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|context|drawings(?:/A(?:101|301|401|402))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|context|drawings(?:/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402)))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid

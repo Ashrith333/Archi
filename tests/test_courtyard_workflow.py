@@ -125,14 +125,14 @@ class CourtyardWorkflow(unittest.TestCase):
             created=self.call('/api/projects/from-brief',approval)
             self.assertEqual(created['revision'],1)
             self.assertEqual(created['model'],review['model'])
-            self.assertCountEqual(created['export_formats'],['step','glb'])
+            self.assertCountEqual(created['export_formats'],['step','glb','drawing-set'])
             saved=self.snapshot()
             self.assertEqual(self.call('/api/projects/from-brief',approval)['id'],created['id'])
             self.assertEqual(self.snapshot(),saved)
             at='/api/projects/'+created['id']
-            for fmt in ('pdf','drawing-set','dxf','dxf-model','3dm','ifc'):
+            for fmt in ('pdf','dxf','dxf-model','3dm','ifc'):
                 self.reject(at+'/export/'+fmt,None,422)
-            self.reject(at+'/drawings?revision=1',None,422)
+            self.assertEqual(self.call(at+'/drawings?revision=1')['revision'],1)
             for suffix,data in (('/edit',{'revision':1,'opening':'D01','delta_mm':120}),
                                 ('/plan',{'revision':1,'instruction':'Move D01 120 mm east'}),
                                 ('/chat/propose',{'revision':1,'instruction':'Move D01 120 mm east'}),

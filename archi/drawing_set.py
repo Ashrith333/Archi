@@ -12,6 +12,9 @@ FRAME_FILL = (.78,.59,.40)
 
 
 def sheet_index(model, design):
+    if model.get("schema")=="courtyard-ring-v1":
+        from courtyard_sheets import catalogue
+        return catalogue(model,design)
     approach = design["approach_side"] or "south"
     frames = validated_window_assemblies(model)
     side = frames[0][1]["wall"] if frames else None
@@ -91,7 +94,11 @@ def frame_section(frames, cut):
 def gallery(pid, revision, model, design):
     base = f"/api/projects/{pid}"
     suffix = f"?revision={revision}"
-    return {"id": pid, "revision": revision, "scale": SCALE, "paper": PAPER,
+    scale=SCALE
+    if model.get("schema")=="courtyard-ring-v1":
+        from courtyard_sheets import denominator
+        scale=f"1:{denominator(model)}"
+    return {"id": pid, "revision": revision, "scale": scale, "paper": PAPER,
             "dpi": PREVIEW_DPI,
             "sheets": [{"id": sid, "title": title,
                         "preview_url": f"{base}/drawings/{sid}{suffix}"}
