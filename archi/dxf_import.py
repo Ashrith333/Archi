@@ -1,4 +1,4 @@
-"""Import explicit ASCII Archi Envelope V1, V2 or V3."""
+"""Import explicit ASCII Archi Envelope V1, V2, V3 or V4."""
 from decimal import Decimal
 from io import StringIO
 import math
@@ -29,12 +29,13 @@ OUTLINE = "ARCHI_OUTLINE"
 NOTES = "ARCHI_NOTES"
 OPENING = re.compile(rf"ARCHI_OPENING_({OPENING_ID})")
 MARK_NOTE = re.compile(rf"OPENING\s+({OPENING_ID})\s+HOST=(NORTH|SOUTH|EAST|WEST)\s+HEIGHT=({NUMBER})\s+SILL=({NUMBER})", re.I)
-PROFILE = re.compile(r"ARCHI\s+ENVELOPE\s+V([123])",re.I)
+PROFILE = re.compile(r"ARCHI\s+ENVELOPE\s+V([1234])",re.I)
 PARTITION = re.compile(rf"ARCHI_PARTITION_({PARTITION_ID})")
 INTERIOR_OPENING = re.compile(rf"ARCHI_PARTITION_OPENING_({INTERIOR_DOOR_ID})")
 PARTITION_NOTE = re.compile(rf"PARTITION\s+({PARTITION_ID})\s+THICKNESS=({NUMBER})\s+HEIGHT=({NUMBER})",re.I)
 INTERIOR_DOOR_NOTE = re.compile(rf"INTERIOR_DOOR\s+({INTERIOR_DOOR_ID})\s+HOST=({PARTITION_ID})\s+HEIGHT=({NUMBER})",re.I)
 SPANNING_NOTE = re.compile(rf"SPANNING_PARTITION\s+({PARTITION_ID})",re.I)
+BRANCH_NOTE = re.compile(rf"BRANCH_PARTITION\s+({PARTITION_ID})\s+HOST=({PARTITION_ID})",re.I)
 SHELL_NOTE = re.compile(rf"(FFL|WALL_THICKNESS|WALL_HEIGHT|SLAB_THICKNESS)\s*=\s*({NUMBER})", re.I)
 SHELL_FIELDS = {"FFL", "WALL_THICKNESS", "WALL_HEIGHT", "SLAB_THICKNESS"}
 
@@ -200,14 +201,18 @@ def _axis_line(entity, factor, mark, *, strict=False):
     return axis,start,end,(p[1-i],q[1-i])
 
 
-def _partitions(markers, annotations, door_markers, door_annotations, factor, *, spanning=None):
+def _partitions(markers, annotations, door_markers, door_annotations, factor, *, spanning=None, branch=None):
     if not markers:
         raise InputError("Envelope V2 requires at least one partition; use Envelope V1 for a shell-only model.")
     if set(markers)!=set(annotations):
         raise InputError("Every partition requires one centerline LINE and a matching thickness/height note.")
     if set(door_markers)!=set(door_annotations):
         raise InputError("Every interior doorway requires one LINE and a matching host/height note.")
-    if spanning is not None and (set(markers)!={spanning} or len(door_markers)!=1):
+    if branch is not None:
+        mark,host=branch
+        if mark==host or host!=spanning or set(markers)!={spanning,mark} or len(door_markers)!=2:
+            raise InputError("Envelope V4 requires the declared main and branch partitions, each with a doorway.")
+    elif spanning is not None and (set(markers)!={spanning} or len(door_markers)!=1):
         raise InputError("Envelope V3 requires exactly the declared spanning partition and one doorway.")
     parts={}
     for mark,line in sorted(markers.items()):
@@ -215,8 +220,10 @@ def _partitions(markers, annotations, door_markers, door_annotations, factor, *,
         thickness,height=annotations[mark]
         parts[mark]=dict(id=mark,axis=axis,start=start,end=end,centerline=sum(normal)/2,
                          thickness=thickness,height=height)
-        if spanning is not None:
+        if mark==spanning:
             parts[mark]["topology"]="spanning"
+        elif branch is not None and mark==branch[0]:
+            parts[mark].update(topology="branch",host=branch[1])
     for mark,line in sorted(door_markers.items()):
         host,height=door_annotations[mark]
         part=parts.get(host)
@@ -257,6 +264,7 @@ def parse_dxf(data, *, include_provenance=False):
         markers={}
         annotations={}
         spanning=None
+        branch=None
         partition_markers={}
         partition_annotations={}
         door_markers={}
@@ -299,6 +307,10 @@ def parse_dxf(data, *, include_provenance=False):
                     if spanning is not None:
                         raise InputError("Declare exactly one spanning partition.")
                     spanning=m[1].upper()
+                elif m:=BRANCH_NOTE.fullmatch(line):
+                    if branch is not None:
+                        raise InputError("Declare exactly one branch partition.")
+                    branch=m[1].upper(),m[2].upper()
                 elif m:=PARTITION_NOTE.fullmatch(line):
                     mark=m[1].upper()
                     if mark in partition_annotations:
@@ -333,20 +345,20 @@ def parse_dxf(data, *, include_provenance=False):
     except (DXFError, ValueError, TypeError, IndexError, KeyError, AttributeError, OverflowError):
         raise InputError("The ASCII DXF could not be parsed reliably as an Archi Envelope.") from None
     if envelope is None:
-        raise InputError("Missing ARCHI ENVELOPE V1, V2 or V3 declaration in ARCHI_NOTES.")
+        raise InputError("Missing ARCHI ENVELOPE V1, V2, V3 or V4 declaration in ARCHI_NOTES.")
     if envelope==1 and any((partition_markers,partition_annotations,door_markers,door_annotations)):
         raise InputError("Envelope V1 cannot contain interior partition or doorway records.")
-    if (envelope==3)!=(spanning is not None):
-        raise InputError("Only Envelope V3 requires one explicit SPANNING_PARTITION note.")
+    if (envelope in (3,4))!=(spanning is not None) or (envelope==4)!=(branch is not None):
+        raise InputError("Envelope V3 requires a SPANNING_PARTITION note; V4 additionally requires one hosted BRANCH_PARTITION note.")
     if envelope>=2:
         if any(getattr(entity,"xdata",None) or entity.has_extension_dict for entity in modelspace):
-            raise InputError("Envelope V2/V3 does not use extended-data or extension-dictionary payloads.")
+            raise InputError("Envelope V2–V4 does not use extended-data or extension-dictionary payloads.")
         for name in sorted({entity.dxf.layer for entity in modelspace}):
             if not doc.layers.has_entry(name):
-                raise InputError("Every used Envelope V2/V3 layer must be explicitly registered in the drawing.")
+                raise InputError("Every used Envelope V2–V4 layer must be explicitly registered in the drawing.")
             layer=doc.layers.get(name)
             if layer.is_off() or layer.is_frozen():
-                raise InputError("Envelope V2/V3 does not support off or frozen layers containing drawing records.")
+                raise InputError("Envelope V2–V4 does not support off or frozen layers containing drawing records.")
     if boundary is None:
         raise InputError("Missing exterior rectangle on ARCHI_OUTLINE.")
     if SHELL_FIELDS-notes.keys():
@@ -368,7 +380,7 @@ def parse_dxf(data, *, include_provenance=False):
         "height":notes["WALL_HEIGHT"],"slab":notes["SLAB_THICKNESS"],"openings":openings,
     }
     if envelope>=2:
-        model["partitions"]=_partitions(partition_markers,partition_annotations,door_markers,door_annotations,factor,spanning=spanning)
+        model["partitions"]=_partitions(partition_markers,partition_annotations,door_markers,door_annotations,factor,spanning=spanning,branch=branch)
     validate(model)
     warnings=[
         f"DXF coordinates and declared elevations normalized from {unit_name} to mm.",
@@ -377,7 +389,9 @@ def parse_dxf(data, *, include_provenance=False):
     ]
     if envelope>=2:
         warnings.append("Interior partitions and doorway gaps come from native LINE markers and matching explicit height/thickness/host notes.")
-    if spanning is not None:
+    if branch is not None:
+        warnings.append("An explicit perpendicular branch meets the spanning divider and the exterior at exact faces; no room names or door leaves are inferred.")
+    elif spanning is not None:
         warnings.append("One explicit spanning divider meets opposite inner exterior faces; no room names, wall joins or door leaves are inferred.")
     result=(model,warnings,f"Deterministic ASCII DXF Envelope V{envelope} import")
     if include_provenance:

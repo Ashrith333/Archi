@@ -27,7 +27,7 @@ from courtyard_window import FIELDS as COURTYARD_WINDOW_FIELDS
 from courtyard_glazing import PROFILE as COURTYARD_GLAZING_PROFILE, pane_ids as glazing_pane_ids, scope_id as glazing_scope_id
 from courtyard_roof import PROFILE as COURTYARD_ROOF_PROFILE, SCOPE as COURTYARD_ROOF_SCOPE, ROOF_LAYERS
 from window_assembly import PROFILE as COURTYARD_FRAME_PROFILE, layer_id as courtyard_frame_layer
-from partition import valid_partition_mark, valid_partition_door_mark
+from partition import partition_profile, valid_partition_mark, valid_partition_door_mark
 
 _UUID4 = re.compile(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
 _REV = re.compile(r"revision-([1-9][0-9]{0,10})")
@@ -39,7 +39,7 @@ _BRIEF_METHOD = "deterministic-written-brief-v1"
 _IFC_SCALES = {"mm": 1, "cm": 10, "m": 1000, "inch": 25.4, "inches": 25.4,
                "foot": 304.8, "feet": 304.8}
 _DXF_SCALES = {"mm": 1, "cm": 10, "m": 1000, "in": 25.4, "ft": 304.8}
-_DXF_PROFILES = ("ARCHI ENVELOPE V1", "ARCHI ENVELOPE V2", "ARCHI ENVELOPE V3")
+_DXF_PROFILES = ("ARCHI ENVELOPE V1", "ARCHI ENVELOPE V2", "ARCHI ENVELOPE V3", "ARCHI ENVELOPE V4")
 _WALL_IDS = {"south", "north", "west", "east"}
 _ASSET_LIMITS = {"mesh.json": 16*1024**2, "model.step": 64*1024**2,
                  "sheets.pdf": 16*1024**2, "model.glb": 32*1024**2}
@@ -390,10 +390,12 @@ def _manifest(project, pid, n, *, include_provenance=False):
             if "window_assemblies" in raw:
                 model["window_assemblies"]=raw["window_assemblies"]
             validate(model)
-            spanning=any(part.get("topology")=="spanning" for part in model.get("partitions",[]))
+            topology=partition_profile(model.get("partitions",[]))
             source_claim=_source(doc["source"],model,include_provenance=True)
-            if spanning!=(source_claim.get("dxf",{}).get("profile")=="ARCHI ENVELOPE V3"):
-                raise _BadRecord("Spanning divider requires matching authored Envelope V3 source evidence.")
+            source_profile=source_claim.get("dxf",{}).get("profile")
+            authored=source_profile in ("ARCHI ENVELOPE V3","ARCHI ENVELOPE V4")
+            if (topology>=3 or authored) and source_profile!=f"ARCHI ENVELOPE V{topology}":
+                raise _BadRecord("Authored divider topology requires matching Envelope V3/V4 source evidence.")
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
         if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore","courtyard_underlay_add",court_resize.TYPE,room_link.TYPE,atomic.TYPE):

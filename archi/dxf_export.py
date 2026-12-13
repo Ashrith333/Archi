@@ -2,12 +2,14 @@
 import math
 import re
 from decimal import Decimal
+from pathlib import Path
 
 import ezdxf
 from ezdxf import units
 from ezdxf.enums import TextEntityAlignment
 from drawing_projection import partition_plan_rectangles, partition_plan_marks
-from model import validate
+from model import InputError, validate
+from partition import partition_profile
 
 WALLS = ("north", "south", "east", "west")
 
@@ -112,12 +114,13 @@ def _number(value):
 
 
 def write_dxf_exchange(model, path):
-    """Write a strict ASCII Archi Envelope V1, V2 or V3 drawing for validated reimport."""
+    """Write a strict ASCII Archi Envelope V1–V4 drawing for validated reimport."""
     parts=model.get("partitions",[])
     if parts:
         validate(model)
     spanning=next((part["id"] for part in parts if part.get("topology")=="spanning"),None)
-    profile=3 if spanning else 2 if parts else 1
+    branch=next((part for part in parts if part.get("topology")=="branch"),None)
+    profile=partition_profile(parts)
     doc, msp = _new_drawing()
     length, depth = (model[k] for k in ("length", "depth"))
     doc.layers.new("ARCHI_OUTLINE", dxfattribs={"color": 7})
@@ -131,6 +134,8 @@ def write_dxf_exchange(model, path):
     ]
     if spanning:
         notes.append(f"SPANNING_PARTITION {spanning}")
+    if branch is not None:
+        notes.append(f'BRANCH_PARTITION {branch["id"]} HOST={branch["host"]}')
     if not model["openings"]:
         notes.append("OPENINGS=NONE")
     for opening in model["openings"]:
@@ -173,3 +178,17 @@ def write_dxf_exchange(model, path):
             .set_placement((0, -(i+2)*height*1.4))
     doc.set_modelspace_vport(height=depth*1.25, center=(length/2, depth/2))
     doc.saveas(path, fmt="asc")
+    if profile==4:
+        # Do not hand out an "editable exchange" whose own strict intake
+        # would alter the topology or the exact dimensions it advertises.
+        from dxf_import import parse_dxf
+        expected={k:model[k] for k in ("length","depth","thickness","height","slab")}
+        expected["openings"]=sorted(model["openings"],key=lambda item:item["id"])
+        expected["partitions"]=sorted(parts,key=lambda item:item["id"])
+        message="The normalized V4 DXF cannot preserve the exact authored graph at this precision."
+        try:
+            reimported,_,_=parse_dxf(Path(path).read_bytes())
+        except InputError:
+            raise InputError(message) from None
+        if reimported!=expected:
+            raise InputError(message)

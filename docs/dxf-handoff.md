@@ -120,3 +120,23 @@ freestanding geometry rules are unchanged.
 new project, not a transfer of project history. The separate projected DXF
 and PDF are plan documentation, not authoring inputs. This profile does
 not infer an editable layout from an untagged DXF, DWG or survey.
+
+## Envelope V4: one perpendicular branch
+
+V4 adds a single branch to the V3 spanning divider. Replace the profile note
+with `ARCHI ENVELOPE V4`, retain `SPANNING_PARTITION P17`, and add exactly one
+`BRANCH_PARTITION P18 HOST=P17` note. Each distinct partition gets its own
+unchanged centerline, thickness, height and doorway records. The branch
+must be perpendicular and must run from an exterior inner face to the
+nearest spanning-divider face, without a gap or crossing. The branch may
+not exceed the host's height. Its contact band must stay clear of the
+host ends and of any doorway on the spanning divider or any aperture on
+the exterior contact wall. Moving an opening cannot invalidate the contact.
+
+The exterior starts locked. Openings may be moved using the same explicit
+review and save flow; typed controls cannot add or remove authored dividers.
+Normalized V4 DXF retains both topology notes for re-import into a separate
+project. Export refuses a normalized file if re-reading it cannot recover
+the exact supported dimensions and geometry; it never rounds the project.
+Display-only assemblies are not part of the authoring exchange. No joined B-rep, door leaf, room labels, structural details, extra
+dividers or arbitrary DXF linework are inferred.

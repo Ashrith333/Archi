@@ -43,12 +43,51 @@ def _validate_spanning(graph, part, footprint):
         hosts,lo,hi=("south","north"),x0,x1
     if not aligned:
         raise InputError("Spanning divider requires exact opposite inner-face endpoints and positive corner clearance.")
+    _avoid_exterior_openings(graph, hosts, lo, hi, "Spanning divider")
+
+
+def _avoid_exterior_openings(graph, hosts, lo, hi, label):
     for aperture in graph["openings"]:
         if aperture["wall"] in hosts:
             left=aperture["center"]-aperture["width"]/2
             right=aperture["center"]+aperture["width"]/2
             if lo<=right+_EPS and left<=hi+_EPS:
-                raise InputError(f'Spanning divider join cannot meet the projected exterior opening band {aperture["id"]}.')
+                raise InputError(f'{label} join cannot meet the projected exterior opening band {aperture["id"]}.')
+
+
+def partition_profile(parts):
+    """Return the numbered DXF envelope implied by a validated partition list."""
+    if any(part.get("topology")=="branch" for part in parts):
+        return 4
+    if any(part.get("topology")=="spanning" for part in parts):
+        return 3
+    return 2 if parts else 1
+
+
+def _validate_branch(graph, main, branch):
+    """An exact butt contact with a perpendicular host, not a CAD union."""
+    if branch["host"]!=main["id"] or branch["axis"]==main["axis"] or branch["height"]>main["height"]:
+        raise InputError("The branch must be perpendicular to its declared spanning host and no higher than it.")
+    t=graph["thickness"]
+    # Along the branch axis: exterior face, main low/high faces, exterior face.
+    center, half=main["centerline"],main["thickness"]/2
+    end=graph["depth"] if branch["axis"]=="y" else graph["length"]
+    entry=branch["start"],branch["end"]
+    if entry==(t,center-half):
+        outside="south" if branch["axis"]=="y" else "west"
+    elif entry==(center+half,end-t):
+        outside="north" if branch["axis"]=="y" else "east"
+    else:
+        raise InputError("The branch must meet exactly one exterior inner face and the nearest face of the spanning divider.")
+    lo=branch["centerline"]-branch["thickness"]/2
+    hi=branch["centerline"]+branch["thickness"]/2
+    if not main["start"]+_EPS<lo<hi<main["end"]-_EPS:
+        raise InputError("The branch contact must stay clear of the spanning divider ends.")
+    door=main["doorway"]
+    door_lo,door_hi=door["center"]-door["width"]/2,door["center"]+door["width"]/2
+    if lo<=door_hi+_EPS and door_lo<=hi+_EPS:
+        raise InputError(f'The branch contact cannot touch the projected host doorway band {door["id"]}.')
+    _avoid_exterior_openings(graph,(outside,),lo,hi,"Branch divider")
 
 
 def validate_partitions(graph):
@@ -56,11 +95,12 @@ def validate_partitions(graph):
     if not isinstance(parts,list) or len(parts)>_MAX_PARTITIONS:
         raise InputError(f"Use a list of no more than {_MAX_PARTITIONS} isolated interior partitions.")
     outlines=[]
+    attached=[]
     ids=set()
     door_ids={item["id"] for item in graph["openings"]}
     t,L,D=graph["thickness"],graph["length"],graph["depth"]
     for p in parts:
-        if not isinstance(p,dict) or not _PART_FIELDS<=p.keys() or set(p)-_PART_FIELDS-{"doorway","topology"}:
+        if not isinstance(p,dict) or not _PART_FIELDS<=p.keys() or set(p)-_PART_FIELDS-{"doorway","topology","host"}:
             raise InputError("Partition requires ID, axis, start, end, centerline, thickness and height.")
         mark=p["id"]
         if not isinstance(mark,str) or not _P.fullmatch(mark) or mark in ids:
@@ -73,15 +113,20 @@ def validate_partitions(graph):
             raise InputError(f"{mark} must have increasing endpoints and not exceed envelope wall height.")
         x0,y0,x1,y1=partition_footprint(p)
         if "topology" in p:
-            if p["topology"]!="spanning" or len(parts)!=1 or "doorway" not in p:
-                raise InputError("Envelope V3 permits one explicit spanning divider with one doorway and no other partitions.")
-            _validate_spanning(graph,p,(x0,y0,x1,y1))
-        elif not (t+_EPS<x0<x1<L-t-_EPS and t+_EPS<y0<y1<D-t-_EPS):
-            raise InputError(f"{mark} must stay strictly inside the clear exterior-wall boundary.")
-        for prior,(a,b,c,d) in outlines:
-            if not (x1+_EPS<a or c+_EPS<x0 or y1+_EPS<b or d+_EPS<y0):
-                raise InputError(f"{mark} crosses, touches or overlaps {prior}; partition joins are unsupported.")
-        outlines.append((mark,(x0,y0,x1,y1)))
+            role=p["topology"]
+            if (role not in ("spanning","branch") or "doorway" not in p
+                    or (role=="branch")!=("host" in p)):
+                raise InputError("Each authored divider needs its role and one doorway; only a branch can declare a host.")
+            if role=="spanning":
+                _validate_spanning(graph,p,(x0,y0,x1,y1))
+            attached.append(p)
+        else:
+            if "host" in p or not (t+_EPS<x0<x1<L-t-_EPS and t+_EPS<y0<y1<D-t-_EPS):
+                raise InputError(f"{mark} must stay strictly inside the clear exterior-wall boundary.")
+            for prior,(a,b,c,d) in outlines:
+                if not (x1+_EPS<a or c+_EPS<x0 or y1+_EPS<b or d+_EPS<y0):
+                    raise InputError(f"{mark} crosses, touches or overlaps {prior}; partition joins are unsupported.")
+            outlines.append((mark,(x0,y0,x1,y1)))
         if "doorway" not in p:
             continue
         door=p["doorway"]
@@ -96,6 +141,13 @@ def validate_partitions(graph):
         lo,hi=door["center"]-door["width"]/2,door["center"]+door["width"]/2
         if not p["start"]+_EPS<lo<hi<p["end"]-_EPS or door["height"]>=p["height"]-_EPS:
             raise InputError(f"{mark} doorway must leave two solid jambs and a lintel.")
+    if attached:
+        spanning=[p for p in attached if p["topology"]=="spanning"]
+        branch=[p for p in attached if p["topology"]=="branch"]
+        if len(spanning)!=1 or len(branch)>1 or len(attached)!=len(parts):
+            raise InputError("Authored divider profiles allow one spanning divider and, in V4 only, one perpendicular branch.")
+        if branch:
+            _validate_branch(graph,spanning[0],branch[0])
     return parts
 
 

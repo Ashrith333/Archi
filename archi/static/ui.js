@@ -2317,7 +2317,9 @@ function refreshPartitionChoice(){
     `${p.doorway.id} is at ${p.doorway.center} mm on ${p.axis.toUpperCase()}. Positive increases the coordinate.`:"";
 }
 function refreshPartitionMode(){
-  const spanning=!isHistorical(project)&&Boolean(project?.model?.partitions?.some(p=>p.topology==="spanning"));
+  const authoredParts=project?.model?.partitions||[];
+  const spanning=!isHistorical(project)&&authoredParts.some(p=>p.topology==="spanning");
+  const tee=spanning&&authoredParts.some(p=>p.topology==="branch");
   for(const option of partitionMode.options){
     option.hidden=option.disabled=spanning&&option.value!=="move";
   }
@@ -2328,9 +2330,9 @@ function refreshPartitionMode(){
     partitionMode.value=partitionModeBeforeSpanning;
     partitionModeBeforeSpanning=null;
   }
-  partitionIntro.textContent=spanning?
-    "The authored divider stays fixed. Move its doorway without changing the exterior.":
-    partitionDefaultIntro;
+  partitionIntro.textContent=tee?
+    "Both authored dividers stay fixed. Choose the doorway to move without changing the exterior.":
+    spanning?"The authored divider stays fixed. Move its doorway without changing the exterior.":partitionDefaultIntro;
   const mode=partitionMode.value, isAdd=mode==="add", isMove=mode==="move";
   const list=(project?.model.partitions||[]).filter(p=>!isMove||p.doorway);
   const selected=partitionChoice.value;
@@ -2340,7 +2342,8 @@ function refreshPartitionMode(){
   $("partition-shift").disabled=!isMove;
   $("partition-remove-note").hidden=mode!=="remove";
   $("partition-apply").textContent=isMove?"Move doorway":"Remove partition";
-  partitionChoice.replaceChildren(...(list.length?list.map(p=>new Option("Partition "+p.id,p.id)):
+  partitionChoice.replaceChildren(...(list.length?list.map(p=>new Option(
+    tee?`${p.doorway.id} · ${p.topology==="branch"?"Branch":"Main divider"} ${p.id}`:"Partition "+p.id,p.id)):
     [new Option(isMove?"No partitions with doorways":"No partitions","")]));
   if(list.some(p=>p.id===selected))partitionChoice.value=selected;
   refreshPartitionChoice();

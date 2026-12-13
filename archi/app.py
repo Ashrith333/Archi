@@ -17,7 +17,7 @@ from courtyard_group_shift import is_group_request, prepare_group as prepare_cou
 from short_courtyard_brief import (METHOD as SHORT_COURTYARD_METHOD, apply_review_overrides,
                                    initial_review_record, is_short_request, normalized_overrides)
 from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, is_unspecified_courtyard_entry, is_courtyard_roof_request, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
-from partition import partition_layer_id, valid_partition_mark, valid_partition_door_mark
+from partition import partition_layer_id, partition_profile, valid_partition_mark, valid_partition_door_mark
 from drawing_set import gallery, render_sheet_png, sheet_index
 from design_context import assumption_summary, context_for, open_checks, validate_context
 from window_assembly import PROFILE as FRAME_PROFILE, PRESET as FRAME_PRESET, layer_id as frame_layer_id, validated_window_assemblies
@@ -450,8 +450,8 @@ def partition_edit(old, action, body):
         if body.keys()!={"revision","partition"} or not isinstance(body["partition"],dict):
             raise InputError("Supply one typed partition and the current revision.")
         new=body["partition"]
-        if "topology" in new:
-            raise InputError("The spanning divider is authored only through an explicit Envelope V3 DXF.")
+        if any(k in new for k in ("topology","host")):
+            raise InputError("Divider topology is authored only through an explicit Envelope V3 or V4 DXF.")
         mark=new.get("id")
         if not valid_partition_mark(mark) or mark in registry["parts"]:
             raise InputError("Choose a new distinct partition mark such as P01. Previously used marks are reserved.")
@@ -474,8 +474,8 @@ def partition_edit(old, action, body):
         if part is None:
             raise InputError("That partition is not present in the current revision.")
         if mode=="remove":
-            if part.get("topology")=="spanning":
-                raise InputError("Removing the authored spanning divider is not supported.")
+            if part.get("topology") in ("spanning","branch"):
+                raise InputError("Removing an authored divider is not supported.")
             if body.keys()!={"revision"}:
                 raise InputError("Partition removal accepts only the current revision.")
             items.remove(part)
@@ -787,7 +787,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 draft={"id":pid,"revision":1,"model":model,"warnings":warnings,"planner":planner,
                        "source":source,"operation":{"type":"import"}}
-                if source.get("kind")=="dxf" and source.get("dxf",{}).get("profile")=="ARCHI ENVELOPE V3":
+                if source.get("kind")=="dxf" and source.get("dxf",{}).get("profile") in ("ARCHI ENVELOPE V3","ARCHI ENVELOPE V4"):
                     draft["policy"]={"exterior_locked":True}
                 if reviewed_data is not None:
                     draft["courtyard_review"]=reviewed_data
@@ -1625,7 +1625,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif kind=="dxf" and is_courtyard(model):
                     name=f"archi-courtyard-plan-r{revision}.dxf"
                 elif kind=="dxf-model" and model.get("partitions"):
-                    profile=3 if any(part.get("topology")=="spanning" for part in model["partitions"]) else 2
+                    profile=partition_profile(model["partitions"])
                     name=f"archi-envelope-v{profile}.dxf"
                 extra={"Content-Disposition":f'attachment; filename="{name}"'} if kind!="mesh" else None
                 self.send_bytes(body,mime,headers=extra); return

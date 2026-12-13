@@ -115,6 +115,7 @@ def build_ifc(model, *, project_id=None):
                 ObjectPlacement=place(storey.ObjectPlacement, (0,0,-slab_thickness)),
                 Representation=representation(length,depth,slab_thickness))
     partitions=[]
+    authored_tee=any(part.get("topology")=="branch" for part in model.get("partitions",[]))
     for part in sorted(model.get("partitions",[]),key=lambda spec:spec["id"]):
         label=part["id"]
         x0,y0,x1,y1=partition_footprint(part)
@@ -145,7 +146,8 @@ def build_ifc(model, *, project_id=None):
                      Representation=representation(*size))
         root("IfcRelVoidsElement",name=mark+" void",RelatingBuildingElement=host,RelatedOpeningElement=opening)
     if partitions:
-        wall_type=root("IfcWallType",name="Freestanding interior partition",PredefinedType="PARTITIONING")
+        type_name="Authored interior divider" if authored_tee else "Freestanding interior partition"
+        wall_type=root("IfcWallType",name=type_name,PredefinedType="PARTITIONING")
         root("IfcRelDefinesByType",name="Interior partition type assignment",
              RelatedObjects=partitions,RelatingType=wall_type)
     root("IfcRelContainedInSpatialStructure", name="Ground-floor elements",
