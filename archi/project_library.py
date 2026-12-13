@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from model import InputError, is_courtyard, validate
-from courtyard_ring import METHOD as COURTYARD_METHOD, SOLID_CAP as COURTYARD_SOLIDS, validate_graph as courtyard_validate
+from courtyard_ring import SIDES as COURTYARD_SIDES, METHOD as COURTYARD_METHOD, SOLID_CAP as COURTYARD_SOLIDS, validate_graph as courtyard_validate
 from intent import move_context, operation_summary
 from rules import policy_for
 from window_assembly import PROFILE, MARK as WINDOW_MARK
@@ -194,6 +194,12 @@ def _operation(op,n):
         r=op.get("restored_from")
         if type(r) is int and 0<r<n:
             return {"type":"restore","restored_from":r}
+    if kind=="courtyard_entry_relocate" and n>1:
+        old,new=op.get("from_side"),op.get("to_side")
+        if (old not in COURTYARD_SIDES or new not in COURTYARD_SIDES or old==new
+                or op.get("portal")!="portal_entry" or op.get("origin")!="chat"):
+            raise _BadRecord("Invalid courtyard entrance operation.")
+        return {"type":kind,"from_side":old,"to_side":new,"portal":"portal_entry","origin":"chat"}
     if kind=="window_assembly_apply" and n>1 and op.get("origin")=="chat" and op.get("profile")==PROFILE:
         wall,openings=op.get("wall"),op.get("openings")
         if (not isinstance(wall,str) or wall not in _WALL_IDS or not isinstance(openings,list)
@@ -269,8 +275,11 @@ def _manifest(project, pid, n, *, include_provenance=False):
             validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
-        if is_courtyard(model) and operation["type"] not in ("import","design_context_update"):
+        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","courtyard_entry_relocate"):
             raise _BadRecord("This courtyard schema does not support the archived operation.")
+        if operation["type"]=="courtyard_entry_relocate" and (not is_courtyard(model)
+                or operation["to_side"]!=model["input"]["entry_side"]):
+            raise _BadRecord("Courtyard entrance operation disagrees with the saved graph.")
         if operation["type"]=="window_group_shift" and move_context(model,operation) is None:
             raise _BadRecord("Window group members disagree with the saved geometry.")
         if operation["type"]=="window_assembly_apply":
@@ -279,6 +288,8 @@ def _manifest(project, pid, n, *, include_provenance=False):
             if not set(operation["openings"])<=wall_marks & frames:
                 raise _BadRecord("Window assembly operation disagrees with the saved geometry.")
         rule=policy_for(doc)
+        if operation["type"]=="courtyard_entry_relocate" and rule["exterior_locked"]:
+            raise _BadRecord("A courtyard entrance cannot be relocated while exterior is locked.")
         design=context_for(doc)
         if operation["type"]=="design_context_update" and "design_context" not in doc:
             raise _BadRecord("Context operation lacks saved design context.")
@@ -366,6 +377,8 @@ def _project_history(root,pid,*,chat=False):
                         row["partition_id"]=operation["partition_id"]
                     if operation["type"]=="rules_update":
                         row["exterior_locked"]=operation["exterior_locked"]
+                    if operation["type"]=="courtyard_entry_relocate":
+                        row.update(from_side=operation["from_side"],to_side=operation["to_side"])
                     rows.append(row)
         except _BadRecord as exc:
             raise FileNotFoundError("Project not found.") from exc

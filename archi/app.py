@@ -1,5 +1,5 @@
 """Local-only Studio CAD service. Run python app.py --help."""
-import argparse, copy, hashlib, hmac, io, json, re, secrets, shutil, tempfile, threading, uuid
+import argparse, copy, hashlib, hmac, io, json, math, re, secrets, shutil, tempfile, threading, uuid
 from email import policy
 from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -7,8 +7,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, is_courtyard, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
-from courtyard_ring import METHOD as COURTYARD_METHOD, parse_brief as parse_courtyard_brief
-from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, operation_summary, parse_chat_group_move, parse_chat_move, parse_move, parse_window_style, wall_windows
+from courtyard_ring import METHOD as COURTYARD_METHOD, parse_brief as parse_courtyard_brief, relocate_entry
+from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
 from partition import partition_layer_id, valid_partition_mark, valid_partition_door_mark
 from drawing_set import gallery, render_sheet_png, sheet_index
 from design_context import assumption_summary, context_for, open_checks, validate_context
@@ -37,7 +37,7 @@ COURTYARD_PLANNER="Deterministic courtyard concept brief"
 COURTYARD_WARNINGS=(
     "Single-storey concept: four named rooms, open-to-sky courtyard and a covered walkway. No ground surface is modeled inside the courtyard.",
     "Canopy and walls show concept geometry only; supports, site levels, drainage, accessibility and compliance are not verified.",
-    "Exact STEP, GLB and section views are supported; structural edits and printable drawings are not supported for this concept schema.",
+    "Exact STEP, GLB, sections and reviewed entrance moves are supported; other structural edits and printable drawings are not supported.",
 )
 BRIEF_METHOD="deterministic-written-brief-v1"
 BRIEF_PLANNER="Deterministic written brief"
@@ -67,10 +67,13 @@ def capabilities(revision):
     response={**revision,"latest_revision":latest,"layers":layer_catalog(model),"policy":policy_for(revision),
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
-        response.update(project_features={"drawings":False,"structural_edit":False,"restore":False},
+        response.update(project_features={"drawings":False,"structural_edit":False,"restore":False,
+                                           "courtyard_entry_edit":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))
+    if is_courtyard(model):
+        response["warnings"]+=entry_approach_warning(model,design)
     if model.get("partitions"):
         response["warnings"]=[w for w in revision.get("warnings",[]) if w!=BRIEF_WARNINGS[1]]
         response["warnings"].append("Interior partitions are isolated, nonstructural geometry. Archi’s current IFC importer accepts shell-only models.")
@@ -311,12 +314,15 @@ def partition_edit(old, action, body):
     return model,operation,{key:sorted(values) for key,values in registry.items()}
 
 
-def chat_token(pid,revision,instruction,operation):
+def chat_token(pid,revision,instruction,operation,*,review_models=None):
     try:
         digest=hashlib.sha256(instruction.encode("utf-8")).hexdigest()
     except UnicodeError:
         raise InputError("The instruction contains invalid Unicode text.") from None
-    signed=json.dumps(["archi-chat-v1",pid,revision,digest,operation],sort_keys=True,
+    context=["archi-chat-v1",pid,revision,digest,operation]
+    if review_models is not None:
+        context.append(review_models)
+    signed=json.dumps(context,sort_keys=True,
                       separators=(",",":"),allow_nan=False).encode("utf-8")
     return hmac.new(CHAT_SIGNING_KEY,signed,hashlib.sha256).hexdigest()
 
@@ -342,6 +348,41 @@ def window_style_edit(head, wall, openings):
     records.sort(key=lambda a:a["opening"])
     validate(model)
     return model,{"type":"window_assembly_apply","profile":FRAME_PROFILE,"wall":wall,"openings":openings}
+
+
+def entry_approach_warning(model,design):
+    side=design["approach_side"]
+    entry=model["input"]["entry_side"]
+    return ([f"The saved site approach is {side}, but the courtyard entrance is {entry}. Confirm the site access separately."]
+            if side is not None and side!=entry else [])
+
+
+def courtyard_entry_preview(base,candidate,operation,revision):
+    from revision_diff import compare_revisions
+
+    old_side,new_side=operation["from_side"],operation["to_side"]
+    old_key,new_key="outside_"+old_side,"outside_"+new_side
+    before,after=solids(base),solids(candidate)
+    keys=(old_key,new_key)
+    diff=compare_revisions({k:before[k] for k in keys},{k:after[k] for k in keys},
+                           from_revision=revision,to_revision=revision)
+    rows={row["layer"]:{"method":diff["method"],**row} for row in diff["layers"]}
+    old,new=rows[old_key],rows[new_key]
+    d=base["input"]["dimensions_mm"]
+    expected=d["wall"]*d["door_width"]*d["door_height"]
+    if not (math.isfinite(expected) and expected>0
+            and old["status"]==new["status"]=="modified"
+            and old["removed_mm3"]==new["added_mm3"]==0
+            and math.isclose(old["added_mm3"],expected,abs_tol=old["tolerance_mm3"],rel_tol=0)
+            and math.isclose(new["removed_mm3"],expected,abs_tol=new["tolerance_mm3"],rel_tol=0)):
+        raise InputError("Could not verify the old entrance closes and the new entrance opens exactly.")
+    meshes=mesh_data({k:after[k] for k in keys})
+    room=candidate["input"]["room_names"][new_side]
+    return {"base_revision":revision,"layer_id":old_key,"units":"mm","mesh":meshes[0],"meshes":meshes,
+            "change":{k:v for k,v in old.items() if k!="layer"},"changes":[old,new],"model":candidate,
+            "entry":{"from_side":old_side,"to_side":new_side,"room":room,
+                     "old_station_mm":base["portals"][-1]["station_mm"],
+                     "new_station_mm":candidate["portals"][-1]["station_mm"]}}
 
 
 def chat_geometry_preview(base, candidate, operation, revision):
@@ -516,16 +557,25 @@ class Handler(BaseHTTPRequestHandler):
                 self.json({"kind":"context_answer","id":pid,"revision":n,
                            "summary":assumption_summary(context_for(head)),"committed":False})
                 return
-            require_structural_edits(head["model"])
             if apply:
                 supplied=body["proposal_token"]
                 if not isinstance(supplied,str) or not re.fullmatch(r"[0-9a-f]{64}",supplied):
                     raise InputError("Apply only an unchanged, reviewed proposal.")
             active=policy_for(head)
             rule_only=is_exterior_lock_instruction(instruction)
+            review_models=None
+            notes=[]
             if rule_only:
                 model=head["model"]
                 active,operation=changed_exterior_rules(active,True)
+            elif is_courtyard(head["model"]):
+                side=parse_courtyard_entry(instruction)
+                if side is None:
+                    raise InputError("For a courtyard entrance move, name the side, e.g. Move the entrance to the east side. Other structural edits are not supported.")
+                require_exterior_editable(active)
+                model,operation=relocate_entry(head["model"],side)
+                review_models=[head["model"],model]
+                notes=entry_approach_warning(model,context_for(head))
             elif style:=parse_window_style(instruction,head["model"]):
                 require_exterior_editable(active)
                 model,operation=window_style_edit(head,*style)
@@ -540,11 +590,20 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     model,operation,_=partition_edit(head,f"partitions/{part}/doorway",{"revision":n,"delta_mm":delta})
             operation["origin"]="chat"
-            token=chat_token(pid,n,instruction,operation)
+            token=chat_token(pid,n,instruction,operation,review_models=review_models)
             if not apply:
-                preview=None if rule_only else chat_geometry_preview(head["model"],model,operation,n)
-                self.json({"id":pid,"revision":n,"operation":operation,"summary":operation_summary(operation),
-                           "proposal_token":token,"committed":False,"preview":preview})
+                if review_models is not None:
+                    preview=courtyard_entry_preview(head["model"],model,operation,n)
+                    room=preview["entry"]["room"]
+                    summary=f"Close the {operation['from_side']} entrance and open the {operation['to_side']} entrance through {room}."
+                else:
+                    preview=None if rule_only else chat_geometry_preview(head["model"],model,operation,n)
+                    summary=operation_summary(operation)
+                response={"id":pid,"revision":n,"operation":operation,"summary":summary,
+                          "proposal_token":token,"committed":False,"preview":preview}
+                if notes:
+                    response["warnings"]=notes
+                self.json(response)
                 return
             if not hmac.compare_digest(supplied,token):
                 raise InputError("This proposal cannot be used for that instruction and revision. Review a new proposal.")
@@ -564,7 +623,6 @@ class Handler(BaseHTTPRequestHandler):
             if target!=n:
                 self.json({"error":"Current revision has changed. Reload before editing rules.","revision":n},409)
                 return
-            require_structural_edits(head["model"])
             active,operation=changed_exterior_rules(policy_for(head),body["exterior_locked"])
             old=read_rev(project,n)
             result=commit(project,{**old,"model":head["model"],"revision":n+1,

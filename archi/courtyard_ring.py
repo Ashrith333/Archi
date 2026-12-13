@@ -169,6 +169,22 @@ def validate_graph(graph):
     return rebuilt
 
 
+
+def relocate_entry(graph, side):
+    base=validate_graph(graph)
+    source=base["input"]
+    previous=source["entry_side"]
+    if side==previous:
+        raise CourtyardError(f"The courtyard entrance is already on the {side} side.")
+    candidate=make_graph(source["dimensions_mm"], source["room_names"], side)
+    # A future change to the graph generator must not broaden this operation.
+    if any(candidate[key]!=value for key,value in base.items() if key not in ("input","portals")):
+        raise CourtyardError("The new entrance would alter the courtyard program.")
+    if candidate["portals"][:-1]!=base["portals"][:-1]:
+        raise CourtyardError("The new entrance would alter a room-to-walk portal.")
+    return candidate,{"type":"courtyard_entry_relocate","from_side":previous,
+                      "to_side":side,"portal":"portal_entry"}
+
 def _solid(rect,z,h):
     x,y,X,Y=rect
     return cq.Solid.makeBox(X-x,Y-y,h,cq.Vector(x,y,z))

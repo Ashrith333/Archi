@@ -136,7 +136,7 @@ class CourtyardWorkflow(unittest.TestCase):
             for suffix,data in (('/edit',{'revision':1,'opening':'D01','delta_mm':120}),
                                 ('/plan',{'revision':1,'instruction':'Move D01 120 mm east'}),
                                 ('/chat/propose',{'revision':1,'instruction':'Move D01 120 mm east'}),
-                                ('/rules',{'revision':1,'exterior_locked':True}),('/restore',{'revision':1}),
+                                ('/restore',{'revision':1}),
                                 ('/partitions',{'revision':1,'partition':{}})):
                 self.reject(at+suffix,data,422)
             self.assertEqual(self.snapshot(),saved)

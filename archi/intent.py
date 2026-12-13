@@ -214,9 +214,22 @@ def parse_window_style(instruction, model):
     return None
 
 
+_COURTYARD_ENTRY=re.compile(
+    r"(?:please\s+)?move\s+the\s+entrance\s+to\s+the\s+(north|east|south|west)\s+side\s*\.?",re.I)
+
+
+def parse_courtyard_entry(instruction):
+    if not isinstance(instruction,str) or len(instruction)>200:
+        return None
+    match=_COURTYARD_ENTRY.fullmatch(instruction.strip())
+    return match[1].lower() if match is not None else None
+
+
 def operation_summary(operation):
     """Reconstruct a display message from safe typed data, never a raw input."""
     kind=operation["type"]
+    if kind=="courtyard_entry_relocate":
+        return f"Moved the courtyard entrance from {operation['from_side']} to {operation['to_side']}."
     if kind=="window_assembly_apply":
         marks=", ".join(operation["openings"])
         return f"Applied timber grid to {marks} on the {operation['wall']} wall (3 by 2 frame only; no glazing or aperture change)."

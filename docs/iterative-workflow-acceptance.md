@@ -72,10 +72,17 @@ entrance. Saving retains the exact model under one project. Reopen its
 labelled plan, 3D model or a section, or export STEP and GLB. The court
 is a modeled void, not a floor painted a different color.
 
+Try `Move the entrance to the east side` on a saved courtyard with another
+entrance side. Review the exact old opening that closes and the centered
+opening proposed on the new wall. Only those two wall solids may change.
+Room names, the court, covered walk and the separate site-approach
+assumption are carried forward. Review and save are tied to the current
+revision. The exterior lock blocks the move until explicitly unlocked.
+
 This is a single-storey concept, not a construction or accessibility
 design. It does not infer room programs, roof slopes, structure, surveyed
-site data, or building rules. Courtyard structural edits, restore, PDF,
-DXF, Rhino and IFC are gated. The older rectangular models and their
+site data, or building rules. Other courtyard structural edits, restore,
+PDF, DXF, Rhino and IFC are gated. The older rectangular models and their
 editing and drawing workflows remain available separately.
 
 Combining courtyard generation, general restyling from ambiguous
