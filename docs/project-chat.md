@@ -19,6 +19,12 @@ Keep the opening mark, distance, unit, and compass direction explicit.
 If you name a type as well as a mark, they must agree: for example,
 the app rejects “doorway W26” rather than silently choosing a window.
 
+If you name one opening but leave out a measurement or direction, Archi
+asks for the missing detail, using the directions allowed by that wall.
+For example, **Move D01 east a little** asks for a distance and unit;
+**Move D01 150 east** asks for a unit. Send the complete instruction to
+preview the move. Asking does not save a chat turn or a model revision.
+
 Chat currently supports one exact, along-wall door or window move at a time
 with a dimension and direction, including doorways in supported interior
 partitions. It is deterministic, not a general design assistant. It does not

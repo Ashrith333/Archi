@@ -1924,6 +1924,20 @@ $("plan-form").addEventListener("submit",async e=>{
       status("Compared the two saved revisions. No model change.");
       return;
     }
+    if(result.kind==="opening_move_clarification"){
+      const {opening,required,allowed_directions:directions,summary}=result;
+      if(result.id!==project.id||result.revision!==project.revision||result.committed!==false||
+        ["operation","preview","proposal_token"].some(key=>Object.hasOwn(result,key))||
+        typeof opening!=="string"||!(/^[DW][0-9]{1,4}$/).test(opening)||
+        !Array.isArray(required)||!required.length||new Set(required).size!==required.length||
+        required.some(key=>!["distance","unit","direction"].includes(key))||
+        !Array.isArray(directions)||!["east,west","north,south"].includes(directions.join(","))||
+        typeof summary!=="string"||!summary.trim())
+        throw Error("This clarification no longer matches the saved version.");
+      chatSay(summary);
+      status("Add the missing details and preview again. No model change.");
+      return;
+    }
     if(result.kind==="context_answer"){
       chatSay(result.summary);
       status("Read the current project brief. No model change.");
@@ -2343,8 +2357,15 @@ function sheetSize(){
   $("sheet-plus").disabled=sheetZoom>=225;
   $("sheet-fit").textContent=sheetZoom===100?"Fit":`${sheetZoom}%`;
 }
+function sectionDxfLink(url=null){
+  const link=$("section-dxf-download");
+  link.hidden=url===null;
+  if(url===null)link.removeAttribute("href");
+  else link.href=url;
+}
 function selectSheet(item){
   activeSheet=item.id;
+  sectionDxfLink(item.id==="A302"?route("/export/dxf-section")+"?revision="+project.revision:null);
   for(const b of $("sheet-list").querySelectorAll("button"))b.setAttribute("aria-current",String(b.dataset.sheet===item.id));
   $("active-sheet-title").textContent=item.id+" · "+item.title;
   $("sheet-load").textContent="Loading this saved sheet…";
@@ -2366,6 +2387,7 @@ async function loadSheets(view){
   $("sheet-list").replaceChildren();
   $("sheet-download").removeAttribute("href");
   $("sheet-download").hidden=true;
+  sectionDxfLink();
   const isCourt=Boolean(courtyardGraph(view));
   const orthogonal=!isCourt&&orthogonalProject===view.id;
   const toggle=$("sheet-orthogonal");

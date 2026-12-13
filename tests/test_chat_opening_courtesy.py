@@ -51,8 +51,11 @@ class ChatOpeningCourtesy(unittest.TestCase):
                 reply=json.loads(err.exception.read())
                 self.assertNotIn('proposal_token',reply)
                 self.assertRegex(reply['error'],r'stated opening type|supported distance unit')
-        for phrase in ('Could you move D17 250 east?',
-                       'Could you not move D17 250 mm east?',
+        incomplete=self.call(at+'/chat/propose',{'revision':1,'instruction':'Could you move D17 250 east?'})
+        self.assertEqual((incomplete['kind'],incomplete['required'],incomplete['committed']),
+                         ('opening_move_clarification',['unit'],False))
+        self.assertNotIn('proposal_token',incomplete)
+        for phrase in ('Could you not move D17 250 mm east?',
                        'Could you move D17 250 mm east and W26 30 mm north?',
                        'Would you please move D17 250 mm to the east or west?',
                        'Can you move D17 250 mm east? Then move W26 south.',

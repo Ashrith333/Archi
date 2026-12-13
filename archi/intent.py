@@ -36,18 +36,33 @@ def parse_move(instruction, model):
         raise InputError("Enter a positive move within the model editing range.")
     return name,float(amount if direction==along[0] else -amount)
 
+_CHAT_NUMBER = r"[0-9]{1,6}(?:\.[0-9]{1,6})?"
 _CHAT_AMOUNT = (
-    r"([0-9]{1,6}(?:\.[0-9]{1,6})?)\s*"
+    rf"({_CHAT_NUMBER})\s*"
     r"(mm|millimeters?|millimetres?|cm|centimeters?|centimetres?|inches|inch|in|m|meters?|metres?)"
 )
 _CHAT_DIRECTION = r"(east|west|north|south)"
 _CHAT_VALUE = _CHAT_AMOUNT + r"\s+" + _CHAT_DIRECTION + r"\s*\.?\s*"
-_CHAT_EXPLICIT = re.compile(
+_CHAT_PREFIX = (
     r"(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?(?:move|shift)\s+"
-    r"(?:(?:the\s+)?(opening|doorway|door|window)\s+)?([DW][0-9]{1,4})\s+"
-    + _CHAT_AMOUNT + r"\s+(?:to\s+the\s+)?" + _CHAT_DIRECTION + r"\s*[.?]?\s*",
+    r"(?:(?:the\s+)?(opening|doorway|door|window)\s+)?([DW][0-9]{1,4})"
+)
+_CHAT_END = r"\s*[.?]?\s*"
+_CHAT_EXPLICIT = re.compile(
+    _CHAT_PREFIX + r"\s+" + _CHAT_AMOUNT + r"\s+(?:to\s+the\s+)?" + _CHAT_DIRECTION + _CHAT_END,
     re.I,
 )
+# Full-match only. A fragment must name one mark and one edit, with no extra predicates.
+_CHAT_INCOMPLETE = tuple((re.compile(_CHAT_PREFIX+tail+_CHAT_END,re.I),required,shape)
+                         for tail,required,shape in (
+    (r"",("distance","unit","direction"),"bare"),
+    (r"\s+(?:to\s+the\s+)?"+_CHAT_DIRECTION+r"(?:\s+(?:a\s+little|slightly))?",
+     ("distance","unit"),"direction"),
+    (rf"\s+({_CHAT_NUMBER})(?:\s+(?:to\s+the\s+)?"+_CHAT_DIRECTION+r")?",
+     ("unit",),"number"),
+    (r"\s+"+_CHAT_AMOUNT+r"(?:\s+(?:left|right|toward\s+the\s+courtyard))?",
+     ("direction",),"amount"),
+))
 _CHAT_FOLLOW_UP = re.compile(
     r"(?:please\s+)?(?:move|shift)\s+it\s+(?:another\s+)?" + _CHAT_VALUE,
     re.I,
@@ -147,6 +162,45 @@ def move_context(model, operation):
     return {"opening":opening,"partition_id":part,"axis":axis}
 
 
+def _checked_opening_mark(noun, name):
+    name=name.upper()
+    if noun and noun.lower() in ("door","doorway","window"):
+        if not name.startswith("W" if noun.lower()=="window" else "D"):
+            raise InputError(f"{name} does not match the stated opening type ({noun.lower()}). Confirm the opening mark.")
+    return name
+
+
+def incomplete_chat_move(instruction, model):
+    """Ask for exact missing fields without calculating or minting a proposal."""
+    if not isinstance(instruction,str) or len(instruction)>200:
+        return None
+    text=instruction.strip()
+    for pattern,required,shape in _CHAT_INCOMPLETE:
+        if not (m:=pattern.fullmatch(text)):
+            continue
+        noun,mark,*rest=m.groups()
+        name=_checked_opening_mark(noun,mark)
+        target,part,axis=_chat_target(model,name)
+        if target is None:
+            raise InputError(f"Opening {name} was not found in this project revision.")
+        allowed=("east","west") if axis=="x" else ("north","south")
+        direction=(rest[0] if shape=="direction" else rest[1] if shape=="number" else None)
+        if direction and direction.lower() not in allowed:
+            raise InputError(f"{name} must move along its host: {allowed[0]} or {allowed[1]}.")
+        if shape in ("number","amount") and not 0<Decimal(rest[0])<1_000_000:
+            raise InputError("Enter a positive move within the model editing range.")
+        if shape=="amount":
+            multiplier=_UNIT.get(rest[1].lower())
+            if multiplier is None:
+                raise InputError("Use a supported distance unit, such as mm, cm, m, or inches.")
+            if Decimal(rest[0])*multiplier>=1_000_000:
+                raise InputError("Enter a positive move within the model editing range.")
+        if shape=="number" and direction is None:
+            required=("unit","direction")
+        return name,part,required,allowed
+    return None
+
+
 def parse_chat_move(instruction, model, previous_operation):
     """Resolve a single explicit label or an unambiguous project-local pronoun."""
     if not isinstance(instruction,str) or len(instruction)>200:
@@ -155,11 +209,7 @@ def parse_chat_move(instruction, model, previous_operation):
     m=_CHAT_EXPLICIT.fullmatch(text)
     if m:
         noun,name,value,unit,direction=m.groups()
-        name=name.upper()
-        if noun and noun.lower() in ("door","doorway","window"):
-            same_type=name.startswith("W" if noun.lower()=="window" else "D")
-            if not same_type:
-                raise InputError(f"{name} does not match the stated opening type ({noun.lower()}). Confirm the opening mark.")
+        name=_checked_opening_mark(noun,name)
     elif m:=_CHAT_FOLLOW_UP.fullmatch(text):
         context=move_context(model,previous_operation)
         if context is None or "opening" not in context:

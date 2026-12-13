@@ -360,15 +360,10 @@ def sheets(m,path,revision,*,design_context=None,drawing_set=False,orthogonal=Fa
     L,D,T,H,S=(m[k] for k in ("length","depth","thickness","height","slab"))
     parts=m.get("partitions",[])
     from drawing_set import (draw_approach, draw_plan_frames, frame_section, material_path,
-                             sheet_index, orthogonal_station, draw_orthogonal_section)
+                             sheet_index, orthogonal_cut, draw_orthogonal_section)
     from design_context import context_for
     frames=validated_window_assemblies(m) if drawing_set else []
-    orthogonal_cut=None
-    if orthogonal:
-        from section_view import cut_section
-        material=solids(m)
-        orthogonal_cut=cut_section(material,axis="y",
-                                   coordinate_mm=orthogonal_station(material,D,T),revision=revision)
+    transverse=orthogonal_cut(m,revision) if orthogonal else None
     invariant={"invariant":1} if parts or drawing_set else {}
     c=canvas.Canvas(os.fspath(path) if isinstance(path, os.PathLike) else path, pagesize=(cw,ch), **invariant)
     c.setTitle("Archi | Dimensioned drawing set" if drawing_set else "Archi | Coordinated drawings")
@@ -465,8 +460,8 @@ def sheets(m,path,revision,*,design_context=None,drawing_set=False,orthogonal=Fa
                 display_parts.append((x0,y0,x1,y1))
         xc=x+cut*k
         forbidden=display_parts+[(xc-4,y,xc+4,y+D*k)]
-        if orthogonal_cut:
-            yc=y+orthogonal_cut["plane"]["coordinate_mm"]*k
+        if transverse:
+            yc=y+transverse["plane"]["coordinate_mm"]*k
             forbidden.append((x,yc-4,x+L*k,yc+4))
         limits=(x+T*k+2,y+T*k+2,x+(L-T)*k-2,y+(D-T)*k-2)
         rows=[]
@@ -495,8 +490,8 @@ def sheets(m,path,revision,*,design_context=None,drawing_set=False,orthogonal=Fa
     if parts:
         c.setFont("Helvetica-Bold",8)
         c.drawString(xc+4,y-34,"A")
-    if orthogonal_cut:
-        yc=y+orthogonal_cut["plane"]["coordinate_mm"]*k
+    if transverse:
+        yc=y+transverse["plane"]["coordinate_mm"]*k
         c.setDash(5,3); c.line(x-7,yc,x+L*k+7,yc); c.setDash()
         c.setFont("Helvetica-Bold",8)
         # Keep the section key off the east/west opening annotation columns.
@@ -600,8 +595,8 @@ def sheets(m,path,revision,*,design_context=None,drawing_set=False,orthogonal=Fa
             draw_approach(c,m,design,k=k,title=title,body=body,dim=dim,
                           sheet_id="A402",framed_side=frames[0][1]["wall"],frames=frames)
             c.showPage()
-        if orthogonal_cut:
-            draw_orthogonal_section(c,orthogonal_cut,L,H,S,k=k,title=title,dim=dim)
+        if transverse:
+            draw_orthogonal_section(c,transverse,L,H,S,k=k,title=title,dim=dim)
             c.showPage()
     c.save()
 

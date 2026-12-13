@@ -16,7 +16,7 @@ from courtyard_roof import apply_roof, roof_specs, layer_groups as roof_layer_gr
 from courtyard_group_shift import is_group_request, prepare_group as prepare_courtyard_group, preview_group as preview_courtyard_group
 from short_courtyard_brief import (METHOD as SHORT_COURTYARD_METHOD, apply_review_overrides,
                                    initial_review_record, is_short_request, normalized_overrides)
-from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, is_unspecified_courtyard_entry, is_courtyard_roof_request, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
+from intent import incomplete_chat_move, is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, is_unspecified_courtyard_entry, is_courtyard_roof_request, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
 from partition import partition_layer_id, partition_profile, valid_partition_mark, valid_partition_door_mark
 from drawing_set import gallery, render_sheet_png, sheet_index
 from design_context import assumption_summary, context_for, open_checks, validate_context
@@ -34,6 +34,7 @@ import pdf_width_review as vector_width
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
 from dxf_import import parse_dxf
 from dxf_export import write_dxf_plan, write_dxf_exchange
+from section_dxf import write_a302
 from ifc_import import ifc_intake_available, read_ifc
 from project_library import IFC_PARTITION_MAP_KEYS, list_projects, project_chat, project_history, read_project_revision, read_project_asset
 
@@ -63,7 +64,7 @@ BRIEF_WARNINGS=(
     "Geometry uses millimetres, the exterior southwest corner as origin, and finished floor at Z=0.",
     "This model contains only the specified single-storey perimeter walls, slab and hosted opening voids.",
 )
-EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","application/pdf"),"drawing-set":("archi-drawing-set.pdf","application/pdf"),"drawing-set-orthogonal":("archi-drawing-set-orthogonal.pdf","application/pdf"),"glb":("model.glb","model/gltf-binary"),"mesh":("mesh.json","application/json"),"3dm":("model.3dm","application/octet-stream"),"dxf":("archi-plan.dxf","application/dxf"),"dxf-model":("archi-envelope-v1.dxf","application/dxf"),"ifc":("model.ifc","application/octet-stream")}
+EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","application/pdf"),"drawing-set":("archi-drawing-set.pdf","application/pdf"),"drawing-set-orthogonal":("archi-drawing-set-orthogonal.pdf","application/pdf"),"glb":("model.glb","model/gltf-binary"),"mesh":("mesh.json","application/json"),"3dm":("model.3dm","application/octet-stream"),"dxf":("archi-plan.dxf","application/dxf"),"dxf-model":("archi-envelope-v1.dxf","application/dxf"),"dxf-section":("archi-a302.dxf","application/dxf"),"ifc":("model.ifc","application/octet-stream")}
 
 def ifc_supported():
     return ifc_export is not None and ifc_export.ifc_available()
@@ -1162,6 +1163,24 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(supplied,str) or not re.fullmatch(r"[0-9a-f]{64}",supplied):
                     raise InputError("Apply only an unchanged, reviewed proposal.")
             active=policy_for(head)
+            if not is_courtyard(head["model"]) and (incomplete:=incomplete_chat_move(instruction,head["model"])):
+                if apply:
+                    raise InputError("A clarification is read-only. Supply one complete instruction to review a move.")
+                opening,part,required,allowed=incomplete
+                if part is None:
+                    require_exterior_editable(active)
+                asks={
+                    ("distance","unit","direction"):"a distance with its unit and a direction",
+                    ("distance","unit"):"a distance with its unit",
+                    ("unit",):"the distance unit",
+                    ("unit","direction"):"the distance unit and a direction",
+                    ("direction",):"a direction",
+                }
+                self.json({"kind":"opening_move_clarification","id":pid,"revision":n,
+                           "committed":False,"opening":opening,"required":list(required),
+                           "allowed_directions":list(allowed),
+                           "summary":f"To move {opening}, include {asks[required]}. Its host allows {allowed[0]} or {allowed[1]}. Nothing has changed."})
+                return
             rule_only=is_exterior_lock_instruction(instruction)
             review_models=None
             atomic_middle=None
@@ -1569,7 +1588,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare|rules|layer-locks|underlay/(?:propose|apply)|context|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare|rules|layer-locks|underlay/(?:propose|apply)|context|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -1657,7 +1676,7 @@ class Handler(BaseHTTPRequestHandler):
                 revision,layers=export_query(u.query,n,kind)
                 item=head if revision==n else read_project_revision(self.server.data,pid,revision)
                 model=item["model"]
-                require_frame_output(model,"drawing-set" if kind=="drawing-set-orthogonal" else kind)
+                require_frame_output(model,"drawing-set" if kind in ("drawing-set-orthogonal","dxf-section") else kind)
                 allowed=tuple(item["id"] for item in layer_catalog(model))
                 if layers is not None:
                     groups={row["id"]:tuple(row["layer_ids"]) for row in courtyard_layer_groups(model)} if is_courtyard(model) else {}
@@ -1679,7 +1698,7 @@ class Handler(BaseHTTPRequestHandler):
                     with LOCK, io.BytesIO() as buffer:
                         sheets(model,buffer,revision,design_context=context_for(item))
                         body=buffer.getvalue()
-                elif kind in ("3dm","dxf","dxf-model","ifc") or kind=="step" and layers is not None:
+                elif kind in ("3dm","dxf","dxf-model","dxf-section","ifc") or kind=="step" and layers is not None:
                     with LOCK, tempfile.TemporaryDirectory(prefix="archi-export-") as tmp:
                         path=Path(tmp)/name
                         if kind=="3dm":
@@ -1690,6 +1709,8 @@ class Handler(BaseHTTPRequestHandler):
                                 write_courtyard_plan(model,path,revision)
                             else:
                                 write_dxf_plan(model,path)
+                        elif kind=="dxf-section":
+                            write_a302(model,path,revision)
                         elif kind=="dxf-model":
                             write_dxf_exchange(model,path)
                         elif kind=="ifc":
@@ -1712,6 +1733,8 @@ class Handler(BaseHTTPRequestHandler):
                     name=f"archi-{kind}-r{revision}.pdf"
                 elif kind=="ifc":
                     name=f"archi-r{revision}.ifc"
+                elif kind=="dxf-section":
+                    name=f"archi-a302-r{revision}.dxf"
                 elif kind=="dxf" and is_courtyard(model):
                     name=f"archi-courtyard-plan-r{revision}.dxf"
                 elif kind=="dxf-model" and model.get("partitions"):

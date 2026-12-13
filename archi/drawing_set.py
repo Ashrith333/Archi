@@ -241,6 +241,17 @@ def orthogonal_station(shapes, depth, thickness):
     return min(safe,key=lambda value:(abs(value-preferred),value))
 
 
+def orthogonal_cut(model, revision):
+    """Use the same native path and station for the A302 PDF, preview and CAD."""
+    if model.get("schema")=="courtyard-ring-v1":
+        raise InputError("The A302 section DXF supports rectangular envelopes only.")
+    from model import solids
+    from section_view import cut_section
+    material=solids(model)
+    station=orthogonal_station(material,model["depth"],model["thickness"])
+    return cut_section(material,axis="y",coordinate_mm=station,revision=revision)
+
+
 def draw_orthogonal_section(c, section, length, height, slab, *, k, title, dim):
     """Render actual X–Z cut material. Group nested loops, preserving voids."""
     station=section["plane"]["coordinate_mm"]

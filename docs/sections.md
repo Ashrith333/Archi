@@ -56,3 +56,16 @@ GET /api/projects/{id}/drawings/orthogonal?revision=2
 GET /api/projects/{id}/drawings/orthogonal/A302?revision=2
 GET /api/projects/{id}/export/drawing-set-orthogonal?revision=2
 ```
+
+**Download section DXF** on A302 exports the same cross-cut as editable R2010
+geometry. The DXF uses millimetres at 1:1 in model space: CAD X is model X
+(west to east), and CAD Y is model Z (elevation). Cut contours are closed
+polylines on separate material layers. The overall span, wall height and
+slab thickness are native editable linear CAD dimensions, not flattened
+text. They describe the exported snapshot and do not auto-update when you
+move outlines in another application. This is not a DWG or a profile for
+rebuilding the 3D project.
+
+```text
+GET /api/projects/{id}/export/dxf-section?revision=2
+```
