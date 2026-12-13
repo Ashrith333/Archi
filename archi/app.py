@@ -5,13 +5,39 @@ from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-from model import InputError, export_all, parse, validate
+from model import (InputError, LAYER_LABELS, export_all, export_formats, export_rhino,
+                   export_step, glb, layer_catalog, parse, solids, validate)
 from intent import parse_move
 
 LIMIT=12*1024*1024
 APP=Path(__file__).resolve().parent
 LOCK=threading.RLock()
-EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","application/pdf"),"glb":("model.glb","model/gltf-binary"),"mesh":("mesh.json","application/json")}
+EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","application/pdf"),"glb":("model.glb","model/gltf-binary"),"mesh":("mesh.json","application/json"),"3dm":("model.3dm","application/octet-stream")}
+
+def capabilities(revision):
+    return {**revision, "layers": layer_catalog(), "export_formats": export_formats()}
+
+def export_query(raw, current_revision, kind):
+    try:
+        query = parse_qs(raw, keep_blank_values=True, max_num_fields=8)
+    except ValueError:
+        raise InputError("Invalid export options.") from None
+    if set(query) - {"revision","layers"}:
+        raise InputError("Unknown export option. Use revision or layers.")
+    wanted = query.get("revision",[str(current_revision)])
+    if len(wanted) != 1 or not re.fullmatch(r"[1-9][0-9]{0,10}",wanted[0]):
+        raise InputError("Invalid revision.")
+    if "layers" not in query:
+        return int(wanted[0]), None
+    if kind not in ("step","glb","3dm"):
+        raise InputError("Layer scope is supported for STEP, GLB, and 3DM only.")
+    raw_layers = query["layers"]
+    if len(raw_layers) != 1:
+        raise InputError("Use one comma-separated layers option.")
+    keys = raw_layers[0].split(",")
+    if not all(k in LAYER_LABELS for k in keys) or len(set(keys)) != len(keys):
+        raise InputError("Choose one or more distinct layer IDs: south, north, east, west, slab.")
+    return int(wanted[0]), tuple(key for key in LAYER_LABELS if key in keys)
 
 def integer(v,name):
     if type(v) is not int or v < 1:
@@ -114,21 +140,39 @@ class Handler(BaseHTTPRequestHandler):
         if method=="POST" and self.headers.get("Origin") not in (None,f"http://{self.headers.get('Host')}"):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
         if method=="POST" and u.path=="/api/projects":
-            self.json(self.upload(),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|export/(?:step|pdf|glb|mesh)))?",u.path)
+            self.json(capabilities(self.upload()),201); return
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|export/(?:step|pdf|glb|mesh|3dm)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
         n=current(project)
         if method=="GET":
             if not action:
-                self.json(read_rev(project,n)); return
+                self.json(capabilities(read_rev(project,n))); return
             if action.startswith("export/"):
                 kind=action.split("/")[1]
-                query=parse_qs(u.query).get("revision",[str(n)])[0]
-                if not re.fullmatch(r"[1-9][0-9]{0,10}",query): raise InputError("Invalid revision.")
+                revision,layers=export_query(u.query,n,kind)
                 name,mime=EXPORTS[kind]
-                body=(revdir(project,int(query))/name).read_bytes()
+                if kind=="3dm" or kind=="step" and layers is not None:
+                    model=read_rev(project,revision)["model"]
+                    with LOCK, tempfile.TemporaryDirectory(prefix="archi-export-") as tmp:
+                        path=Path(tmp)/name
+                        if kind=="3dm":
+                            export_rhino(model,layers or tuple(LAYER_LABELS),path,revision)
+                        else:
+                            shapes=solids(model)
+                            export_step({k:shapes[k] for k in layers},path)
+                        body=path.read_bytes()
+                elif kind=="glb" and layers is not None:
+                    mesh=json.loads((revdir(project,revision)/"mesh.json").read_text())
+                    by_layer={p.get("layer",p["name"]):p for p in mesh}
+                    if any(key not in by_layer for key in layers):
+                        raise InputError("A requested layer is absent from this revision.")
+                    body=glb([by_layer[key] for key in layers])
+                else:
+                    body=(revdir(project,revision)/name).read_bytes()
+                if layers is not None:
+                    name=f'archi-r{revision}-{"-".join(layers)}.{kind}'
                 extra={"Content-Disposition":f'attachment; filename="{name}"'} if kind!="mesh" else None
                 self.send_bytes(body,mime,headers=extra); return
         if method=="POST" and action in ("edit","plan","restore"):
@@ -153,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
                     model=old["model"]
                     op={"type":"restore","restored_from":target}
                 result=commit(project,{**old,"model":model,"revision":n+1,"operation":op})
-                self.json(result,201); return
+                self.json(capabilities(result),201); return
         raise FileNotFoundError("Route not found.")
     def handle_request(self,method):
         # Prevent DNS-rebinding of a loopback-only service.

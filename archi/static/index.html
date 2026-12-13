@@ -1,10 +1,108 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Archi | Drawing workspace</title><link rel="stylesheet" href="/style.css"><script src="/ui.js" defer></script></head>
-<body><header><div class="brand">AR<span>CHI</span></div><small>DRAWING WORKSPACE &nbsp; / &nbsp; PRIVATE DEMO</small></header>
-<main><section class="controls" aria-label="Drawing controls"><div class="tag">01 &nbsp; SOURCE</div><h1>From drawing<br>to solid.</h1><p>Upload a dimensioned rectangular-room PDF with plan and opening schedule. All geometry is authored in millimetres.</p>
-<form id="upload-form"><label for="pdf-file">Source PDF</label><input type="file" id="pdf-file" name="pdf" accept="application/pdf" required><div id="conflict-resolution" hidden><label for="door-width-source">Conflict resolution</label><select id="door-width-source" name="door_width_source"><option value="">Choose drawing authority</option><option value="A101">A101 plan width</option><option value="A201">A201 schedule width</option></select></div><button id="upload-button" type="submit">Build editable model</button></form>
-<hr><div class="tag">02 &nbsp; SCOPED EDIT</div><form id="edit-form"><label for="opening">Opening</label><select id="opening" disabled></select><label for="delta">Move centerline (mm)</label><input id="delta" type="number" step="any" required placeholder="e.g. 300" disabled><button id="apply-edit" disabled type="submit">Apply exact shift</button></form>
-<form id="plan-form"><label for="instruction">Or describe one opening move</label><input id="instruction" type="text" maxlength="200" placeholder="Move D01 300 mm east" required disabled><button id="plan-edit" type="submit" disabled>Preview instruction</button></form><hr><div class="tag">03 &nbsp; HISTORY</div><form id="restore-form"><label for="restore-revision">Restore revision as new</label><input id="restore-revision" type="number" min="1" step="1" required disabled><button id="restore" type="submit" disabled>Restore revision</button></form></section>
-<section class="workspace" aria-label="Model workspace"><div class="model-header"><div><div class="tag">LIVE MODEL</div><h2>Geometry preview</h2></div><span id="revision" class="badge">NO REVISION</span></div>
-<div class="view"><canvas id="geometry" width="880" height="490" aria-label="Interactive solid preview. Use arrow keys or drag to rotate." tabindex="0"></canvas><div id="empty-view">Upload a drawing to view the solids.</div><small class="hint">DRAG TO ROTATE &nbsp; / &nbsp; MM</small></div>
-<p id="status" role="status" aria-live="polite">Ready for a source drawing.</p><div id="result" hidden><ul id="warnings"></ul><div id="dimensions"></div><nav aria-label="Artifact downloads"><a id="export-step">Download STEP</a><a id="export-pdf">Download PDF sheets</a><a id="export-glb">Download GLB</a></nav></div></section></main></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Archi | Design workspace</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/ui.js" defer></script>
+</head>
+<body>
+<header class="appbar">
+  <div class="appbar-inner">
+    <div class="identity"><span class="brand-mark" aria-hidden="true"></span><span class="brand">Archi</span></div>
+    <div class="top-divider" aria-hidden="true"></div>
+    <div class="project-heading"><span class="tag">WORKSPACE</span><span id="project-title">Untitled project</span></div>
+    <div class="top-actions"><span class="environment"><i></i> Local workspace</span><a class="jump-export" href="#export-panel">Export <span aria-hidden="true">↗</span></a></div>
+  </div>
+</header>
+<main class="workspace-layout">
+  <aside class="sidebar workflow" aria-labelledby="workflow-title">
+    <div class="sidebar-head"><div class="tag">WORKFLOW</div><h1 id="workflow-title">Design assistant</h1></div>
+    <section class="sidebar-section source-section" aria-label="Project source">
+      <div class="section-title"><span class="step">01</span><h2>Drawing source</h2></div>
+      <p>Start from a dimensioned plan and opening schedule.</p>
+      <form id="upload-form">
+        <label for="pdf-file">Source PDF</label>
+        <input type="file" id="pdf-file" name="pdf" accept="application/pdf" required>
+        <div id="conflict-resolution" hidden>
+          <label for="door-width-source">Resolve door width conflict</label>
+          <select id="door-width-source" name="door_width_source"><option value="">Choose drawing authority</option><option value="A101">A101 plan width</option><option value="A201">A201 schedule width</option></select>
+        </div>
+        <button class="primary" id="upload-button" type="submit">Build editable model</button>
+      </form>
+    </section>
+    <section class="sidebar-section assistant-section" aria-label="Instruction and exact edit">
+      <div class="section-title"><span class="step">02</span><h2>Model instructions</h2></div>
+      <p>Preview a supported opening move, then apply it as a new revision.</p>
+      <form id="plan-form">
+        <label for="instruction">Describe one opening move</label>
+        <input id="instruction" type="text" maxlength="200" placeholder="Move D01 300 mm east" required disabled>
+        <button id="plan-edit" type="submit" disabled>Preview instruction</button>
+      </form>
+      <div id="instruction-preview" class="instruction-preview" hidden><strong>Proposed change</strong><p id="instruction-preview-text"></p></div>
+      <form id="edit-form" class="exact-edit">
+        <div class="edit-fields">
+          <div><label for="opening">Opening</label><select id="opening" disabled></select></div>
+          <div><label for="delta">Shift (mm)</label><input id="delta" type="number" step="any" required placeholder="300" disabled></div>
+        </div>
+        <button id="apply-edit" disabled type="submit">Apply exact shift</button>
+      </form>
+    </section>
+    <section class="sidebar-section history-section" aria-label="Version history">
+      <div class="section-title"><span class="step">03</span><h2>Version history</h2></div>
+      <form id="restore-form">
+        <label for="restore-revision">Restore revision as new</label>
+        <div class="restore-fields"><input id="restore-revision" type="number" min="1" step="1" required disabled><button id="restore" type="submit" disabled>Restore revision</button></div>
+      </form>
+    </section>
+  </aside>
+  <section class="canvas-panel" aria-label="Model workspace">
+    <div class="canvas-head">
+      <div><div class="tag">MODEL SPACE</div><h2>Geometry preview</h2></div>
+      <span id="revision" class="badge">NO REVISION</span>
+    </div>
+    <div class="view">
+      <div class="view-tools" aria-label="Camera presets">
+        <button id="view-iso" type="button" aria-pressed="true" title="Isometric view">Iso</button>
+        <button id="view-plan" type="button" aria-pressed="false" title="Top plan view">Top</button>
+        <button id="view-front" type="button" aria-pressed="false" title="Front elevation view">Front</button>
+      </div>
+      <canvas id="geometry" width="1100" height="700" aria-label="Interactive solid preview. Use arrow keys or drag to rotate." tabindex="0"></canvas>
+      <div id="empty-view" class="empty-state"><div class="empty-symbol" aria-hidden="true"><svg viewBox="0 0 88 88" width="76" height="76" fill="none"><path d="M44 11 73 27v34L44 77 15 61V27L44 11Z" stroke="currentColor" stroke-width="1.5"/><path d="m15 27 29 17 29-17M44 44v33" stroke="currentColor" stroke-width="1.5"/><path d="M44 11v33m-29 17 29-17 29 17" stroke="currentColor" opacity=".35" stroke-dasharray="4 4"/></svg></div><strong>Make space for your drawing.</strong><span>Upload a PDF to see the generated solids here.</span></div>
+      <div id="no-layers" class="empty-state" hidden><strong>No visible layers</strong><span>Use Show all in the Layers panel to bring them back.</span></div>
+      <div class="viewport-footer"><span class="hint">DRAG TO ORBIT · MM</span><span id="view-layer-count" class="hint">NO SOLIDS</span></div>
+    </div>
+    <div class="model-info">
+      <p id="status" role="status" aria-live="polite">Ready for a source drawing.</p>
+      <div id="result" hidden>
+        <div id="dimensions"></div>
+        <details id="model-notes"><summary>Assumptions and checks</summary><ul id="warnings"></ul></details>
+      </div>
+    </div>
+  </section>
+  <aside class="sidebar inspector" aria-labelledby="inspector-title">
+    <div class="sidebar-head"><div class="tag">INSPECT</div><h2 id="inspector-title">Model layers</h2></div>
+    <section class="sidebar-section layer-panel" aria-label="Layer controls">
+      <div class="layer-toolbar"><span id="layer-count">No layers yet</span><button id="layers-show-all" type="button" disabled>Show all</button></div>
+      <div id="layer-list"><p class="subtle">Layers appear after a model is built.</p></div>
+      <p id="layer-focus" class="subtle" aria-live="polite">Select a layer to highlight it.</p>
+    </section>
+    <section class="sidebar-section export-panel" id="export-panel" aria-labelledby="export-title">
+      <div class="section-title"><span class="tag">HANDOFF</span><h2 id="export-title">Export</h2></div>
+      <label for="export-scope">Geometry export scope</label>
+      <select id="export-scope" disabled><option value="all">Entire model</option><option value="visible">Visible layers</option></select>
+      <p id="export-scope-note" class="subtle" aria-live="polite">Build a model to export geometry.</p>
+      <nav class="export-list" aria-label="Artifact downloads">
+        <a id="export-step" aria-disabled="true"><span><b>STEP</b><small>Exact CAD solids</small></span><span aria-hidden="true">↓</span></a>
+        <a id="export-3dm" aria-disabled="true"><span><b>Rhino 3DM</b><small>Layered editable solids</small></span><span aria-hidden="true">↓</span></a>
+        <a id="export-glb" aria-disabled="true"><span><b>GLB</b><small>Viewer mesh</small></span><span aria-hidden="true">↓</span></a>
+        <a id="export-pdf" aria-disabled="true"><span><b>PDF sheets</b><small>Full coordinated drawings</small></span><span aria-hidden="true">↓</span></a>
+      </nav>
+      <details id="export-details"><summary>What does each export preserve?</summary><p>STEP contains exact boundary-representation solids. Rhino 3DM contains individually selectable, layered CAD solids, not Archi’s parametric edit history. GLB is a triangulated display mesh. PDF always uses the entire current model.</p></details>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

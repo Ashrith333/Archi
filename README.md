@@ -19,7 +19,7 @@ python archi/app.py --host 127.0.0.1 --port 8765 --data ./local-projects
 
 Open http://127.0.0.1:8765 and upload the generated PDF. In the scoped edit panel,
 enter `Move D01 300 mm east`, preview the proposed change, then apply it. Download
-the STEP, GLB, or 1:50 plan and section sheets. Restore revision 1 to verify history.
+the STEP, Rhino 3DM, GLB, or 1:50 plan and section sheets. Restore revision 1 to verify history.
 
 ```sh
 python -m unittest discover -s tests -v
@@ -31,7 +31,14 @@ python -m unittest discover -s tests -v
 - Exact, revision-checked opening moves. A bounded local parser previews a single
   plain-English move; it does not guess units or directions, use a model, or commit
   changes itself.
-- Browser solid preview, independently generated PDF sheets, STEP, GLB, and restore.
+- Browser solid preview with grouped layer selection, visibility, and isolation.
+  These are inspection controls; hiding a layer does not edit model geometry.
+- STEP, Rhino 3DM, and GLB support **Entire model** or **Visible layers**.
+  PDF always includes the full coordinated drawing set.
+- Exact STEP solids are re-openable in compatible CAD tools. The 3DM adapter
+  writes valid closed B-reps on named layers in millimetres. It does not carry
+  a Grasshopper feature graph or Archi's parametric edit history. GLB is a mesh
+  for viewing, not editable CAD.
 - Optional unverified GPT-6.3 Astra extraction cross-check for vector drawings,
   enabled only when `STUDIO_ASTRA_VERIFY=1` and an API key is configured.
   It sends extracted text to the API and can incur charges. Do not enable it on
@@ -41,3 +48,7 @@ Archi does not support arbitrary PDFs, native Revit/Grasshopper interoperability
 or construction-grade documents yet. The local service has no account or tenant
 isolation; do not expose it publicly. Third-party benchmark materials and
 credentials are not part of this repository.
+
+See [workspace design and handoff](docs/workspace-design.md),
+[verification and build choices](docs/engineering-baseline.md), and
+[public release gates](docs/release-gates.md).

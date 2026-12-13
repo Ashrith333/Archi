@@ -5,11 +5,26 @@ import cadquery as cq
 import fitz
 from reportlab.pdfgen import canvas
 
+try:
+    import rhino3dm
+except ImportError:
+    rhino3dm = None
+
 class InputError(ValueError):
     pass
 
 NUM = r"(\d+(?:\.\d+)?)"
 WALLS = ("north", "south", "east", "west")
+LAYER_LABELS = {
+    "south": "South wall", "north": "North wall", "east": "East wall",
+    "west": "West wall", "slab": "Floor slab",
+}
+
+def layer_catalog():
+    return [{"id": key, "label": label} for key, label in LAYER_LABELS.items()]
+
+def export_formats():
+    return ["step", "glb", "pdf"] + (["3dm"] if rhino3dm is not None else [])
 
 def extract_pdf(data):
     with fitz.open(stream=data, filetype="pdf") as doc:
@@ -209,7 +224,7 @@ def mesh_data(shapes):
     result=[]
     for name,shape in shapes.items():
         vertices, triangles = shape.tessellate(0.1)
-        result.append({"name":name,"vertices":[list(v.toTuple()) for v in vertices],"triangles":[list(t) for t in triangles]})
+        result.append({"name":name,"layer":name,"vertices":[list(v.toTuple()) for v in vertices],"triangles":[list(t) for t in triangles]})
     return result
 
 def glb(mesh):
@@ -231,13 +246,94 @@ def glb(mesh):
         ids=[n for t in part["triangles"] for n in t]
         tri=add("I",ids,34963,"SCALAR",5125,len(ids))
         i=len(gltf["nodes"])
-        gltf["nodes"].append({"name":part["name"],"mesh":i})
+        gltf["nodes"].append({"name":part["name"],"mesh":i,"extras":{"layer":part.get("layer",part["name"])}})
         gltf["meshes"].append({"name":part["name"],"primitives":[{"attributes":{"POSITION":pos},"indices":tri,"material":0}]})
         gltf["scenes"][0]["nodes"].append(i)
     gltf["buffers"]=[{"byteLength":len(blob)}]
     metadata=json.dumps(gltf,separators=(",",":")).encode()
     metadata+=b" "*(-len(metadata)%4)
     return struct.pack("<4sII",b"glTF",2,28+len(metadata)+len(blob))+struct.pack("<I4s",len(metadata),b"JSON")+metadata+struct.pack("<I4s",len(blob),b"BIN\0")+blob
+
+def export_step(shapes, path):
+    cq.exporters.export(cq.Compound.makeCompound(list(shapes.values())), str(path))
+
+def rhino_brep(model, name):
+    # The current editor supports rectangular, constant-thickness walls. Rebuild
+    # each exact planar wall profile with doorway notches and window inner loops;
+    # no mesh-to-B-rep conversion or tessellation enters the Rhino export.
+    r = rhino3dm
+    L,D,T,H,S = (model[key] for key in ("length","depth","thickness","height","slab"))
+    def curve(points):
+        return r.PolylineCurve([r.Point3d(x,y,0) for x,y in [*points,points[0]]])
+    if name == "slab":
+        extrusion = r.Extrusion.Create(curve([(0,0),(L,0),(L,D),(0,D)]),r.Plane.WorldXY,S,True)
+        brep = extrusion.ToBrep(True)
+        if brep is None or not brep.Transform(r.Transform.Translation(0,0,-S)):
+            raise InputError("Could not position the Rhino slab.")
+        return brep
+    horizontal = name in ("north","south")
+    x0,x1 = (0,L) if horizontal else (T,D-T)
+    openings = sorted((intervals(o) for o in model["openings"] if o["wall"] == name))
+    profile = [(x0,0)]
+    inner = []
+    for lo,hi,bottom,top in openings:
+        if bottom == 0:
+            profile.extend(((lo,0),(lo,top),(hi,top),(hi,0)))
+        else:
+            inner.append(((lo,bottom),(lo,top),(hi,top),(hi,bottom)))
+    profile.extend(((x1,0),(x1,H),(x0,H)))
+    extrusion = r.Extrusion.Create(curve(profile),r.Plane.WorldXY,T,True)
+    if extrusion is None or any(not extrusion.AddInnerProfile(curve(hole)) for hole in inner):
+        raise InputError(f"Could not construct a closed Rhino profile for {name}.")
+    brep = extrusion.ToBrep(True)
+    # Output shares the CAD origin and X-east/Y-north/Z-up axes. Target normals
+    # are -Y for the horizontal profiles and +X for the side walls.
+    origin = {
+        "south": (0,T,0), "north": (0,D,0),
+        "west": (0,0,0), "east": (L-T,0,0),
+    }[name]
+    plane = r.Plane(r.Point3d(*origin),r.Vector3d(1,0,0) if horizontal else r.Vector3d(0,1,0),r.Vector3d(0,0,1))
+    if brep is None or not brep.Transform(r.Transform.PlaneToPlane(r.Plane.WorldXY,plane)):
+        raise InputError(f"Could not position the Rhino solid for {name}.")
+    return brep
+
+def export_rhino(model, layers, path, revision):
+    r = rhino3dm
+    if r is None:
+        raise InputError("Rhino 3DM is not available. Install the project's rhino3dm dependency.")
+    validate(model)
+    doc = r.File3dm()
+    doc.ApplicationName = "Archi"
+    doc.Settings.ModelUnitSystem = r.UnitSystem.Millimeters
+    doc.Settings.ModelAbsoluteTolerance = 0.001
+    doc.Strings.SetString("archi:revision",str(revision))
+    for name in layers:
+        attrs = r.ObjectAttributes()
+        attrs.Name = LAYER_LABELS[name]
+        idx = doc.Layers.AddLayer(name,(133,167,178,255))
+        if idx < 0:
+            raise InputError(f"Could not create the Rhino layer for {name}.")
+        attrs.LayerIndex = idx
+        attrs.SetUserString("archi:layer",name)
+        brep = rhino_brep(model,name)
+        if brep is None or not brep.IsSolid or not brep.IsValid or brep.SolidOrientation != r.BrepSolidOrientation.Outward:
+            raise InputError(f"Could not create a valid closed Rhino B-rep for {name}.")
+        if not doc.Objects.AddBrep(brep,attrs).int:
+            raise InputError(f"Could not add the Rhino B-rep for {name}.")
+    if not doc.Write(str(path),8):
+        raise InputError("Could not write the Rhino 3DM file.")
+    reopened = r.File3dm.Read(str(path))
+    if (reopened is None or reopened.Settings.ModelUnitSystem != r.UnitSystem.Millimeters
+            or reopened.Strings.GetValue("archi:revision") != str(revision)):
+        raise InputError("Could not read back the Rhino file and confirm millimetre units.")
+    recovered = {}
+    for obj in reopened.Objects:
+        name = reopened.Layers[obj.Attributes.LayerIndex].Name
+        if name in recovered or not isinstance(obj.Geometry,r.Brep) or not obj.Geometry.IsValid or not obj.Geometry.IsSolid:
+            raise InputError("Rhino readback did not contain one valid closed B-rep per layer.")
+        recovered[name] = obj
+    if set(recovered) != set(layers):
+        raise InputError("Rhino readback layer scope does not match the requested scope.")
 
 def sheets(m,path,revision):
     # Two A3 landscape vector sheets. Never scale to fit: choose 1:50 or warn.
@@ -316,7 +412,7 @@ def sheets(m,path,revision):
 def export_all(m, directory, revision):
     validate(m)
     s=solids(m)
-    cq.exporters.export(cq.Compound.makeCompound(list(s.values())),str(directory/"model.step"))
+    export_step(s,directory/"model.step")
     mesh=mesh_data(s)
     (directory/"mesh.json").write_text(json.dumps(mesh,separators=(",",":")))
     (directory/"model.glb").write_bytes(glb(mesh))

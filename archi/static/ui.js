@@ -1,7 +1,117 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const canvas = $("geometry"), ctx = canvas.getContext("2d");
-let project=null, meshes=[], azimuth=-0.64, elevation=0.61, busy=false;
+const INITIAL_AZIMUTH=-0.64, INITIAL_ELEVATION=0.61;
+const WALLS=["north","east","south","west"], FORMAT_FALLBACK=["step","glb","pdf"];
+let project=null, meshes=[], azimuth=INITIAL_AZIMUTH, elevation=INITIAL_ELEVATION, busy=false;
+let sourceTitle="", layerData=[], visibility=new Map(), layerElements=new Map();
+let selectedLayer=null, isolatedLayer=null, preIsolate=null;
+const exportScope=$("export-scope");
+function layerId(mesh){return mesh.layer||mesh.name;}
+function layerLabel(id){return layerData.find(l=>l.id===id)?.label||id;}
+function shownLayers(){return layerData.filter(l=>visibility.get(l.id)).map(l=>l.id);}
+function cameraPreset(id,a,e){
+  azimuth=a;elevation=e;
+  for(const preset of ["iso","plan","front"]) $("view-"+preset).setAttribute("aria-pressed",String(id===preset));
+  draw();
+}
+$("view-iso").addEventListener("click",()=>cameraPreset("iso",INITIAL_AZIMUTH,INITIAL_ELEVATION));
+$("view-plan").addEventListener("click",()=>cameraPreset("plan",0,Math.PI/2));
+$("view-front").addEventListener("click",()=>cameraPreset("front",0,0));
+function manualCamera(){for(const preset of ["iso","plan","front"]) $("view-"+preset).setAttribute("aria-pressed","false");}
+function setupLayers(metadata,reset){
+  const supplied=new Map((metadata||[]).map(l=>[l.id,l]));
+  const ids=[...new Set(meshes.map(layerId))];
+  layerData=ids.map(id=>({id,label:supplied.get(id)?.label||({
+    north:"North wall",east:"East wall",south:"South wall",west:"West wall",slab:"Floor slab"
+  })[id]||id}));
+  if(reset){
+    visibility=new Map(); selectedLayer=null; isolatedLayer=null; preIsolate=null;
+    exportScope.value="all";
+  }
+  visibility=new Map(layerData.map(l=>[l.id,visibility.get(l.id)??true]));
+  if(!visibility.has(selectedLayer)) selectedLayer=null;
+  if(!visibility.has(isolatedLayer)){isolatedLayer=null;preIsolate=null;}
+  const wrapper=$("layer-list");
+  wrapper.replaceChildren();
+  layerElements=new Map();
+  const groups=[
+    ["EXTERIOR WALLS",layerData.filter(l=>WALLS.includes(l.id))],
+    ["FOUNDATION",layerData.filter(l=>l.id==="slab")],
+    ["OTHER GEOMETRY",layerData.filter(l=>!WALLS.includes(l.id)&&l.id!=="slab")]
+  ];
+  for(const [name,layers] of groups){
+    if(!layers.length)continue;
+    const group=document.createElement("section");group.className="layer-group";
+    const heading=document.createElement("h3");heading.textContent=name;group.append(heading);
+    for(const item of layers){
+      const row=document.createElement("div");row.className="layer-row";row.dataset.layer=item.id;
+      const select=document.createElement("button");select.type="button";select.id="layer-select-"+item.id;select.className="layer-select";select.textContent=item.label;
+      select.setAttribute("aria-label","Highlight "+item.label);select.title=item.label;
+      select.addEventListener("click",()=>{selectedLayer=selectedLayer===item.id?null:item.id;updateLayers();});
+      const solo=document.createElement("button");solo.type="button";solo.id="layer-solo-"+item.id;solo.className="layer-solo";
+      solo.addEventListener("click",()=>{
+        if(isolatedLayer===item.id){visibility=preIsolate;isolatedLayer=null;preIsolate=null;}
+        else{
+          if(!isolatedLayer)preIsolate=new Map(visibility);
+          isolatedLayer=item.id;selectedLayer=item.id;
+          visibility=new Map(layerData.map(l=>[l.id,l.id===item.id]));
+        }
+        updateLayers();
+      });
+      const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.id="layer-visible-"+item.id;
+      checkbox.setAttribute("aria-label","Show "+item.label);
+      checkbox.addEventListener("change",()=>{isolatedLayer=null;preIsolate=null;visibility.set(item.id,checkbox.checked);updateLayers();});
+      row.append(select,solo,checkbox);group.append(row);
+      layerElements.set(item.id,{row,select,solo,checkbox});
+    }
+    wrapper.append(group);
+  }
+  updateLayers();
+}
+function updateLayers(){
+  const visible=shownLayers(), count=visible.length;
+  for(const [id,{row,select,solo,checkbox}] of layerElements){
+    const label=layerLabel(id), selected=selectedLayer===id, isolated=isolatedLayer===id, shown=visibility.get(id);
+    row.dataset.selected=selected;row.dataset.visible=shown;select.setAttribute("aria-pressed",String(selected));
+    solo.setAttribute("aria-pressed",String(isolated));solo.setAttribute("aria-label",isolated?"Stop isolating "+label:"Isolate "+label);
+    solo.textContent=isolated?"Unsolo":"Solo";checkbox.checked=shown;
+  }
+  $("layers-show-all").disabled=!project||!layerData.length||(count===layerData.length&&!isolatedLayer);
+  $("layer-count").textContent=layerData.length?`${count} of ${layerData.length} visible`:"No layers yet";
+  $("view-layer-count").textContent=layerData.length?`${count} / ${layerData.length} VISIBLE`:"NO SOLIDS";
+  const nextFocus=isolatedLayer?`Isolated: ${layerLabel(isolatedLayer)}.`:
+    selectedLayer?`Selected: ${layerLabel(selectedLayer)}${visibility.get(selectedLayer)?"":" (hidden)"}.`:"Select a layer to highlight it.";
+  if($("layer-focus").textContent!==nextFocus) $("layer-focus").textContent=nextFocus;
+  canvas.dataset.visibleParts=count;
+  if(selectedLayer)canvas.dataset.selectedLayer=selectedLayer;else delete canvas.dataset.selectedLayer;
+  $("no-layers").hidden=!project||count!==0;
+  updateExports();draw();
+}
+$("layers-show-all").addEventListener("click",()=>{
+  for(const l of layerData)visibility.set(l.id,true);
+  isolatedLayer=null;preIsolate=null;updateLayers();
+});
+function updateExports(){
+  if(!project)return;
+  const visible=shownLayers();
+  const scoped=exportScope.value==="visible";
+  const available=project.export_formats||FORMAT_FALLBACK;
+  exportScope.disabled=!layerData.length;
+  for(const format of ["step","3dm","glb","pdf"]){
+    const link=$("export-"+format);
+    const enabled=available.includes(format)&&(format==="pdf"||!scoped||visible.length>0);
+    link.setAttribute("aria-disabled",String(!enabled));
+    if(!enabled){link.removeAttribute("href");continue;}
+    let href=route("/export/"+format)+"?revision="+project.revision;
+    if(scoped&&format!=="pdf")href+="&layers="+visible.map(encodeURIComponent).join(",");
+    link.href=href;
+  }
+  $("export-scope-note").textContent=!scoped?"Geometry: all layers. PDF: entire model.":
+    visible.length?`Geometry: ${visible.length} visible layer${visible.length===1?"":"s"}. PDF: entire model.`:
+    "No visible layers. Show a layer or choose Entire model. PDF still uses the entire model.";
+}
+exportScope.addEventListener("change",updateExports);
 function status(message,error=false){$("status").textContent=message;$("status").dataset.error=error;}
 function setBusy(v){
   busy=v;$("upload-button").disabled=v;
@@ -16,7 +126,14 @@ async function request(url,options={}){
 const send=(url,d)=>request(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});
 function route(suffix=""){return `/api/projects/${project.id}${suffix}`;}
 async function load(data){
+  const reset=project?.id!==data.id;
+  const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
   project=data;
+  $("instruction-preview").hidden=true;
+  if(reset){
+    $("project-title").textContent=sourceTitle||"Drawing project";
+    azimuth=INITIAL_AZIMUTH;elevation=INITIAL_ELEVATION;manualCamera();$("view-iso").setAttribute("aria-pressed","true");
+  }
   $("revision").textContent="REVISION "+data.revision;
   $("revision").dataset.revision=data.revision;
   $("result").hidden=false;
@@ -25,12 +142,11 @@ async function load(data){
   $("restore-revision").value=Math.max(1,data.revision-1);
   $("warnings").replaceChildren(...data.warnings.map(w=>{const li=document.createElement("li");li.textContent=w;return li;}));
   $("dimensions").textContent=`${data.model.length} × ${data.model.depth} mm exterior · ${data.checks.solids} valid solids · ${(data.checks.volume_mm3/1e9).toFixed(4)} m³`;
-  for(const format of ["step","pdf","glb"]) $("export-"+format).href=route("/export/"+format)+"?revision="+data.revision;
-  meshes=await request(route("/export/mesh")+"?revision="+data.revision);
+  meshes=nextMeshes;
   canvas.dataset.ready=true;
   canvas.dataset.parts=meshes.length;
   $("empty-view").hidden=true;
-  draw();
+  setupLayers(data.layers,reset);
   const op=data.operation;
   status(op.type==="opening_center_shift"?`${op.opening}: ${op.from_mm} → ${op.to_mm} mm. Revision validated.`:
     op.type==="restore"?`Restored revision ${op.restored_from} as revision ${data.revision}.`:
@@ -48,19 +164,26 @@ function action(form,message,fn){
 }
 function resetResolution(){$("conflict-resolution").hidden=true;$("door-width-source").value="";}
 $("pdf-file").addEventListener("change",resetResolution);
-action("upload-form","Reading drawings and building solids…",body=>request("/api/projects",{method:"POST",body}));
+action("upload-form","Reading drawings and building solids…",body=>{
+  sourceTitle=body.get("pdf")?.name?.replace(/\.pdf$/i,"").replaceAll("_"," ")||"Drawing project";
+  return request("/api/projects",{method:"POST",body});
+});
 action("edit-form","Regenerating scoped geometry…",()=>send(route("/edit"),{opening:$("opening").value,delta_mm:Number($("delta").value),revision:project.revision}));
 $("plan-form").addEventListener("submit",async e=>{
   e.preventDefault();if(busy||!project)return;
   const instruction=$("instruction").value;
+  $("instruction-preview").hidden=true;
   setBusy(true);status("Checking the requested move…");
   try{
     const {operation:op}=await send(route("/plan"),{instruction,revision:project.revision});
     $("opening").value=op.opening;
     $("delta").value=op.delta_mm;
+    $("instruction-preview-text").textContent=`${op.opening} centerline: ${op.from_mm} → ${op.to_mm} mm. Apply exact shift to commit.`;
+    $("instruction-preview").hidden=false;
     status(`Proposed: ${op.opening} ${op.from_mm} → ${op.to_mm} mm. No change yet. Select Apply exact shift to commit.`);
   }catch(e){status(e.message,true);}finally{setBusy(false);}
 });
+for(const field of ["instruction","opening","delta"]) $(field).addEventListener("input",()=>$("instruction-preview").hidden=true);
 action("restore-form","Restoring the selected revision…",()=>send(route("/restore"),{revision:Number($("restore-revision").value)}));
 function draw(){
   const {width:w,height:h}=canvas;
@@ -70,19 +193,21 @@ function draw(){
   function projectPoint([a,b,z]){
     const x=a-m.length/2,y=b-m.depth/2;z-=m.height/2;
     let horizontal=x*c-y*s,flat=x*s+y*c;
-    return [w/2+scale*horizontal,h/2-scale*(z*v-flat*t),flat*v+z*t];
+    return [w/2+scale*horizontal,h/2-scale*(z*v+flat*t),flat*v-z*t];
   }
   const faces=[];
   for(const p of meshes){
+    const id=layerId(p);if(!visibility.get(id))continue;
+    const highlight=id===selectedLayer;
     const q=p.vertices.map(projectPoint);
     for(const i of p.triangles){
       const pts=i.map(j=>q[j]); const [A,B,C]=i.map(j=>p.vertices[j]);
       const U=B.map((v,j)=>v-A[j]),V=C.map((v,j)=>v-A[j]),N=[U[1]*V[2]-U[2]*V[1],U[2]*V[0]-U[0]*V[2],U[0]*V[1]-U[1]*V[0]],length=Math.hypot(...N)||1;
       const light=Math.round(149+39*Math.abs((N[0]*.3+N[1]*.35+N[2]*.68)/length)-(p.name==="slab"?25:0));
-      faces.push({pts,depth:pts.reduce((a,b)=>a+b[2],0)/3,color:`rgb(${light-18},${light+25},${light+14})`});
+      faces.push({pts,depth:pts.reduce((a,b)=>a+b[2],0)/3,color:highlight?`rgb(${light-35},${light+39},${light+16})`:`rgb(${light-14},${light+17},${light+11})`});
     }
   }
-  faces.sort((a,b)=>a.depth-b.depth);
+  faces.sort((a,b)=>b.depth-a.depth);
   for(const f of faces){
     ctx.beginPath();f.pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
     ctx.fillStyle=ctx.strokeStyle=f.color;ctx.lineWidth=.7;ctx.fill();ctx.stroke();
@@ -90,6 +215,6 @@ function draw(){
 }
 let drag=null;
 canvas.addEventListener("pointerdown",e=>{if(meshes.length){drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);}});
-canvas.addEventListener("pointermove",e=>{if(!drag)return;azimuth+=(e.clientX-drag[0])*.012;elevation=Math.min(1.4,Math.max(.13,elevation+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];draw();});
+canvas.addEventListener("pointermove",e=>{if(!drag)return;manualCamera();azimuth+=(e.clientX-drag[0])*.012;elevation=Math.min(1.4,Math.max(.13,elevation+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];draw();});
 for(const event of ["pointerup","pointercancel"])canvas.addEventListener(event,()=>drag=null);
-canvas.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)||!meshes.length)return;e.preventDefault();azimuth+=e.key==="ArrowLeft"?-.16:e.key==="ArrowRight"?.16:0;elevation=Math.min(1.4,Math.max(.13,elevation+(e.key==="ArrowUp"?.09:e.key==="ArrowDown"?-.09:0)));draw();});
+canvas.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)||!meshes.length)return;e.preventDefault();manualCamera();azimuth+=e.key==="ArrowLeft"?-.16:e.key==="ArrowRight"?.16:0;elevation=Math.min(1.4,Math.max(.13,elevation+(e.key==="ArrowUp"?.09:e.key==="ArrowDown"?-.09:0)));draw();});
