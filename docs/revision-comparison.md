@@ -24,3 +24,20 @@ GET /api/projects/{id}/compare?from_revision=1&to_revision=2
 
 Both revisions are explicit; the API reports native Boolean added/removed
 volume in cubic millimetres with per-layer tolerances. No revision is created.
+
+## Courtyard decision schedule
+
+Courtyard comparisons of two committed revisions of the same project include
+a read-only schedule alongside the native Boolean volume results. It reports
+each named room's clear inner-wall plan area, the court and covered-walk plan
+areas, and changes to named openings and their actual hosts. Freestanding
+screen footprints are not deducted from room area. Opening station, width,
+height, sill, and position through the host are measured from the saved model.
+The response also identifies direct modeled links and opening marks per host.
+
+The recorded lock columns describe the selected versions; only the latest
+version governs the next edit. Source context distinguishes the original
+measured authoring profile and its declared height annotations from figures
+derived from the saved revision. Neither a schedule nor native differences
+verify occupants, ventilation, code, accessibility, egress, or site survey.
+Nothing is written, exported or applied by this view.

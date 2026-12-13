@@ -352,11 +352,12 @@
       <details id="compare-tools" class="compare-tools">
         <summary>Compare geometry</summary>
         <form id="compare-form" class="compare-fields">
-          <div><label for="compare-from">Earlier view</label><select id="compare-from" required></select></div>
+          <div><label for="compare-from">From saved revision</label><select id="compare-from" required></select></div>
           <div><label for="compare-to">Compare with</label><select id="compare-to" required></select></div>
           <button type="submit" id="compare-run" disabled>Compare</button>
         </form>
         <p id="compare-status" role="status" aria-live="polite" class="subtle">Choose two saved revisions.</p>
+        <div id="compare-schedule" class="compare-schedule" hidden></div>
         <ul id="compare-layers" class="compare-results" hidden></ul>
       </details>
     </section>

@@ -764,6 +764,8 @@ $("close-projects").addEventListener("click",()=>{setGalleryOpen(false);$("open-
 $("return-latest").addEventListener("click",()=>{if(project)openSavedProject(project.id);});
 const compareFrom=$("compare-from"), compareTo=$("compare-to"), compareRun=$("compare-run");
 const compareStatus=$("compare-status"), compareLayers=$("compare-layers");
+const compareSchedule=$("compare-schedule");
+let compareLatest=null;
 let compareToken=0;
 function compareNote(message,error=false){
   compareStatus.textContent=message;compareStatus.dataset.error=String(error);
@@ -771,6 +773,7 @@ function compareNote(message,error=false){
 function clearCompare(){
   compareToken++;
   compareLayers.replaceChildren();compareLayers.hidden=true;
+  compareSchedule.replaceChildren();compareSchedule.hidden=true;
   delete compareStatus.dataset.addedMm3;delete compareStatus.dataset.removedMm3;
   compareRun.disabled=!compareFrom.value||!compareTo.value||compareFrom.value===compareTo.value;
   compareNote(compareRun.disabled?"Save and choose two different revisions.":"Ready to compare the full model in both revisions.");
@@ -778,6 +781,7 @@ function clearCompare(){
 function syncCompareRevisions(rows){
   const ids=rows.map(row=>Number(row.revision)).sort((a,b)=>a-b);
   const latest=ids.at(-1),previous=ids.at(-2);
+  compareLatest=latest??null;
   for(const [field,value] of [[compareFrom,previous],[compareTo,latest]]){
     field.replaceChildren(new Option("Select revision",""),...ids.map(n=>new Option("Revision "+n,String(n))));
     field.value=value===undefined?"":String(value);
@@ -785,15 +789,98 @@ function syncCompareRevisions(rows){
   clearCompare();
 }
 for(const sel of [compareFrom,compareTo])sel.addEventListener("change",clearCompare);
+function renderCompareSchedule(schedule, earlier, later){
+  const make=(tag,value)=>{const node=document.createElement(tag);if(value!==undefined)node.textContent=value;return node;};
+  const number=new Intl.NumberFormat("en",{maximumFractionDigits:8});
+  const area=n=>Number.isFinite(n)?number.format(n/1000000):"—";
+  const delta=(n,fmt)=>Number.isFinite(n)?(n>0?"+":n<0?"−":"")+fmt(Math.abs(n)):"—";
+  const revision=n=>`r${n} (${n===compareLatest?"latest":"archived"})`;
+  function append(tag,copy){compareSchedule.append(make(tag,copy));}
+  compareSchedule.hidden=false;
+  append("h4","Courtyard revision schedule");
+  if(schedule?.method!=="canonical_courtyard_plan"||!Array.isArray(schedule.rooms)||!Array.isArray(schedule.openings)||!schedule.court||!schedule.walk){
+    append("p","A room and opening schedule is unavailable for these revisions.");return;
+  }
+  append("p",`${revision(earlier)} → ${revision(later)}. Saved plans only; not a compliance check or a recommendation.`);
+  const names=new Map(schedule.rooms.map(r=>[r.id,r.name]));
+  const table=make("table");table.setAttribute("aria-label","Clear plan areas in square metres");
+  const head=make("thead"), header=make("tr");
+  for(const label of ["Clear area (m²)",`r${earlier}`,`r${later}`,"Δ"]){
+    const th=make("th",label);th.scope="col";header.append(th);
+  }
+  head.append(header);table.append(head);
+  const body=make("tbody");
+  for(const [name,row] of [...schedule.rooms.map(row=>[row.name,row]),["Open court",schedule.court],["Covered walk",schedule.walk]]){
+    const line=make("tr"), th=make("th",name);th.scope="row";line.append(th);
+    for(const val of [area(row.before?.area_mm2),area(row.after?.area_mm2),delta(row.delta_mm2,area)])line.append(make("td",val));
+    body.append(line);
+  }
+  table.append(body);compareSchedule.append(table);
+  append("p","Room areas use the inside faces of the saved walls; freestanding screens are not deducted.");
+  if(Number.isFinite(schedule.walk.delta_clear_width_mm)&&schedule.walk.delta_clear_width_mm!==0)
+    append("p",`Walk clear width: ${delta(schedule.walk.delta_clear_width_mm,n=>number.format(n))} mm.`);
+  function openingName(row){
+    if(row.id==="portal_entry")return "Exterior entrance";
+    if(row.id==="portal_room_link"){
+      const rooms=(row.after||row.before)?.nodes?.map(n=>names.get(n)).filter(Boolean);
+      return rooms?.length?`${rooms.join(" ↔ ")} passage`:"Room-to-room passage";
+    }
+    if(/^portal_/.test(row.id)){
+      const rooms=(row.after||row.before)?.nodes?.map(n=>names.get(n)).filter(Boolean);
+      if(rooms?.length)return `${rooms.join(" and ")} to covered walk`;
+    }
+    return row.id;
+  }
+  function describe(value,showHostSpan=false){
+    if(!value)return "Not present";
+    const quantities=[];
+    if(Number.isFinite(value.width_mm)&&Number.isFinite(value.height_mm))quantities.push(`${number.format(value.width_mm)} × ${number.format(value.height_mm)} mm`);
+    if(Array.isArray(value.station_mm)&&value.station_mm.length===2&&value.station_mm.every(Number.isFinite))
+      quantities.push(`station ${number.format((value.station_mm[0]+value.station_mm[1])/2)} mm ${value.axis==="x"?"east":"north"}`);
+    if(showHostSpan&&Array.isArray(value.host_span_mm)&&value.host_span_mm.length===2&&value.host_span_mm.every(Number.isFinite))
+      quantities.push(`host span ${value.host_span_mm.map(n=>number.format(n)).join("–")} mm`);
+    if(Number.isFinite(value.sill_mm)&&value.sill_mm!==0)quantities.push(`sill ${number.format(value.sill_mm)} mm`);
+    if(value.framed)quantities.push("framed");
+    if(value.glazed)quantities.push("glazed");
+    return [layerLabel(value.host),...quantities].join(" · ");
+  }
+  append("h4","Openings");
+  const changes=schedule.openings.filter(row=>row.status!=="unchanged");
+  if(!changes.length)append("p","No scheduled opening changes.");
+  else{
+    const list=make("ul");
+    for(const row of changes){
+      const spanChanged=Boolean(row.before&&row.after&&JSON.stringify(row.before.host_span_mm)!==JSON.stringify(row.after.host_span_mm));
+      const li=make("li");li.append(make("strong",`${openingName(row)} · ${row.status}`),
+        make("p",`${describe(row.before,spanChanged)} → ${describe(row.after,spanChanged)}`));list.append(li);
+    }
+    compareSchedule.append(list);
+  }
+  const details=make("details");
+  details.append(make("summary","Sources and recorded protection"));
+  const sources={courtyard_dxf:"Tagged courtyard DXF",archi_snapshot:"Transferred Archi copy",brief:"Written brief"};
+  for(const [n,slot] of [[earlier,"before"],[later,"after"]]){
+    const source=schedule.provenance?.[slot], lock=schedule.locks?.[slot];
+    const kind=sources[source?.source_kind]||"Source not recorded here";
+    const profile=source?.source_profile? ` (${source.source_profile})`:"";
+    const count=Array.isArray(lock?.layer_locks)?lock.layer_locks.length:null;
+    const protection=typeof lock?.exterior_locked==="boolean"?`Exterior ${lock.exterior_locked?"locked":"unlocked"}`+
+      (count===null?"":`, ${count} layer or group ${count===1?"lock":"locks"}`):"Protection unavailable";
+    details.append(make("p",`${revision(n)}: ${kind}${profile}. Recorded protection: ${protection}.`));
+  }
+  details.append(make("p","Areas and opening positions come from each saved plan. Archived protection is a record, not a change to current permissions."));
+  compareSchedule.append(details);
+}
 $("compare-form").addEventListener("submit",async event=>{
   event.preventDefault();if(!project||busy||compareRun.disabled)return;
   clearCompare();
   const token=++compareToken;compareRun.disabled=true;
   compareNote("Comparing the exact solid geometry…");
   try{
-    const query=new URLSearchParams({from_revision:compareFrom.value,to_revision:compareTo.value});
+    const earlier=Number(compareFrom.value), later=Number(compareTo.value), pid=project.id;
+    const query=new URLSearchParams({from_revision:earlier,to_revision:later});
     const data=await request(route("/compare")+"?"+query);
-    if(token!==compareToken)return;
+    if(token!==compareToken||project?.id!==pid)return;
     const rows=data.layers||data.layer_results, totals=data.totals;
     if(!Array.isArray(rows)||!totals||!Number.isFinite(totals.added_mm3)||!Number.isFinite(totals.removed_mm3))
       throw Error("The comparison returned no verified volume results.");
@@ -807,6 +894,7 @@ $("compare-form").addEventListener("submit",async event=>{
       const li=document.createElement("li");li.textContent=`${layerLabel(row.layer)}: +${volume(row.added_mm3)}, −${volume(row.removed_mm3)}`;return li;
     }));
     compareLayers.hidden=!changed.length;
+    if(courtyardGraph())renderCompareSchedule(data.schedule,earlier,later);
   }catch(error){if(token===compareToken)compareNote(error.message,true);}
   finally{if(token===compareToken)compareRun.disabled=!compareFrom.value||!compareTo.value||compareFrom.value===compareTo.value;}
 });

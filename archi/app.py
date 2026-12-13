@@ -1420,11 +1420,14 @@ class Handler(BaseHTTPRequestHandler):
                 from revision_diff import compare_revisions
 
                 with LOCK:
-                    first=read_project_revision(self.server.data,pid,before)["model"]
-                    second=first if after==before else read_project_revision(self.server.data,pid,after)["model"]
-                    before_shapes=solids(first)
-                    after_shapes=before_shapes if after==before else solids(second)
+                    first=read_project_revision(self.server.data,pid,before,include_provenance=True)
+                    second=first if after==before else read_project_revision(self.server.data,pid,after,include_provenance=True)
+                    before_shapes=solids(first["model"])
+                    after_shapes=before_shapes if after==before else solids(second["model"])
                     result=compare_revisions(before_shapes,after_shapes,from_revision=before,to_revision=after)
+                    if is_courtyard(first["model"]) and is_courtyard(second["model"]):
+                        from courtyard_compare_schedule import compare_schedule
+                        result["schedule"]=compare_schedule(first,second)
                 self.json(result); return
             if not action:
                 self.no_get_body()

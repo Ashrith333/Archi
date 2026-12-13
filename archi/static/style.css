@@ -119,6 +119,14 @@ body[data-stage=start][data-plan-ready] .canvas-panel .model-info{display:none}
 .compare-results{list-style:none;padding:0;margin:6px 0;font-size:12px}
 .compare-results li{padding:4px 6px;border-radius:5px;background:var(--tint)}
 #compare-status[data-error=true]{color:#7e2419}
+.compare-schedule{min-width:0;font-size:12px}
+.compare-schedule h4{margin:9px 0 4px;font-size:13px}
+.compare-schedule p{margin:4px 0}
+.compare-schedule table{width:100%;table-layout:fixed;border-collapse:collapse}
+.compare-schedule th,.compare-schedule td{text-align:right;padding:4px 3px;border-bottom:1px solid var(--line);overflow-wrap:anywhere;vertical-align:top}
+.compare-schedule th:first-child,.compare-schedule td:first-child{text-align:left;width:35%}
+.compare-schedule ul{margin:5px 0;padding:0 0 0 15px}
+.compare-schedule li{margin:4px 0;overflow-wrap:anywhere}
 
 #partition-controls{margin:6px 0 0;padding:0;border:0;min-width:0}.partition-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}.partition-check{display:flex;align-items:center;gap:6px;margin-top:12px}.partition-check input{width:auto;accent-color:var(--accent)}.partition-note{margin:6px 0 2px}.partition-note[data-error=true]{color:#a1382a}
 
