@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+data/
+local-projects/
+validation-run/
+.DS_Store
+*.step
+*.stp
+*.gh
+*.3dm
+*.glb
+*.pdf
+*.log
