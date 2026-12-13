@@ -76,7 +76,7 @@ def capabilities(revision):
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
         response.update(project_features={"drawings":True,"structural_edit":False,"restore":False,
-                                           "courtyard_entry_edit":True,"courtyard_window_add":True,"courtyard_frame_apply":True,"exterior_rules":True},
+                                           "courtyard_entry_edit":True,"courtyard_window_add":True,"courtyard_window_capacity":2,"courtyard_frame_apply":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))

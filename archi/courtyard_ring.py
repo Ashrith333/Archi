@@ -163,11 +163,8 @@ def validate_graph(graph):
     except (KeyError,TypeError) as exc:
         raise CourtyardError("Courtyard graph lacks canonical input.") from exc
     if "windows" in graph:
-        from courtyard_window import WINDOW_CAP, validate_window
-        rows=graph["windows"]
-        if not isinstance(rows,list) or len(rows)!=WINDOW_CAP:
-            raise CourtyardError("The courtyard window profile accepts exactly one aperture.")
-        rebuilt["windows"]=[validate_window(rebuilt,rows[0])]
+        from courtyard_window import validate_windows
+        rebuilt["windows"]=validate_windows(rebuilt,graph["windows"])
     if "window_assemblies" in graph:
         from courtyard_frame import validated_frames
         candidate={**rebuilt,"window_assemblies":graph["window_assemblies"]}

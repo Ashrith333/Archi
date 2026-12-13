@@ -97,7 +97,7 @@ revision. The exterior lock blocks the move until explicitly unlocked.
 The saved short brief retains the original reviewed values while a later
 explicit entrance edit is identified as the source of the current entrance.
 
-For one unfilled exterior concept aperture, try `Add window W58 to the
+For an unfilled exterior concept aperture, try `Add window W58 to the
 east wall, station 257 cm, width 1100 mm, height 1075 mm, sill 0.84 m`
 on an eligible model. Station is the opening centre measured along that
 wall from the model's south-west datum. Review before saving; only the
@@ -106,6 +106,12 @@ cut crosses the opening and uses a labelled projection otherwise. The
 window appears on the right elevation (C403 if neither existing side
 shows it) and in native STEP, GLB, Rhino and IFC exports when available.
 No frame or glazing is modeled by this operation.
+
+A courtyard may have two separately named windows on the same exterior
+wall. Review each new aperture against the clear space beside the other
+window and entrance. An existing frame stays attached to its named
+opening, even when the new mark sorts earlier. The plan and native
+handoff distinguish both actual voids from above-cut projections.
 
 After saving that aperture, ask `Apply timber grid to W58`. The preview
 adds a separate inset frame with six open panes and does not resize the
@@ -133,7 +139,7 @@ and opening widths. Separate dashed layers show projections, not cut
 wall material. This file is a 2D concept plan; it is neither a DWG nor
 an Archi authoring/model re-import file.
 
-The same-project courtyard brief, entrance move, single real aperture,
+The same-project courtyard brief, entrance move, real apertures,
 named timber grid and dimensioned sheet handoff form a bounded path.
 General restyling from ambiguous language, broad DWG workflows and head-to-head cross-tool validation
 are still missing. Do not describe the complete benchmark as released.

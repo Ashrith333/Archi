@@ -302,12 +302,12 @@ def _manifest(project, pid, n, *, include_provenance=False):
         if operation["type"]=="courtyard_window_frame_apply":
             windows=model.get("windows",[])
             frames=model.get("window_assemblies",[])
-            if (not is_courtyard(model) or len(windows)!=1 or len(frames)!=1
+            if (not is_courtyard(model) or len(frames)!=1
                     or frames[0]["opening"]!=operation["opening"]
-                    or windows[0]["host"]!=operation["host"]):
+                    or not any(w["id"]==operation["opening"] and w["host"]==operation["host"] for w in windows)):
                 raise _BadRecord("Courtyard frame operation disagrees with the saved graph.")
         if operation["type"]=="courtyard_window_add" and (not is_courtyard(model)
-                or model.get("windows")!=[operation["window"]]):
+                or operation["window"] not in model.get("windows",[])):
             raise _BadRecord("Courtyard window operation disagrees with the saved graph.")
         if operation["type"]=="courtyard_entry_relocate" and (not is_courtyard(model)
                 or operation["to_side"]!=model["input"]["entry_side"]):

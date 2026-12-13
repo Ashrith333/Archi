@@ -1,4 +1,4 @@
-"""Exact single exterior courtyard aperture. No framing or glazing."""
+"""Exact one or two exterior courtyard apertures on one shared host."""
 from decimal import Decimal
 import math
 import re
@@ -8,7 +8,7 @@ import courtyard_ring as ring
 
 CLEARANCE_MM=75
 MIN_DIMENSION_MM=300
-WINDOW_CAP=1
+WINDOW_CAP=2
 _MARK=re.compile(r"W[0-9]{1,4}")
 FIELDS={"id","host","axis","center_mm","width_mm","height_mm","sill_mm"}
 _NUM=r"([0-9]{1,5}(?:\.[0-9]{1,4})?)\s*(mm|cm|m|in|ft)"
@@ -78,18 +78,42 @@ def validate_window(graph,row):
     return {**row,"host":host,"id":mark,"axis":axis}
 
 
+def validate_windows(graph,rows):
+    if not isinstance(rows,list) or not 1<=len(rows)<=WINDOW_CAP:
+        raise ring.CourtyardError("Use one or two reviewed courtyard windows.")
+    items=sorted((validate_window(graph,row) for row in rows),key=lambda row:row["id"])
+    if len({row["id"] for row in items})!=len(items):
+        raise ring.CourtyardError("Each courtyard window needs a distinct W mark.")
+    if len({row["host"] for row in items})!=1:
+        raise ring.CourtyardError("Both courtyard windows must be on the same exterior wall.")
+    if len(items)==2:
+        left,right=sorted(items,key=lambda row:row["center_mm"])
+        gap=right["center_mm"]-right["width_mm"]/2-left["center_mm"]-left["width_mm"]/2
+        if gap<CLEARANCE_MM:
+            raise ring.CourtyardError(f"Keep at least {CLEARANCE_MM} mm between courtyard window aperture stations.")
+    return items
+
+
 def apply_window(graph, request):
     old=ring.validate_graph(graph)
-    if "windows" in old:
-        raise ring.CourtyardError("This release supports one courtyard window.")
+    rows=old.get("windows",[])
+    if len(rows)>=WINDOW_CAP:
+        raise ring.CourtyardError("This release supports two courtyard windows.")
     row=validate_window(old,request)
-    return {**old,"windows":[row]},{
+    candidate=ring.validate_graph({**old,"windows":validate_windows(old,[*rows,row])})
+    return candidate,{
         "type":"courtyard_window_add","opening":row["id"],"host":row["host"],"window":dict(row)}
+
 
 def subtract_window(checked, shapes):
     if "windows" not in checked:
         return shapes
-    row=checked["windows"][0]
+    for row in checked["windows"]:
+        _subtract_one(checked,shapes,row)
+    return shapes
+
+
+def _subtract_one(checked,shapes,row):
     host=row["host"]
     rect=next(w["rect_mm"] for w in checked["walls"] if w["id"]==host)
     x,y,X,Y=rect
@@ -107,4 +131,3 @@ def subtract_window(checked, shapes):
             or not math.isclose(old.Volume()-current.Volume(),expected,rel_tol=1e-12,abs_tol=1e-4)):
         raise ring.CourtyardError(f"Could not verify exact courtyard window material removal for {row['id']}.")
     shapes[host]=current
-    return shapes

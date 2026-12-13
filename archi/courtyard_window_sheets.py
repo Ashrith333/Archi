@@ -61,9 +61,11 @@ def render(model,design,out,revision):
     sections=drawing_preflight(g,revision)
     frame_view=sections.get("frame_elevation")
     frame_layer=frame_view["paths"][0]["layer"] if frame_view is not None else None
-    aperture=g["windows"][0]
-    host=aperture["host"].removeprefix("outside_")
-    interpretation=window_plan_interpretation(aperture)
+    apertures=g["windows"]
+    host=apertures[0]["host"].removeprefix("outside_")
+    marks=[(open_,window_plan_interpretation(open_),
+            open_["center_mm"]-open_["width_mm"]/2,open_["center_mm"]+open_["width_mm"]/2) for open_ in apertures]
+    multiple=len(marks)>1
     c=canvas.Canvas(out,pagesize=(WIDTH,HEIGHT),invariant=1)
     c.setTitle("Archi | Courtyard dimensioned drawing set")
 
@@ -92,19 +94,18 @@ def render(model,design,out,revision):
         if row["id"].startswith("floor_"):
             _rect(c,x,y,k,row["rect_mm"],SLAB)
     _section_material(c,sections["z"],x,y,k)
-    host_rect=next(row["rect_mm"] for row in g["walls"] if row["id"]==aperture["host"])
-    a_w=aperture["center_mm"]-aperture["width_mm"]/2
-    b_w=aperture["center_mm"]+aperture["width_mm"]/2
-    if aperture["axis"]=="x":
-        plan_window=(a_w,host_rect[1],b_w,host_rect[3])
-    else:
-        plan_window=(host_rect[0],a_w,host_rect[2],b_w)
-    if interpretation!="cut":
-        p,q,P,Q=plan_window
-        c.saveState()
-        c.setStrokeColorRGB(*WINDOW_PROJECTION); c.setLineWidth(.8); c.setDash(2,1)
-        c.rect(x+p*k,y+q*k,(P-p)*k,(Q-q)*k,stroke=1,fill=0)
-        c.restoreState()
+    host_rect=next(row["rect_mm"] for row in g["walls"] if row["id"]==apertures[0]["host"])
+    for aperture,interpretation,a_w,b_w in marks:
+        if aperture["axis"]=="x":
+            plan_window=(a_w,host_rect[1],b_w,host_rect[3])
+        else:
+            plan_window=(host_rect[0],a_w,host_rect[2],b_w)
+        if interpretation!="cut":
+            p,q,P,Q=plan_window
+            c.saveState()
+            c.setStrokeColorRGB(*WINDOW_PROJECTION); c.setLineWidth(.8); c.setDash(2,1)
+            c.rect(x+p*k,y+q*k,(P-p)*k,(Q-q)*k,stroke=1,fill=0)
+            c.restoreState()
     a,b,A,B=g["court"]["rect_mm"]
     w=d["walk"]
     c.saveState()
@@ -142,11 +143,12 @@ def render(model,design,out,revision):
     c.drawString(16*PT,249*PT,
                  f"CT open court {A-a:g} x {B-b:g}  |  walk {w:g} clear  |  5 portals each {d['door_width']:g} clear")
     c.drawString(235*PT,249*PT,f"Entry: {g['input']['entry_side']} exterior wall")
-    c.drawString(16*PT,41*PT,
-                 f"{aperture['id']} on {host} wall: {interpretation}; {aperture['width_mm']:g} mm wide at station {aperture['center_mm']:g} mm.")
+    for i,(aperture,interpretation,_,_) in enumerate(marks):
+        c.drawString((16+195*i)*PT,41*PT,
+                     f"{aperture['id']} on {host} wall: {interpretation}; {aperture['width_mm']:g} mm wide at station {aperture['center_mm']:g} mm.")
     if frame_layer:
         frame_plan="Timber-grid material shown where cut" if frame_layer in sections["z"]["layer_area_mm2"] else "Timber grid does not intersect this cut"
-        c.drawString(250*PT,41*PT,frame_plan)
+        c.drawString(250*PT,(245 if multiple else 41)*PT,frame_plan)
     c.showPage()
 
     for sid,name,axis,cut,extent,court_span,along in (
@@ -175,6 +177,8 @@ def render(model,design,out,revision):
                "user_confirmed":"approach confirmed by user"}[design["approach_basis"]] if sid=="C401" else ("actual entrance side" if sid=="C402" else "actual window host")
         suffix=(" | Actual entry shown on C402" if side!=entry and entry!=approach else
                 " | Entry shown on C401" if side!=entry else " | One exterior entry opening")
+        if multiple and side==host and frame_view is not None:
+            suffix+=" | Timber-grid frame: six open panes"
         title(sid,name,f"Exterior view | {direction} | {basis}"+suffix)
         _rect(c,x,ffl,k,(0,-S,width,0),SLAB)
         outline=c.beginPath()
@@ -191,13 +195,15 @@ def render(model,design,out,revision):
         for u,z in coords:
             outline.lineTo(x+u*k,ffl+z*k)
         outline.close()
+        viewed=[]
         if side==host:
-            lo,hi=a_w,b_w
-            if reflect:
-                lo,hi=width-hi,width-lo
-            sill=aperture["sill_mm"]
-            wy=aperture["height_mm"]
-            outline.rect(x+lo*k,ffl+sill*k,(hi-lo)*k,wy*k)
+            for aperture,_,lo,hi in marks:
+                if reflect:
+                    lo,hi=width-hi,width-lo
+                sill=aperture["sill_mm"]
+                wy=aperture["height_mm"]
+                outline.rect(x+lo*k,ffl+sill*k,(hi-lo)*k,wy*k)
+                viewed.append((aperture,lo,hi,sill,wy))
         c.setStrokeColorRGB(*INK); c.setFillColorRGB(*WALL); c.setLineWidth(.45)
         c.drawPath(outline,stroke=1,fill=1,fillMode=0)
         if side==host and frame_view is not None:
@@ -218,10 +224,11 @@ def render(model,design,out,revision):
                 e,E=width-E,width-e
             c.drawString(16*PT,41*PT,f"Entry {E-e:g} wide x {p['height_mm']:g} high | Center {(e+E)/2:g} from view left")
         if side==host:
-            if frame_view is not None:
+            if frame_view is not None and not multiple:
                 c.drawString(235*PT,36*PT,"Timber-grid frame: six open panes")
-            c.drawString(16*PT,36*PT,
-                         f"{aperture['id']} aperture {hi-lo:g} wide x {wy:g} high | Sill {sill:g} | Center {(lo+hi)/2:g} from view left | No glazing")
+            for i,(aperture,lo,hi,sill,wy) in enumerate(viewed):
+                c.drawString((16+195*i)*PT,36*PT,
+                             f"{aperture['id']} aperture {hi-lo:g} wide x {wy:g} high | Sill {sill:g} | Center {(lo+hi)/2:g} from view left | No glazing")
         _h_dim(c,x,x+width*k,y-6*PT,f"{width:g} overall")
         _v_dim(c,x-8*PT,ffl,ffl+H*k,f"{H:g} wall height")
         c.showPage()

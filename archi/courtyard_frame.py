@@ -18,7 +18,12 @@ def parse_style(instruction):
 
 def _legacy_profile_adapter(model):
     d=model["input"]["dimensions_mm"]
-    opening,=model["windows"]
+    record,=model["window_assemblies"]
+    if not isinstance(record,dict):
+        raise CourtyardError("Invalid courtyard frame ownership.")
+    opening=next((row for row in model["windows"] if row["id"]==record.get("opening")),None)
+    if opening is None:
+        raise CourtyardError("The timber grid must stay attached to its reviewed W mark.")
     return {"length":d["length"],"depth":d["depth"],"thickness":d["wall"],
             "openings":[{"id":opening["id"],"wall":opening["host"].removeprefix("outside_"),
                          "center":opening["center_mm"],"width":opening["width_mm"],
@@ -31,7 +36,7 @@ def validated_frames(model):
         return []
     frames=model["window_assemblies"]
     if not model.get("windows") or not isinstance(frames,list) or len(frames)!=1:
-        raise CourtyardError("The timber grid needs exactly one existing courtyard aperture.")
+        raise CourtyardError("The courtyard allows one frame on an existing aperture.")
     return validated_window_assemblies(_legacy_profile_adapter(model))
 
 

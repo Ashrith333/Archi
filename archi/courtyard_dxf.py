@@ -101,8 +101,7 @@ def write_courtyard_plan(model,path,revision):
     for portal in g["portals"]:
         lo,hi=portal["station_mm"]
         opening_dim(portal["axis"],walls[portal["host"]],lo,hi)
-    if g.get("windows"):
-        w=g["windows"][0]
+    for i,w in enumerate(g.get("windows",[])):
         x,y,X,Y=walls[w["host"]]
         a,b=w["center_mm"]-w["width_mm"]/2,w["center_mm"]+w["width_mm"]/2
         opening_dim(w["axis"],(x,y,X,Y),a,b,index=1)
@@ -117,7 +116,7 @@ def write_courtyard_plan(model,path,revision):
         else:
             raise InputError("DXF plan cut coincides with a courtyard window face.")
         text(f"{w['id']} {where} | SILL {z0:g} MM | HEIGHT {w['height_mm']:g} MM",
-             (0,D+11*text_height),notes)
+             (0,D+(11+2*i)*text_height),notes)
     if g.get("window_assemblies"):
         (frame,host,geom,_),=validated_frames(g)
         u,n,z,w,d0,h,_=geom
@@ -131,7 +130,7 @@ def write_courtyard_plan(model,path,revision):
             status=f"{offset}-CUT PROJECTION; NO FRAME MATERIAL CUT"
         else:
             status="TRUE CUT MATERIAL"
-        text(f"{frame['opening']} TIMBER-GRID FRAME | {status} | NO GLAZING",(0,D+13*text_height),notes)
+        text(f"{frame['opening']} TIMBER-GRID FRAME | {status} | NO GLAZING",(0,D+(13 if len(g.get("windows",[]))==1 else 15)*text_height),notes)
     doc.set_modelspace_vport(height=D+18*text_height,center=(L/2,D/2+4*text_height))
     doc.saveas(path,fmt="asc")
     verify_courtyard_plan(path,expected_dims)
