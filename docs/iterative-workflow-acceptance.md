@@ -97,6 +97,16 @@ revision. The exterior lock blocks the move until explicitly unlocked.
 The saved short brief retains the original reviewed values while a later
 explicit entrance edit is identified as the source of the current entrance.
 
+For one unfilled exterior concept aperture, try `Add window W58 to the
+east wall, station 257 cm, width 1100 mm, height 1075 mm, sill 0.84 m`
+on an eligible model. Station is the opening centre measured along that
+wall from the model's south-west datum. Review before saving; only the
+host wall loses material. The plan shows an actual gap only where its
+cut crosses the opening and uses a labelled projection otherwise. The
+window appears on the right elevation (C403 if neither existing side
+shows it) and in native STEP, GLB, Rhino and IFC exports when available.
+No frame or glazing is modeled by this operation.
+
 This is a single-storey concept, not a construction or accessibility
 design. It does not infer room programs, roof slopes, structure, surveyed
 site data, or building rules. Other courtyard structural edits, restore,
@@ -110,7 +120,7 @@ elevation and C402 shows the actual entry when it is on a different wall.
 They select a common physical 1:50, 1:100 or 1:200 scale that fits every
 view. Print at 100% or rely on the dimensions, not screen zoom.
 
-The same-project courtyard brief, entrance move, and dimensioned sheet
-handoff form one verified path. General restyling from ambiguous
+The same-project courtyard brief, entrance move or single real aperture,
+and dimensioned sheet handoff form verified paths. General restyling from ambiguous
 language, broad DWG workflows and head-to-head cross-tool validation
 are still missing. Do not describe the complete benchmark as released.

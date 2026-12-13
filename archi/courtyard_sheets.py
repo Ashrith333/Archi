@@ -37,6 +37,9 @@ def denominator(model):
 
 
 def catalogue(model,design):
+    if model.get("windows"):
+        from courtyard_window_sheets import catalogue as window_catalogue
+        return window_catalogue(model,design)
     approach=design["approach_side"] or "south"
     entry=model["input"]["entry_side"]
     result=[("C101","Ground-floor plan"),("C301","North–south section"),("C302","East–west section"),
@@ -105,6 +108,9 @@ def _name(value):
 
 
 def render(model,design,out,revision):
+    if model.get("windows"):
+        from courtyard_window_sheets import render as window_render
+        return window_render(model,design,out,revision)
     g=validate_graph(model)
     d=g["input"]["dimensions_mm"]
     L,D,S,H=(d[name] for name in ("length","depth","slab","wall_height"))

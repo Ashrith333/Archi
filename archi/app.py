@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 from model import (InputError, export_all, export_formats, export_rhino,
                    export_step, glb, is_courtyard, layer_catalog, mesh_data, parse, sheets, solids, validate, validate_sheet_window)
 from courtyard_ring import METHOD as COURTYARD_METHOD, parse_brief as parse_courtyard_brief, relocate_entry
+from courtyard_window import apply_window as add_courtyard_window, parse_instruction as parse_courtyard_window
 from short_courtyard_brief import (METHOD as SHORT_COURTYARD_METHOD, apply_review_overrides,
                                    initial_review_record, is_short_request, normalized_overrides)
 from intent import is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
@@ -60,7 +61,7 @@ def capabilities(revision):
     formats=export_formats(model)
     if is_courtyard(model):
         formats.append("drawing-set")
-        if ifc_supported() and not model.get("windows") and not model.get("window_assemblies"):
+        if ifc_supported() and not model.get("window_assemblies"):
             formats.append("ifc")
     else:
         if not model.get("window_assemblies"):
@@ -74,7 +75,7 @@ def capabilities(revision):
               "import_formats":import_formats(),"export_formats":formats}
     if is_courtyard(model):
         response.update(project_features={"drawings":True,"structural_edit":False,"restore":False,
-                                           "courtyard_entry_edit":True,"exterior_rules":True},
+                                           "courtyard_entry_edit":True,"courtyard_window_add":True,"exterior_rules":True},
                         warnings=list(COURTYARD_WARNINGS),planner=COURTYARD_PLANNER)
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))
@@ -90,8 +91,8 @@ def capabilities(revision):
     return response
 
 def require_frame_output(model, kind):
-    if is_courtyard(model) and kind=="ifc" and (model.get("windows") or model.get("window_assemblies")):
-        raise InputError("Courtyard IFC export does not yet represent window apertures or framing.")
+    if is_courtyard(model) and kind=="ifc" and model.get("window_assemblies"):
+        raise InputError("Courtyard IFC export does not yet represent window framing.")
     if is_courtyard(model) and kind not in ("step","glb","mesh","drawing-set","3dm","ifc"):
         raise InputError("This export is unsupported for courtyard concepts. Use a listed export format.")
     if model.get("window_assemblies") and kind not in ("step","glb","mesh","drawing-set"):
@@ -374,6 +375,23 @@ def entry_approach_warning(model,design):
             if side is not None and side!=entry else [])
 
 
+def courtyard_window_preview(base,candidate,operation,revision):
+    from revision_diff import compare_revisions
+    layer=operation["host"]
+    row=operation["window"]
+    before,after=solids(base),solids(candidate)
+    diff=compare_revisions({layer:before[layer]},{layer:after[layer]},
+                           from_revision=revision,to_revision=revision)
+    change,=diff["layers"]
+    expected=row["width_mm"]*row["height_mm"]*candidate["input"]["dimensions_mm"]["wall"]
+    if (change["status"]!="modified" or change["added_mm3"]!=0
+            or not math.isclose(change["removed_mm3"],expected,rel_tol=0,abs_tol=change["tolerance_mm3"])):
+        raise InputError("Could not verify that only the requested courtyard aperture was removed.")
+    mesh,=mesh_data({layer:after[layer]})
+    return {"base_revision":revision,"units":"mm","layer_id":layer,"mesh":mesh,"model":candidate,
+            "window":row,"change":{"method":diff["method"],**{k:v for k,v in change.items() if k!="layer"}}}
+
+
 def courtyard_entry_preview(base,candidate,operation,revision):
     from revision_diff import compare_revisions
 
@@ -606,12 +624,16 @@ class Handler(BaseHTTPRequestHandler):
                 active,operation=changed_exterior_rules(active,True)
             elif is_courtyard(head["model"]):
                 side=parse_courtyard_entry(instruction)
-                if side is None:
-                    raise InputError("For a courtyard entrance move, name the side, e.g. Move the entrance to the east side. Other structural edits are not supported.")
-                require_exterior_editable(active)
-                model,operation=relocate_entry(head["model"],side)
+                if side is not None:
+                    require_exterior_editable(active)
+                    model,operation=relocate_entry(head["model"],side)
+                    notes=entry_approach_warning(model,context_for(head))
+                elif re.match(r"\s*(?:please\s+)?add\s+window\b",instruction,re.I):
+                    require_exterior_editable(active)
+                    model,operation=add_courtyard_window(head["model"],parse_courtyard_window(instruction))
+                else:
+                    raise InputError("Specify a courtyard entrance move or one exact exterior window aperture.")
                 review_models=[head["model"],model]
-                notes=entry_approach_warning(model,context_for(head))
             elif style:=parse_window_style(instruction,head["model"]):
                 require_exterior_editable(active)
                 model,operation=window_style_edit(head,*style)
@@ -627,8 +649,16 @@ class Handler(BaseHTTPRequestHandler):
                     model,operation,_=partition_edit(head,f"partitions/{part}/doorway",{"revision":n,"delta_mm":delta})
             operation["origin"]="chat"
             token=chat_token(pid,n,instruction,operation,review_models=review_models)
+            if apply and not hmac.compare_digest(supplied,token):
+                raise InputError("This proposal cannot be used for that instruction and revision. Review a new proposal.")
+            if review_models is not None and model.get("windows"):
+                from courtyard_window_sheets import drawing_preflight
+                drawing_preflight(model,n)
             if not apply:
-                if review_models is not None:
+                if operation["type"]=="courtyard_window_add":
+                    preview=courtyard_window_preview(head["model"],model,operation,n)
+                    summary=operation_summary(operation)
+                elif review_models is not None:
                     preview=courtyard_entry_preview(head["model"],model,operation,n)
                     room=preview["entry"]["room"]
                     summary=f"Close the {operation['from_side']} entrance and open the {operation['to_side']} entrance through {room}."
@@ -641,13 +671,11 @@ class Handler(BaseHTTPRequestHandler):
                     response["warnings"]=notes
                 self.json(response)
                 return
-            if not hmac.compare_digest(supplied,token):
-                raise InputError("This proposal cannot be used for that instruction and revision. Review a new proposal.")
             # Keep original typed source and lifetime reservations without
             # persisting any command text or the transient review token.
             old=read_rev(project,n)
             draft={**old,"model":model,"revision":n+1,"operation":operation,"policy":active}
-            if review_models is not None and "courtyard_review" in draft:
+            if operation["type"]=="courtyard_entry_relocate" and "courtyard_review" in draft:
                 draft["courtyard_review"]={**draft["courtyard_review"],
                                           "current_entry":{"side":operation["to_side"],"source":"explicit_edit"}}
             result=commit(project,draft)
@@ -750,7 +778,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|context|drawings(?:/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402)))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore|section|vertices|measure|history|compare|rules|context|drawings(?:/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403)))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:step|pdf|drawing-set|glb|mesh|3dm|dxf|dxf-model|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid

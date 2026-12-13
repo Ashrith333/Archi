@@ -3,6 +3,9 @@ from intake import InputError
 
 
 def build_brep(r, graph, name):
+    if graph.get("window_assemblies"):
+        raise InputError("Courtyard Rhino export does not yet represent window framing.")
+    inner=[]
     panel=next((p for p in graph["panels"] if p["id"]==name),None)
     if panel is not None:
         x,y,X,Y=panel["rect_mm"]
@@ -31,8 +34,19 @@ def build_brep(r, graph, name):
             h=portal["height_mm"]
             profile.extend(((a,0),(a,h),(b,h),(b,0)))
         profile.extend(((span,0),(span,height),(0,height)))
+        for row in graph.get("windows",()):
+            if row["host"]!=name:
+                continue
+            center=row["center_mm"]-start
+            a,b=center-row["width_mm"]/2,center+row["width_mm"]/2
+            sill,head=row["sill_mm"],row["sill_mm"]+row["height_mm"]
+            # Opposite winding to the outer cap profile: an exact through-void.
+            inner.append(((a,sill),(a,head),(b,head),(b,sill)))
     curve=r.PolylineCurve([r.Point3d(u,v,0) for u,v in (*profile,profile[0])])
     ext=r.Extrusion.Create(curve,r.Plane.WorldXY,rise,True)
+    if ext is not None and any(not ext.AddInnerProfile(r.PolylineCurve(
+            [r.Point3d(u,v,0) for u,v in (*loop,loop[0])])) for loop in inner):
+        raise InputError(f"Could not retain a native Rhino window void for {name}.")
     brep=ext.ToBrep(True) if ext is not None else None
     if brep is None or not brep.Transform(r.Transform.PlaneToPlane(r.Plane.WorldXY,plane)):
         raise InputError(f"Could not construct the native Rhino B-rep for {name}.")

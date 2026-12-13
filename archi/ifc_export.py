@@ -28,8 +28,8 @@ def build_ifc(model, *, project_id=None):
         raise InputError("IFC export requires the optional IfcOpenShell package.")
     validate(model)
     courtyard=is_courtyard(model)
-    if courtyard and (model.get("windows") or model.get("window_assemblies")):
-        raise InputError("Courtyard IFC export does not yet represent window apertures or framing.")
+    if courtyard and model.get("window_assemblies"):
+        raise InputError("Courtyard IFC export does not yet represent window framing.")
     f = ifcopenshell.file(schema="IFC4")
     f.header.file_description.description = (COURTYARD_FILE_DESCRIPTION if courtyard else "Archi IFC4 semantic envelope",)
     f.header.file_name.originating_system = "Archi"
@@ -196,6 +196,16 @@ def _courtyard_specs(model):
             anchor=(x,lo,z)
             size=(dx,hi-lo,h)
         voids[portal["id"]]=(host,anchor,size)
+    for window in model.get("windows",()):
+        host=window["host"]
+        _,_,(x,y,_),(dx,dy,_)=parts[host]
+        width,height,z=window["width_mm"],window["height_mm"],window["sill_mm"]
+        lo=window["center_mm"]-width/2
+        if window["axis"]=="x":
+            anchor,size=(lo,y,z),(width,dy,height)
+        else:
+            anchor,size=(x,lo,z),(dx,width,height)
+        voids[window["id"]]=(host,anchor,size)
     return parts,voids
 
 
@@ -218,7 +228,8 @@ def _courtyard_products(model,e,root,place,representation,storey):
          RelatedElements=list(products.values()),RelatingStructure=storey)
     for tag,(host,anchor,size) in voids.items():
         relative=tuple(a-b for a,b in zip(anchor,parts[host][2]))
-        element=root("IfcOpeningElement",name=tag,Tag=tag,ObjectType="Door void",PredefinedType="OPENING",
+        kind="Window void (no glazing or frame)" if tag.startswith("W") else "Door void"
+        element=root("IfcOpeningElement",name=tag,Tag=tag,ObjectType=kind,PredefinedType="OPENING",
                      ObjectPlacement=place(products[host].ObjectPlacement,relative),Representation=representation(*size))
         root("IfcRelVoidsElement",name=tag+" void",RelatingBuildingElement=products[host],RelatedOpeningElement=element)
 
@@ -240,7 +251,7 @@ def _check_courtyard_readback(model,f):
     parts,voids=_courtyard_specs(model)
     actual=[*f.by_type("IfcWall"),*f.by_type("IfcSlab"),*f.by_type("IfcOpeningElement")]
     tags={item.Tag:item for item in actual}
-    if len(actual)!=25 or len(tags)!=len(actual) or set(tags)!=set(parts)|set(voids):
+    if len(actual)!=len(parts)+len(voids) or len(tags)!=len(actual) or set(tags)!=set(parts)|set(voids):
         raise InputError("IFC courtyard readback has the wrong native product count or layer scope.")
     allowed_ids={item.id() for item in actual}|{item.id() for item in
                                                [*f.by_type("IfcSite"),*f.by_type("IfcBuilding"),*f.by_type("IfcBuildingStorey")]}

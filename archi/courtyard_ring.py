@@ -162,6 +162,12 @@ def validate_graph(graph):
         rebuilt=make_graph(args["dimensions_mm"],args["room_names"],args["entry_side"])
     except (KeyError,TypeError) as exc:
         raise CourtyardError("Courtyard graph lacks canonical input.") from exc
+    if "windows" in graph:
+        from courtyard_window import WINDOW_CAP, validate_window
+        rows=graph["windows"]
+        if not isinstance(rows,list) or len(rows)!=WINDOW_CAP:
+            raise CourtyardError("The courtyard window profile accepts exactly one aperture.")
+        rebuilt["windows"]=[validate_window(rebuilt,rows[0])]
     # No loaded derived fields are used for CAD even if bool/int or int/float
     # equality would let a JSON type alias compare equal.
     if rebuilt!=graph:
@@ -177,6 +183,8 @@ def relocate_entry(graph, side):
     if side==previous:
         raise CourtyardError(f"The courtyard entrance is already on the {side} side.")
     candidate=make_graph(source["dimensions_mm"], source["room_names"], side)
+    if "windows" in base:
+        candidate=validate_graph({**candidate,"windows":base["windows"]})
     # A future change to the graph generator must not broaden this operation.
     if any(candidate[key]!=value for key,value in base.items() if key not in ("input","portals")):
         raise CourtyardError("The new entrance would alter the courtyard program.")
@@ -209,4 +217,7 @@ def solids(graph):
         bodies[p["id"]]=_solid(p["rect_mm"],p["bottom_mm"],p["thickness_mm"])
     if len(bodies)!=SOLID_CAP or any(not s.isValid() or len(s.Solids())!=1 or s.Volume()<=0 for s in bodies.values()):
         raise CourtyardError("Could not verify the exact courtyard solids.")
+    if "windows" in g:
+        from courtyard_window import subtract_window
+        return subtract_window(g,bodies)
     return bodies

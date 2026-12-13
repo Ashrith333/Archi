@@ -15,6 +15,7 @@ from rules import policy_for
 from short_courtyard_brief import METHOD as SHORT_COURTYARD_METHOD, validate_saved_review
 from window_assembly import PROFILE, MARK as WINDOW_MARK
 from design_context import context_for
+from courtyard_window import FIELDS as COURTYARD_WINDOW_FIELDS
 from partition import valid_partition_mark, valid_partition_door_mark
 
 _UUID4 = re.compile(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
@@ -195,6 +196,16 @@ def _operation(op,n):
         r=op.get("restored_from")
         if type(r) is int and 0<r<n:
             return {"type":"restore","restored_from":r}
+    if kind=="courtyard_window_add" and n>1:
+        row=op.get("window")
+        if (not isinstance(row,dict) or row.keys()!=COURTYARD_WINDOW_FIELDS
+                or not isinstance(row.get("id"),str) or not re.fullmatch(r"W[0-9]{1,4}",row["id"])
+                or row.get("host") not in tuple("outside_"+side for side in COURTYARD_SIDES)
+                or row.get("axis") not in ("x","y")
+                or not all(_is_number(row[k],30_000) and row[k]>0 for k in ("center_mm","width_mm","height_mm","sill_mm"))
+                or op.get("opening")!=row["id"] or op.get("host")!=row["host"] or op.get("origin")!="chat"):
+            raise _BadRecord("Invalid courtyard window operation.")
+        return {"type":kind,"opening":row["id"],"host":row["host"],"window":dict(row),"origin":"chat"}
     if kind=="courtyard_entry_relocate" and n>1:
         old,new=op.get("from_side"),op.get("to_side")
         if (old not in COURTYARD_SIDES or new not in COURTYARD_SIDES or old==new
@@ -276,8 +287,11 @@ def _manifest(project, pid, n, *, include_provenance=False):
             validate(model)
         source=_source(doc["source"],model,include_provenance=include_provenance)
         operation=_operation(doc["operation"],n)
-        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","courtyard_entry_relocate"):
+        if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","courtyard_entry_relocate","courtyard_window_add"):
             raise _BadRecord("This courtyard schema does not support the archived operation.")
+        if operation["type"]=="courtyard_window_add" and (not is_courtyard(model)
+                or model.get("windows")!=[operation["window"]]):
+            raise _BadRecord("Courtyard window operation disagrees with the saved graph.")
         if operation["type"]=="courtyard_entry_relocate" and (not is_courtyard(model)
                 or operation["to_side"]!=model["input"]["entry_side"]):
             raise _BadRecord("Courtyard entrance operation disagrees with the saved graph.")
@@ -289,8 +303,8 @@ def _manifest(project, pid, n, *, include_provenance=False):
             if not set(operation["openings"])<=wall_marks & frames:
                 raise _BadRecord("Window assembly operation disagrees with the saved geometry.")
         rule=policy_for(doc)
-        if operation["type"]=="courtyard_entry_relocate" and rule["exterior_locked"]:
-            raise _BadRecord("A courtyard entrance cannot be relocated while exterior is locked.")
+        if operation["type"] in ("courtyard_entry_relocate","courtyard_window_add") and rule["exterior_locked"]:
+            raise _BadRecord("A courtyard exterior change cannot occur while exterior is locked.")
         design=context_for(doc)
         if operation["type"]=="design_context_update" and "design_context" not in doc:
             raise _BadRecord("Context operation lacks saved design context.")
@@ -384,6 +398,8 @@ def _project_history(root,pid,*,chat=False):
                         row["exterior_locked"]=operation["exterior_locked"]
                     if operation["type"]=="courtyard_entry_relocate":
                         row.update(from_side=operation["from_side"],to_side=operation["to_side"])
+                    if operation["type"]=="courtyard_window_add":
+                        row.update(opening=operation["opening"],host=operation["host"])
                     rows.append(row)
         except _BadRecord as exc:
             raise FileNotFoundError("Project not found.") from exc

@@ -34,11 +34,13 @@ class CourtyardRhino(unittest.TestCase):
         faces=[]
         for face in geometry.Faces:
             self.assertTrue(face.IsPlanar())
-            self.assertEqual(len(face.Loops),1)
-            ok,poly=face.OuterLoop.To3dCurve().TryGetPolyline()
-            self.assertTrue(ok)
-            wire=cq.Wire.makePolygon([cq.Vector(p.X,p.Y,p.Z) for p in poly])
-            faces.append(cq.Face.makeFromWires(wire))
+            outer_index=face.OuterLoop.LoopIndex
+            def wire(loop):
+                ok,poly=loop.To3dCurve().TryGetPolyline()
+                self.assertTrue(ok)
+                return cq.Wire.makePolygon([cq.Vector(p.X,p.Y,p.Z) for p in poly])
+            faces.append(cq.Face.makeFromWires(wire(face.OuterLoop),
+                         [wire(loop) for loop in face.Loops if loop.LoopIndex!=outer_index]))
         solid=cq.Solid.makeSolid(cq.Shell.makeShell(faces))
         self.assertTrue(solid.isValid())
         return solid.wrapped

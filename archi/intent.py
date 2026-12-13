@@ -228,6 +228,8 @@ def parse_courtyard_entry(instruction):
 def operation_summary(operation):
     """Reconstruct a display message from safe typed data, never a raw input."""
     kind=operation["type"]
+    if kind=="courtyard_window_add":
+        return f"Added courtyard aperture {operation['opening']} on the {operation['host'].removeprefix('outside_')} wall."
     if kind=="courtyard_entry_relocate":
         return f"Moved the courtyard entrance from {operation['from_side']} to {operation['to_side']}."
     if kind=="window_assembly_apply":
