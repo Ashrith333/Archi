@@ -209,6 +209,10 @@ def capabilities(revision):
         split=eligible(revision)
         if split:
             response["project_features"]["north_split_review"]={"fingerprint":split[1]}
+        from west_split_review import capability as west_review_capability
+        west=west_review_capability(revision)
+        if west:
+            response["project_features"]["west_split_review"]=west
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))
     if door_aperture.supported(revision):
@@ -1838,7 +1842,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|west-split-review|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -2103,6 +2107,11 @@ class Handler(BaseHTTPRequestHandler):
                     name=f"archi-envelope-v{profile}.dxf"
                 extra={"Content-Disposition":f'attachment; filename="{name}"'} if kind!="mesh" else None
                 self.send_bytes(body,mime,headers=extra); return
+        if method=="POST" and action=="west-split-review":
+            if u.query: raise InputError("West split review accepts only exact JSON measurements.")
+            from west_split_review import review as review_west_split
+            body=self.get_json(unique_keys=True,limit=4096)
+            self.json(review_west_split(self.server.data,pid,body,LOCK));return
         if method=="POST" and action=="north-split-suggestion":
             if u.query: raise InputError("Equal-split suggestion accepts only exact JSON inputs.")
             from north_split_suggestion import proposal as suggest_north

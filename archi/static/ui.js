@@ -427,6 +427,7 @@ function status(message,error=false){$("status").textContent=message;$("status")
 function setBusy(v){
   busy=v;$("upload-button").disabled=v;
   syncNorthSplit();
+  syncWestSplit();
   syncDividerEdit();
   $("inspect-dxf-button").disabled=v;
   syncDxfShellControls();
@@ -1196,6 +1197,7 @@ async function load(data){
   $("instruction").value="";$("delta").value="";$("exact-edit-panel").open=false;
   loadOpeningPicker(data);
   loadNorthSplit(data);
+  loadWestSplit(data);
   loadDividerEdit(data);
   if(reset){
     $("project-title").textContent=sourceTitle||"Drawing project";
@@ -2525,6 +2527,78 @@ async function saveNorthSplit(proposal){
   }finally{setBusy(false);}
 }
 
+const westSplit=$("west-split"), westForm=$("west-split-form"), westResult=$("west-split-result"), westStatus=$("west-split-status");
+let westSerial=0, westPending=false;
+function westSay(text){westStatus.textContent=text;westStatus.hidden=!text;}
+function resetWestSplit(form=false){
+  westSerial++;westPending=false;westResult.replaceChildren();westResult.hidden=true;westSay("");
+  if(form){westForm.reset();westSplit.open=false;}
+}
+function syncWestSplit(){
+  westSplit.hidden=!project?.project_features?.west_split_review||isHistorical(project)||Boolean(snapshotReview);
+  $("west-split-fields").disabled=busy||westSplit.hidden;
+  $("west-split-preview").disabled=busy||westSplit.hidden||westPending;
+}
+function loadWestSplit(doc){
+  resetWestSplit(true);syncWestSplit();
+  if(!westSplit.hidden)$("west-split-guide").textContent="Local Y increases north. The measured West walk interval is "+
+    doc.project_features.west_split_review.walk_station_mm.join("–")+" mm. Both openings must fit this interval with clear jambs.";
+}
+function showWestSplit(review){
+  const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
+  const svg=(tag,attrs)=>{const el=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
+  const pts=review.section.paths.flatMap(p=>p.points_mm);
+  const x0=Math.min(...pts.map(p=>p[0])),x1=Math.max(...pts.map(p=>p[0]));
+  const y0=Math.min(...pts.map(p=>p[1])),y1=Math.max(...pts.map(p=>p[1]));
+  const pad=400;
+  const image=svg("svg",{viewBox:[x0-pad,-y1-pad,x1-x0+2*pad,y1-y0+2*pad].join(" "),
+    role:"img","aria-label":"West split, native +1000 mm plan, north up. Teal divider and two separate West walk openings.",
+    width:"100%",height:"auto"});
+  const groups=new Map();
+  for(const row of review.section.paths){
+    const wire=row.points_mm.map((p,i)=>(i?"L":"M")+p[0]+" "+(-p[1])).join(" ")+" Z ";
+    groups.set(row.layer,(groups.get(row.layer)||"")+wire);
+  }
+  for(const [layer,d] of groups)image.append(svg("path",{d,"fill-rule":"evenodd",
+    fill:layer==="room_divider_west_split"?"#0b7455":"#273743","data-west-layer":layer}));
+  const D=review.divider.rect_mm[2], items=make("ul","");
+  for(const [i,room] of review.rooms.entries()){
+    const door=review.doors.find(p=>p.nodes[0]===room.id);
+    const [a,b]=door.station_mm;
+    const area=new Intl.NumberFormat(undefined,{maximumFractionDigits:6}).format(room.area_mm2/1e6);
+    items.append(make("li",String(i+1)+" · "+room.name+" · "+area+" m² clear · Y "+a+"–"+b+" mm opening, "+door.height_mm+" mm high"));
+    image.append(svg("line",{x1:D,x2:review.walk.rect_mm[0],y1:-(a+b)/2,y2:-(a+b)/2,
+      stroke:"#0b7455","stroke-width":160,"data-west-opening":door.id}));
+    const r=room.rect_mm, label=svg("text",{x:(r[0]+r[2])/2,y:-(r[1]+r[3])/2,"text-anchor":"middle","font-size":620,fill:"#192f38"});
+    label.textContent=String(i+1);image.append(label);
+  }
+  const figure=document.createElement("figure");figure.append(image,make("figcaption","Native plan cut at +1,000 mm · north up · both openings on the West walk."));
+  westResult.replaceChildren(make("strong","Unsaved West split · from R"+review.revision),figure,items,
+    make("p","The new divider and West walk openings are shown. The exterior, court and other rooms stay unchanged. There is no Save for this review."));
+  westResult.hidden=false;
+}
+westForm.addEventListener("input",()=>{resetWestSplit();syncWestSplit();});
+westSplit.addEventListener("toggle",()=>{if(!westSplit.open){resetWestSplit();syncWestSplit();}});
+westForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(busy||westPending||westSplit.hidden||!westSplit.open)return;
+  resetWestSplit();westPending=true;syncWestSplit();
+  const active=project,serial=westSerial,fp=active.project_features.west_split_review.fingerprint;
+  const current=()=>project===active&&serial===westSerial&&westSplit.open&&!westSplit.hidden;
+  const field=name=>$("west-split-"+name).value, mm=name=>Number(field(name));
+  const payload={revision:active.revision,fingerprint:fp,divider:{line_axis:"x",station_axis:"y",center_mm:mm("center"),thickness_mm:mm("thickness")},
+    rooms:["south","north"].map(side=>({name:field(side+"-name"),door:{axis:"y",center_mm:mm(side+"-center"),
+      width_mm:mm(side+"-width"),height_mm:mm(side+"-head"),sill_mm:0}}))};
+  westSay("Checking the West divider and both measured door openings…");
+  try{
+    const review=await send(route("/west-split-review"),payload);
+    if(!current())return;
+    if(review.kind!=="west_split_read_only"||review.committed!==false||review.revision!==active.revision||
+       review.project_id!==active.id||review.fingerprint!==fp)throw Error("This West review no longer matches the selected project.");
+    showWestSplit(review);westSay("Preview ready. Nothing was saved.");
+  }catch(error){if(current())westSay(error.message);}
+  finally{if(current()){westPending=false;syncWestSplit();}}
+});
 const dividerEdit=$("five-room-divider"), dividerForm=$("five-room-divider-form");
 const dividerInput=$("five-room-divider-instruction"), dividerResult=$("five-room-divider-result");
 const dividerMsg=$("five-room-divider-status"), dividerPreviewButton=$("five-room-divider-preview");

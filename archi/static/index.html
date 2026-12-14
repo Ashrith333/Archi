@@ -189,6 +189,38 @@
         <p id="north-split-status" class="subtle" role="status" aria-live="polite" hidden></p>
         <div id="north-split-result" hidden></div>
       </details>
+      <details id="west-split" class="exact-edit-panel" hidden>
+        <summary>Review a West room split</summary>
+        <p class="subtle">Review two West rooms with separate floor-level openings onto the existing West walk. This is a read-only concept review. It cannot be saved.</p>
+        <p id="west-split-guide" class="subtle"></p>
+        <form id="west-split-form">
+          <fieldset id="west-split-fields"><legend>Measured West split</legend>
+          <div class="split-fields">
+            <label for="west-split-center">Divider center Y (mm)<input id="west-split-center" type="number" min="1" max="30000" step="1" required></label>
+            <label for="west-split-thickness">Divider thickness (mm)<input id="west-split-thickness" type="number" min="40" max="600" step="1" required></label>
+          </div>
+          <fieldset><legend>South West room and opening</legend>
+            <label for="west-split-south-name">Room label<input id="west-split-south-name" maxlength="32" required></label>
+            <div class="split-fields">
+              <label for="west-split-south-center">Door center Y (mm)<input id="west-split-south-center" type="number" min="1" max="30000" step="1" required></label>
+              <label for="west-split-south-width">Clear width (mm)<input id="west-split-south-width" type="number" min="600" max="2000" step="1" required></label>
+              <label for="west-split-south-head">Clear height (mm)<input id="west-split-south-head" type="number" min="1800" max="30000" step="1" required></label>
+            </div>
+          </fieldset>
+          <fieldset><legend>North West room and opening</legend>
+            <label for="west-split-north-name">Room label<input id="west-split-north-name" maxlength="32" required></label>
+            <div class="split-fields">
+              <label for="west-split-north-center">Door center Y (mm)<input id="west-split-north-center" type="number" min="1" max="30000" step="1" required></label>
+              <label for="west-split-north-width">Clear width (mm)<input id="west-split-north-width" type="number" min="600" max="2000" step="1" required></label>
+              <label for="west-split-north-head">Clear height (mm)<input id="west-split-north-head" type="number" min="1800" max="30000" step="1" required></label>
+            </div>
+          </fieldset>
+          <button id="west-split-preview" type="submit">Preview West split</button>
+          </fieldset>
+        </form>
+        <p id="west-split-status" class="subtle" role="status" aria-live="polite" hidden></p>
+        <div id="west-split-result" hidden></div>
+      </details>
       <p id="five-room-divider-limit" class="subtle" hidden></p>
       <details id="five-room-divider" class="exact-edit-panel" hidden>
         <summary>Move the North divider</summary>

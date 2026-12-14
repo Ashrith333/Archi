@@ -80,7 +80,14 @@ within one millimetre of divider placement. It only fills the manual fields
 if you choose **Use these measurements**. It does not preview for approval
 or save; an infeasible measurement set is refused.
 
-After reviewing, acknowledge the editing and restore limits, then select
+**Review a West room split** is a separate, read-only option for the same
+centered measured profile when the exterior entrance isn't on the West.
+Specify the divider and both walk doorways on local Y. Their clear spans
+and jambs must fit entirely onto the existing West walk, not its corners.
+The preview has no Save, export or revision and never alters the existing
+project. North and West candidates cannot be combined in this profile.
+
+After reviewing a North split, acknowledge the editing and restore limits, then select
 **Save five-room revision** to append it in the same project. It has a native
 Plan, 3D, STEP, GLB, SVG and up to eight separately approved moves of the same North divider. In **Move the North
 divider**, try “Move the divider between Music Room and Guest Room 420 mm east,”
