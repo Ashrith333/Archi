@@ -7,7 +7,8 @@ import v4_chain
 import project_names
 import v4_host_shift
 from intent import parse_v4_shift
-from project_library import verify_v4_shift
+from project_library import verify_v4_shift, pair_head, verify_pair
+import v4_door_pair
 import argparse, copy, hashlib, hmac, io, json, math, re, secrets, shutil, tempfile, threading, uuid
 from email import policy
 from email.parser import BytesParser
@@ -522,7 +523,9 @@ def read_rev(project,n):
     try: return json.loads((revdir(project,n)/"revision.json").read_text())
     except FileNotFoundError: raise FileNotFoundError("Revision not found.") from None
 
-def commit(project,draft):
+def commit(project,draft,*,pair_review=None):
+    if (draft["operation"]["type"]==v4_door_pair.PAIR)!=(pair_review is not None):
+        raise InputError("A doorway pair needs its own explicit signed review.")
     n=draft["revision"]
     if n>1 and draft.get("source",{}).get("kind")=="ifc":
         prior=read_rev(project,n-1)["source"]
@@ -604,6 +607,14 @@ def commit(project,draft):
         if draft["operation"]["type"]==v4_host_shift.TYPE:
             base=v4_chain.verified_head(project.parent,project.name,n-1)
             verify_v4_shift(base,draft)
+        if pair_review is not None:
+            # One staged revision only. Re-read the pinned R5, verify the exact
+            # instruction again after export and refuse any staged divergence.
+            line,token=pair_review
+            prior,expected,_=review_pair(project.parent,project.name,line,token,apply=True)
+            v4_chain._same(expected["operation"],draft["operation"])
+            v4_chain._same(expected["model"],draft["model"])
+            verify_pair(prior,draft)
         (d/"revision.json").write_text(json.dumps(draft,indent=2))
         d.rename(revdir(project,n))
         active=project/".current-next"; active.write_text(str(n)); active.replace(project/"current")
@@ -939,6 +950,32 @@ def chat_geometry_preview(base, candidate, operation, revision):
         result.update(meshes=meshes,changes=changes,
                       assemblies=[{**record,**info} for record,info in frames])
     return result
+
+
+def review_pair(root,pid,line,supplied,*,apply):
+    prior=pair_head(root,pid)
+    proposal=v4_door_pair.propose(prior,line)
+    validate(proposal["model"])
+    token=chat_token(pid,5,line,proposal["operation"],
+                     review_models=["v4-door-pair-v1",prior,proposal])
+    if apply and (type(supplied) is not str or not re.fullmatch("[0-9a-f]{64}",supplied)
+                  or not hmac.compare_digest(token,supplied)):
+        raise InputError("Review both doorway moves together on this project and revision.")
+    return prior,proposal,token
+
+
+def v4_pair_preview(base,proposal):
+    from revision_diff import compare_revisions
+    before,after=solids(base),solids(proposal["model"])
+    if before.keys()!=after.keys() or len(after)!=7:
+        raise InputError("Unexpected layers in the locked project.")
+    delta=compare_revisions(before,after,from_revision=5,to_revision=5)
+    changes=v4_door_pair.check_delta(proposal,delta)
+    meshes=mesh_data({row["layer"]:after[row["layer"]] for row in changes})
+    if [(m["name"],m["layer"]) for m in meshes]!=[(r["layer"],r["layer"]) for r in changes]:
+        raise InputError("The two review meshes must match the two measured changes.")
+    return dict(base_revision=5,layer_id=changes[0]["layer"],units="mm",mesh=meshes[0],meshes=meshes,
+                change={k:v for k,v in changes[0].items() if k!="layer"},changes=changes)
 
 
 def v4_shift_preview(base,proposal,n):
@@ -1416,6 +1453,22 @@ class Handler(BaseHTTPRequestHandler):
         self.json({"kind":interior_options.KIND,"id":pid,"revision":revision,"committed":False,
                    "partition":template,"options":rows})
 
+    def move_pair(self,pid,project,body,apply):
+        # chat_edit has already checked the current pointer under LOCK.
+        if body["revision"]!=5 or (apply and type(body["proposal_token"]) is not str):
+            raise InputError("Review both doorway moves at the saved revision 5 partition shift.")
+        line=body["instruction"]
+        prior,proposal,token=review_pair(self.server.data,pid,line,body.get("proposal_token"),apply=apply)
+        preview=v4_pair_preview(prior["model"],proposal)
+        op=proposal["operation"]
+        if not apply:
+            self.json(dict(id=pid,revision=5,operation=op,summary=operation_summary(op),
+                           proposal_token=token,committed=False,preview=preview))
+            return
+        draft=dict(prior,revision=6,model=proposal["model"],operation=op)
+        result=commit(project,draft,pair_review=(line,token))
+        self.json(capabilities(result),201)
+
     def v4_shift(self,pid,project,body,request,apply):
         # Caller holds LOCK. Reconstruct from anchored history, never client geometry.
         n=body["revision"]
@@ -1457,6 +1510,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if shift:=parse_v4_shift(instruction):
                 self.v4_shift(pid,project,body,shift,apply)
+                return
+            if v4_door_pair.requested(instruction):
+                self.move_pair(pid,project,body,apply)
                 return
             if compare_partition:=interior_options.request(instruction):
                 if apply:

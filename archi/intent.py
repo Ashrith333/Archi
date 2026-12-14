@@ -419,6 +419,11 @@ def operation_summary(operation):
         return f"Restored geometry from revision {operation['restored_from']}. Current project context and locks stay in place."
     if kind=="restore":
         return f"Restored revision {operation['restored_from']}."
+    if kind=="v4_door_pair":
+        def describe(step):
+            direction={"x":("west","east"),"y":("south","north")}[step["axis"]][step["delta_mm"]>0]
+            return f"{step['opening']} on {step['partition_id']} {abs(step['delta_mm'])} mm {direction}"
+        return "Move "+" and ".join(map(describe,operation["steps"]))+". Walls and exterior unchanged."
     if kind=="v4_spanning_shift":
         delta=operation["delta_mm"]
         direction={"x":("west","east"),"y":("south","north")}[operation["shift_axis"]][delta>0]

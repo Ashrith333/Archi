@@ -1,4 +1,4 @@
-"""Synthetic V4 UI acceptance. Run: python -B tests/v4_shift_browser.py OUTPUT_NEW_DIR"""
+"""Synthetic V4 UI acceptance. Run: python -B tests/v4_shift_browser.py OUTPUT_NEW_DIR [--pair]"""
 from pathlib import Path
 from copy import deepcopy
 import hashlib
@@ -36,7 +36,7 @@ def drawing():
         m.add_text(note,dxfattribs={**layer("ARCHI_NOTES"),"insert":(25,25+i*12),"height":3})
     buf=io.StringIO();d.write(buf);return buf.getvalue().encode("ascii")
 
-def exercise(browser,url,out,width):
+def exercise(browser,url,out,width,pair=False):
     touch=width==390
     ctx=browser.new_context(viewport={"width":width,"height":844 if touch else 950},is_mobile=touch,has_touch=touch)
     page=ctx.new_page();page.set_default_timeout(TIMEOUT)
@@ -66,7 +66,7 @@ def exercise(browser,url,out,width):
         assert not touch or page.evaluate("navigator.maxTouchPoints")>0
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
         # The full-page override in Chromium headless 151 can clear touch emulation.
-        if touch:el("#instruction-preview" if stage=="unsaved" else "#chat-status").scroll_into_view_if_needed()
+        if touch:el("#instruction-preview" if stage.endswith("unsaved") else "#chat-status").scroll_into_view_if_needed()
         page.screenshot(path=out/f"{stage}-{width}.png",full_page=not touch)
         current=page.evaluate("()=>[innerWidth,navigator.maxTouchPoints]")
         captures.append(dict(stage=stage,width=current[0],touchPoints=current[1]))
@@ -142,6 +142,72 @@ def exercise(browser,url,out,width):
         assert not errors,errors
         (out/f"receipt-{width}.json").write_text(json.dumps(dict(width=width,trueTouchEmulation=touch,
             posts=posts,taps=taps,captures=captures,previewCanvas=proposed,priorCanvas=before,hostCenter=3250,branchStart=3310,revision=5,errors=errors)))
+        if pair:
+            instruction="Move D65 10 cm east and D66 150 mm north."
+            reverse="Move D66 150 mm north and D65 10 cm east."
+            rows=["D65 on P26: 100 mm east · X 3655 → 3755 mm","D66 on P27: 150 mm north · Y 4750 → 4900 mm"]
+            def pair_preview(text,ordered):
+                result=plan(text,5)
+                assert result["operation"]["type"]=="v4_door_pair"
+                expect(el("#preview-members li")).to_have_text([f"{i}. {r}" for i,r in enumerate(ordered,1)])
+                expect(el("#chat-save")).to_have_text("Save both moves")
+                expect(el("#chat-cancel")).to_have_text("Dismiss preview")
+                expect(el("#proposal-badge")).to_be_visible()
+                assert set(el("#geometry").get_attribute("data-preview-layers").split(","))=={"partition_p26","partition_p27"}
+                assert revision(5)==expected and posts.count("apply")==4
+            pair_preview(reverse,rows[::-1])
+            hit("#chat-cancel")
+            expect(el("#instruction-preview")).to_be_hidden()
+            expect(el("#chat-status")).to_contain_text("Not saved.")
+            assert revision(5)==expected and posts.count("apply")==4
+            el("#instruction").fill("Move D65 10 cm east and D66 2 m north.")
+            with page.expect_response(at+"/chat/propose") as bad:hit("#plan-edit")
+            assert bad.value.status==422 and "proposal_token" not in bad.value.json()
+            expect(el("#plan-edit")).to_be_enabled()
+            expect(el("#instruction-preview")).to_be_hidden()
+            expect(el("#chat-save")).to_be_disabled()
+            assert revision(5)==expected and posts.count("apply")==4
+            pair_preview(instruction,rows)
+            snap("pair-unsaved")
+            def inspect_centers(stations):
+                # Independently decode the two teal disks, not DOM attributes or mesh color.
+                dots=el("#geometry").evaluate("""c=>{
+                  const w=c.width,h=c.height,d=c.getContext("2d").getImageData(0,0,w,h).data;
+                  const points=[[],[]];
+                  for(let i=0;i<d.length;i+=4)if(d[i]===0&&d[i+1]===120&&d[i+2]===109&&d[i+3]===255){
+                    const x=(i/4)%w+.5,y=Math.floor(i/4/w)+.5;
+                    points[x<w/2?0:1].push([x,y]);
+                  }
+                  const k=.74*Math.min(w,h)/Math.hypot(9000,6500);
+                  return points.map(ps=>{
+                    const avg=i=>ps.reduce((a,p)=>a+p[i],0)/ps.length;
+                    return [ps.length,4500+(avg(0)-w/2)/k,3250-(avg(1)-h/2)/k];
+                  });
+                }""")
+                for (count,x,y),(a,b) in zip(dots,stations,strict=True):
+                    assert count>100 and abs(x-a)<12 and abs(y-b)<12,(dots,stations)
+                return dots
+            moved_dots=inspect_centers([(3755,3250),(6250,4900)])
+            pair_pixels=canvas()
+            hit("#preview-toggle");expect(el("#proposal-badge")).to_be_hidden()
+            saved_dots=inspect_centers([(3655,3250),(6250,4750)])
+            assert canvas()!=pair_pixels
+            hit("#preview-toggle");expect(el("#proposal-badge")).to_be_visible()
+            assert canvas()==pair_pixels
+            final=deepcopy(expected)
+            parts={x["id"]:x for x in final["partitions"]}
+            parts["P26"]["doorway"]["center"]=3755
+            parts["P27"]["doorway"]["center"]=4900
+            assert save(6)==final
+            expect(el("#chat-compare-save")).to_have_text("Compare revisions 5 → 6")
+            snap("pair-saved")
+            page.reload()
+            assert revision(6)==final and not errors,errors
+            assert ctx.request.get(at+"?revision=5",timeout=TIMEOUT).json()["model"]==expected
+            assert posts[-4:]==["propose","propose","propose","apply"] and posts.count("apply")==5,posts
+            (out/f"pair-receipt-{width}.json").write_text(json.dumps(dict(width=width,trueTouchEmulation=touch,
+                posts=posts,taps=taps,captures=captures,previewCanvas=pair_pixels,centers=[3755,4900],
+                beforeDots=saved_dots,afterDots=moved_dots,revision=6,invalidStatus=bad.value.status,errors=errors)))
     except Exception:
         page.screenshot(path=out/f"error-{width}.png",full_page=not touch,timeout=10000)
         raise
@@ -149,6 +215,7 @@ def exercise(browser,url,out,width):
 
 if __name__=="__main__":
     assert __debug__
+    assert sys.argv[2:] in ([],["--pair"])
     out=Path(sys.argv[1]).resolve();out.mkdir()
     with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         store=Path(temp)/"projects";store.mkdir(mode=0o700)
@@ -159,7 +226,7 @@ if __name__=="__main__":
             assert origin.startswith("http://127.0.0.1:")
             expect.set_options(timeout=TIMEOUT)
             browser=pw.chromium.launch(executable_path=os.environ.get("ARCHI_CHROMIUM","/usr/bin/chromium"),timeout=TIMEOUT,args=["--no-sandbox"])
-            for width in (1440,390):exercise(browser,origin,out,width)
+            for width in (1440,390):exercise(browser,origin,out,width,pair="--pair" in sys.argv[2:])
             browser.close()
         finally:
             server.terminate();server.wait(timeout=60)

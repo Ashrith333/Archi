@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import math
 import v4_chain
+import v4_door_pair
+from copy import deepcopy
 import v4_host_shift
 import json
 import os
@@ -413,18 +415,100 @@ def verify_v4_shift(base,doc):
     return expected["operation"]
 
 
-def _v4_station_guard(project,n,model,operation):
-    """Do not let a relabelled host shift reopen as an unrelated legacy operation."""
-    restore=operation["type"]=="restore"
-    prior=operation["restored_from"] if restore else n-1
-    with _directory(f"revision-{prior}",project) as folder:
+def _v4_raw(project,n):
+    with _directory(f"revision-{n}",project) as folder:
         data,_=_read_regular(folder,"revision.json",_MAX_MANIFEST)
-    reference=json.loads(data.decode("utf-8"),object_pairs_hook=_pairs,parse_constant=_constant)["model"]
-    def stations(graph):
-        return {p["id"]:(p["axis"],p["centerline"],p["start"],p["end"])
-                for p in graph["partitions"] if p.get("topology") in ("spanning","branch")}
-    if stations(model)!=stations(reference) or (restore and reference!=model):
-        raise _BadRecord("A changed authored divider requires a verified host shift or exact restore.")
+    return json.loads(data.decode("utf-8"),object_pairs_hook=_pairs,parse_constant=_constant)
+
+
+def _pair_base(project,pid):
+    """Only the exact locked R1 → three doorway edits → R5 host shift."""
+    raw=_v4_raw(project,5)
+    if raw["operation"]["type"]!=v4_host_shift.TYPE:
+        raise InputError("Review both doorways after a verified revision 5 partition shift.")
+    base=v4_chain.verified_prefix(project,pid,4)
+    verify_v4_shift(base,raw)
+    validate(raw["model"])
+    return raw
+
+
+def pair_head(root,pid):
+    _require_id(pid)
+    try:
+        with _root(root) as store, _directory(pid,store) as project:
+            v4_chain._same(_current(project),5)
+            prior=_pair_base(project,pid)
+            v4_chain._same(_current(project),5)
+            return prior
+    except (KeyError,ValueError,TypeError,IndexError,AttributeError,OverflowError,RecursionError) as exc:
+        raise InputError("A locked revision 5 spanning shift and exact prior doorway history are required.") from exc
+
+
+def verify_pair(base,row):
+    expected=v4_door_pair.replay(base,row)
+    validate(expected["model"])
+    if not math.isclose(expected["checks"]["volume_mm3"],v4_chain._volume(expected["model"]),
+                        rel_tol=1e-12,abs_tol=1e-5):
+        raise InputError("The doorway pair disagrees with the measured assembly.")
+    return expected["operation"]
+
+
+def _v4_reference(project,pid,n):
+    # No recursion through arbitrary operator-supplied links.
+    row=_v4_raw(project,n)
+    v4_chain._same([row["id"],row["revision"]],[pid,n])
+    kind=row["operation"]["type"]
+    if kind==v4_door_pair.PAIR:
+        if n!=6:
+            raise _BadRecord("Invalid pair revision.")
+        verify_pair(_pair_base(project,pid),row)
+    elif kind==v4_host_shift.TYPE:
+        if not 2<=n<=5:
+            raise _BadRecord("Invalid shift revision.")
+        verify_v4_shift(v4_chain.verified_prefix(project,pid,n-1),row)
+    return row
+
+
+def _v4_guard_ordinary(prev,row,*,restore_from=None):
+    """Additional V4-only delta guard after normal manifest checks.
+
+    Caller supplies prior raw row. For restore use a validated historic source
+    (not the latest model); leave context and registry restore rules to V14.
+    All other actions retain their existing validators and station guards.
+    """
+    try:
+        v4_chain._same([row["id"],row["revision"]],[prev["id"],prev["revision"]+1])
+        op=row["operation"]
+        tag=op["type"]
+        v4_door_pair.require(tag not in (v4_host_shift.TYPE,v4_door_pair.PAIR),"Typed path required.")
+        if tag=="restore":
+            v4_chain._same([restore_from["id"],restore_from["revision"]],[row["id"],op["restored_from"]])
+            v4_chain._same(restore_from["model"],row["model"])
+            return
+        def arms(model):
+            return [p for p in model["partitions"] if p.get("topology") in ("spanning","branch")]
+        if tag!="partition_doorway_move":
+            v4_chain._same(arms(prev["model"]),arms(row["model"]))
+            return
+        expected=deepcopy(prev["model"])
+        matches=[p for p in expected["partitions"] if p["id"]==op["partition_id"]]
+        v4_door_pair.require(len(matches)==1,"Wrong host.")
+        door=matches[0]["doorway"]
+        before=door["center"]
+        after=op["to_mm"]
+        v4_door_pair.require(type(after) in (int,float) and 0<after<1e6 and after!=before,"Bad station.")
+        canonical=dict(type=tag,opening=door["id"],partition_id=matches[0]["id"],
+                       from_mm=before,to_mm=after,delta_mm=after-before)
+        if "origin" in op:
+            canonical["origin"]="chat"
+            v4_door_pair.require(type(after) is float,"Chat station must be a float.")
+        v4_chain._same(op,canonical)
+        door["center"]=after
+        v4_chain._same(row["model"],expected)
+        v4_chain._same(row["source"],prev["source"])
+        v4_chain._same(row["policy"],prev["policy"])
+    except (ValueError,KeyError,TypeError,IndexError,OverflowError,AttributeError,RecursionError) as exc:
+        raise InputError("Unverified legacy doorway change.") from exc
 
 
 def _manifest(project, pid, n, *, include_provenance=False, wrapped=None):
@@ -490,7 +574,11 @@ def _manifest(project, pid, n, *, include_provenance=False, wrapped=None):
                         or set(proof["partition_global_ids"])!={parts[0]["id"]}
                         or set(proof["partition_opening_global_ids"])!={parts[0]["doorway"]["id"]}):
                     raise _BadRecord("Imported IFC partition source identities disagree with the first authored model.")
-        if doc["operation"].get("type")==v4_host_shift.TYPE:
+        if doc["operation"].get("type")==v4_door_pair.PAIR:
+            if wrapped is not None or n!=6 or _current(project)<n:
+                raise _BadRecord("Invalid attached doorway history.")
+            operation=verify_pair(_pair_base(project,pid),doc)
+        elif doc["operation"].get("type")==v4_host_shift.TYPE:
             if wrapped is not None or not 2<=n<=5:
                 raise _BadRecord("Invalid authored divider history.")
             base=v4_chain.verified_prefix(project,pid,n-1)
@@ -498,7 +586,10 @@ def _manifest(project, pid, n, *, include_provenance=False, wrapped=None):
         else:
             operation=_operation(doc["operation"],n)
             if not is_courtyard(model) and n>1 and topology==4:
-                _v4_station_guard(project,n,model,operation)
+                previous=_v4_reference(project,pid,n-1)
+                restored=(_v4_reference(project,pid,operation["restored_from"])
+                          if operation["type"]=="restore" else None)
+                _v4_guard_ordinary(previous,doc,restore_from=restored)
         if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore","courtyard_underlay_add",court_resize.TYPE,room_link.TYPE,atomic.TYPE):
             raise _BadRecord("This courtyard schema does not support the archived operation.")
         if operation["type"]==room_link.TYPE:

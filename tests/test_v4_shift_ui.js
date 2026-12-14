@@ -43,3 +43,51 @@ test("mismatched, stale, incomplete or locked-off previews cannot offer a Save",
   assert.ok(ui.indexOf('op?.type==="v4_spanning_shift"?spanningShiftReview(result,project)')<ui.indexOf('reviewedChat={...result,instruction}'));
 });
 
+
+function pairFixture(){
+  const h=fixture(),{view,result}=h;
+  view.revision=result.revision=result.preview.base_revision=5;
+  view.model.partitions[0].centerline=3250;
+  view.model.partitions[1].centerline=6250;
+  view.model.partitions[0].doorway.width=900;
+  view.model.partitions[1].doorway.width=800;
+  view.model.partitions[0].doorway.center=3655;
+  view.model.partitions[1].doorway.center=4750;
+  result.preview.changes=[{},{}];
+  const steps=[{opening:"D65",partition_id:"P26",axis:"x",delta_mm:100,from_mm:3655,to_mm:3755},
+    {opening:"D66",partition_id:"P27",axis:"y",delta_mm:150,from_mm:4750,to_mm:4900}];
+  const o=result.operation={type:"v4_door_pair",origin:"chat",schema:1,base_revision:5,
+    base_sha256:"b".repeat(64),request_sha256:"c".repeat(64),steps};
+  return {...h,o,steps,read:()=>s.v4DoorPairReview(result,view)};
+}
+test("door pair shows both ordered stations and preserves submitted direction",()=>{
+  const h=pairFixture();
+  assert.deepEqual([...h.read()],["1. D65 on P26: 100 mm east · X 3655 → 3755 mm","2. D66 on P27: 150 mm north · Y 4750 → 4900 mm"]);
+  h.meshes.reverse();h.steps.reverse();
+  for(const step of h.steps){step.delta_mm*=-1;step.to_mm=step.from_mm+step.delta_mm;}
+  assert.deepEqual([...h.read()],["1. D66 on P27: 150 mm south · Y 4750 → 4600 mm","2. D65 on P26: 100 mm west · X 3655 → 3555 mm"]);
+});
+test("door pair rejects partial, stale, mismatched or reordered data before save is enabled",()=>{
+  for(const mutate of [h=>h.result.id="other",h=>h.view.revision++,h=>h.result.committed=true,h=>h.result.proposal_token="",
+    h=>h.view.policy.exterior_locked=false,h=>h.o.origin="old",h=>h.o.request_sha256="",h=>h.o.base_revision--,
+    h=>h.steps.pop(),h=>h.steps[1].opening="D65",h=>h.steps[0].axis="y",h=>h.steps[1].from_mm++,
+    h=>h.steps[0].to_mm++,h=>h.steps[1].delta_mm=0,h=>h.result.preview.changes.pop(),
+    h=>h.result.preview.units="cm",h=>h.meshes.reverse(),h=>h.meshes.pop(),h=>h.meshes[0].triangles=[]]){
+    const h=pairFixture();mutate(h);assert.throws(h.read,/doorway pair does not match/);
+  }
+  const index=ui.indexOf('op?.type==="v4_door_pair"?v4DoorPairReview(result,project)');
+  assert.ok(index>=0&&index<ui.indexOf('reviewedChat={...result,instruction}'));
+});
+
+test("door markers preserve both jamb spans, follow the toggle and never survive a revision switch",()=>{
+  const h=pairFixture(),marks=flag=>JSON.parse(JSON.stringify(s.v4DoorPairMarks(h.result,h.view,flag)));
+  h.read();
+  assert.deepEqual(marks(false),[
+    {layer:"partition_p26",a:[3205,3250,0],b:[4105,3250,0],mid:[3655,3250,0]},
+    {layer:"partition_p27",a:[6250,4350,0],b:[6250,5150,0],mid:[6250,4750,0]}]);
+  assert.deepEqual(marks(true),[
+    {layer:"partition_p26",a:[3305,3250,0],b:[4205,3250,0],mid:[3755,3250,0]},
+    {layer:"partition_p27",a:[6250,4500,0],b:[6250,5300,0],mid:[6250,4900,0]}]);
+  h.view.revision++;
+  assert.deepEqual(marks(true),[]);
+});
