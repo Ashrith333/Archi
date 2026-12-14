@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Archi · Measured L archive</title>
+<link rel="stylesheet" href="/measured-l-v2/workspace/style.css">
+<script defer src="/measured-l-v2/workspace/app.js"></script>
+</head><body>
+<header><a href="/measured-l-v2/workspace">Archi · Measured L archive</a><span>Private local experiment</span></header>
+<main>
+<section id="inputs">
+<h1>Review a measured L shell</h1>
+<p>Use a new private archive. This does not migrate or edit your earlier L or regular Archi projects.</p>
+<form id="shell-form">
+<label>Outer contour (six x,y pairs in whole mm)<textarea id="outer" rows="6" required spellcheck="false"></textarea></label>
+<label>Inner contour (six x,y pairs in whole mm)<textarea id="inner" rows="6" required spellcheck="false"></textarea></label>
+<label><input id="closed" type="checkbox" required> I confirm both contours are closed.</label>
+<div class="sizes">
+<label>Wall thickness (mm)<input id="thickness" type="number" min="1" max="10000" step="1" required></label>
+<label>Wall height (mm)<input id="height" type="number" min="1" max="30000" step="1" required></label>
+<label>Slab thickness (mm)<input id="slab" type="number" min="1" max="10000" step="1" required></label>
+</div>
+<button type="submit" id="shell-review">Review measured shell</button>
+<button type="button" id="sample">Fill synthetic sample</button>
+</form>
+</section>
+<section aria-labelledby="heading">
+<h2 id="heading">Exact top plan</h2>
+<p id="state">No saved project</p>
+<p id="status" role="status" aria-live="polite"></p>
+<div id="plan-panel" hidden>
+<svg viewBox="0 0 720 420" class="plan-svg" role="img" aria-labelledby="plan-title">
+<title id="plan-title">Exact measured L shell viewed from above</title>
+<path id="plan-outline" fill-rule="evenodd"></path>
+<path id="plan-partition" fill="#b67230" stroke="#713e09" vector-effect="non-scaling-stroke"></path>
+</svg>
+<p id="summary"></p>
+<p id="partition-summary"></p>
+</div>
+<div id="shell-confirm" hidden>
+<p>Create a separate locked shell and seal its original STEP and plan DXF bytes.</p>
+<button type="button" id="shell-create">Create and seal revision 1</button>
+<button type="button" id="shell-cancel">Cancel shell review</button>
+</div>
+<div id="saved-controls" hidden>
+<p><a id="step">Download pinned STEP</a></p>
+<p id="dxf-row"><a id="dxf">Download pinned plan DXF</a></p>
+<details id="history">
+<summary>History</summary>
+<p>Revisions are read-only when you go back.</p>
+<div class="view-modes" role="group" aria-label="Saved revisions">
+<button id="show-r1" type="button" aria-pressed="false">Revision 1</button>
+<button id="show-r2" type="button" aria-pressed="false" hidden>Revision 2</button>
+<button id="show-latest" type="button">Latest</button>
+</div>
+</details>
+</div>
+<form id="partition-form" hidden>
+<h3>One freestanding interior partition</h3>
+<p>Use local whole millimetres. X grows right, Y upward. Keep the partition clear of both the walls and the notch.</p>
+<label>Axis <select id="axis"><option value="x">X</option><option value="y">Y</option></select></label>
+<div class="sizes">
+<label>Start (mm)<input id="start_mm" type="number" min="1" max="100000" step="1" required></label>
+<label>End (mm)<input id="end_mm" type="number" min="1" max="100000" step="1" required></label>
+<label>Centerline (mm)<input id="centerline_mm" type="number" min="1" max="100000" step="1" required></label>
+<label>Thickness (mm)<input id="thickness_mm" type="number" min="40" max="600" step="1" required></label>
+<label>Height (mm)<input id="height_mm" type="number" min="1000" max="30000" step="1" required></label>
+</div>
+<button type="submit" id="partition-review">Preview partition</button>
+</form>
+<div id="partition-confirm" hidden>
+<p>Amber shows the proposed solid. Only Save adds revision 2.</p>
+<button type="button" id="partition-save">Save partition</button>
+<button type="button" id="partition-cancel">Cancel partition preview</button>
+</div>
+<p>Concept geometry only. No doorways, room inference, structural or access assessment. No file upload in this experiment.</p>
+</section>
+</main></body></html>
