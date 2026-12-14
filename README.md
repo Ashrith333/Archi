@@ -84,8 +84,12 @@ approval. Preview the new areas; **Save divider move** appends a revision in the
 same project, or Cancel leaves it unchanged. Both walk doorways, the exterior,
 and the open court stay fixed. This is a narrow sentence format, not a general
 AI editor. The current five-room revision shows its remaining divider moves;
-only successful saves count. At the limit it remains view/export only. No five-room revision supports restore, PDF sheets, DXF, IFC or a
-portable copy. History still opens prior plans and V1 drawing sets, which are
+only successful saves count. At the limit it remains view/export only. For an
+editable 1:1 mm cut of any supported saved five-room revision, use
+[Derived plan (DXF)](docs/five_room_derived_plan.md). It is generated from the
+selected sealed STEP, not a DWG, sheet, or model that can be re-imported to edit
+in Archi. Five-room revisions do not support restore, PDF sheets, IFC, or
+portable copies. History still opens prior plans and V1 drawing sets, which are
 generated from their stored revisions rather than frozen as PDF files.
 
 A separate [measured courtyard DXF authoring profile](docs/courtyard-authoring-dxf.md)

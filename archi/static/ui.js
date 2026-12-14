@@ -257,6 +257,13 @@ function updateExports(){
     plan.download="archi-five-room-r"+project.revision+".svg";
   }
   else $("export-split-plan").removeAttribute("href");
+  const splitDXF=$("export-split-plan-dxf");
+  const hasDXF=split&&available.includes("split-plan-dxf");
+  splitDXF.hidden=!hasDXF;
+  if(hasDXF){
+    splitDXF.href=route("/export/split-plan-dxf")+"?revision="+project.revision;
+    splitDXF.download="archi-five-room-r"+project.revision+"-derived-z1000-plan.dxf";
+  }else splitDXF.removeAttribute("href");
   for(const format of ["step","3dm","glb","ifc","dxf","dxf-model","pdf","drawing-set","archi-snapshot"]){
     const fullOnly=["pdf","drawing-set","ifc","dxf","dxf-model","archi-snapshot"].includes(format);
     const link=$("export-"+format);
@@ -269,7 +276,7 @@ function updateExports(){
     link.href=href;
   }
   if(split){
-    $("export-details-text").textContent="STEP contains the exact saved solids. GLB is a triangulated viewer mesh. The SVG shows the saved +1,000 mm plan cut.";
+    $("export-details-text").textContent="STEP contains the exact saved solids. GLB is a triangulated viewer mesh. The SVG shows the saved +1,000 mm plan. Editable DXF is derived from this revision’s sealed STEP, 1:1 in millimetres, not a drawing sheet or DWG.";
     $("export-scope-note").textContent="These exports always include the entire five-room revision.";
     return;
   }

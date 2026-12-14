@@ -97,7 +97,7 @@ class ReadProject:
                 "lineage_read_only":True,"profile":"saved-north-split","model":record["model"],
                 "layers":[{"id":k,"label":k.replace("_"," ").title()} for k in shapes],
                 "source":record["source"],"policy":record["policy"],"operation":record["operation"],
-                "export_formats":["step","glb","split-plan"],
+                "export_formats":["step","glb","split-plan","split-plan-dxf"],
                 "project_features":features,
                 "warnings":["Saved five-room concept. Plan, 3D and full CAD exports. Only the North divider supports bounded edits; restore and drawing sheets are unavailable."],
                 "checks":{"solids":len(shapes),"volume_mm3":math.fsum(v.Volume() for v in shapes.values())}}
