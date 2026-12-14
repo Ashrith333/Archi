@@ -196,6 +196,32 @@
         <textarea id="instruction" rows="3" maxlength="200" placeholder="Ask to make a change…" required disabled></textarea>
         <div class="composer-tools"><small id="composer-example">Try “Move D01 300 mm east” or “Apply timber grid to W01”</small><button class="primary" id="plan-edit" type="submit" aria-label="Preview instruction" disabled>Preview</button></div>
       </form>
+      <details id="corridor-preview" class="exact-edit-panel" hidden>
+        <summary>Check a three-room corridor</summary>
+        <p class="subtle" id="corridor-help"></p>
+        <p class="subtle">All measurements in mm. Door station = distance north from the inside of the south wall to the doorway centre. Use short IDs without spaces.</p>
+        <p class="subtle">Fixed study: 150 walls, 1,000 × 2,200 openings, 200 minimum jambs, 900 × 2,100 route. Empty shell only. Not a code check.</p>
+        <form id="corridor-form">
+          <fieldset><legend>Bay 1 · D9002</legend>
+            <label>Short ID<input name="label1" maxlength="32" required></label>
+            <label>Depth<input name="run1" type="number" min="1400" max="100000" required></label>
+            <label>Door station<input name="station1" type="number" min="700" max="100000" required></label>
+          </fieldset>
+          <fieldset><legend>Bay 2 · D9003</legend>
+            <label>Short ID<input name="label2" maxlength="32" required></label>
+            <label>Depth<input name="run2" type="number" min="1400" max="100000" required></label>
+            <label>Door station<input name="station2" type="number" min="700" max="100000" required></label>
+          </fieldset>
+          <fieldset><legend>Bay 3 · D9004</legend>
+            <label>Short ID<input name="label3" maxlength="32" required></label>
+            <label>Depth<input name="run3" type="number" min="1400" max="100000" required></label>
+            <label>Door station<input name="station3" type="number" min="700" max="100000" required></label>
+          </fieldset>
+          <button class="primary" type="submit" id="corridor-run">Preview this order</button>
+        </form>
+        <p id="corridor-status" class="subtle" role="status" aria-live="polite"></p>
+        <div id="corridor-plan"></div>
+      </details>
       <details id="locked-layout" class="exact-edit-panel" hidden>
         <summary>Compare two-room layouts</summary>
         <p class="subtle">Preview only · full-width rooms, one divider and a straight route. Measurements in mm.</p>
@@ -481,7 +507,7 @@
         <a id="chat-drawing-set" class="chat-download"></a></div>
       <button id="chat-latest" type="button" hidden>Load latest saved version</button>
       <div id="instruction-preview" class="instruction-preview" hidden>
-        <strong>Proposed change</strong><p id="instruction-preview-text"></p>
+        <strong id="chat-draft-heading">Proposed change · Not saved</strong><p id="instruction-preview-text"></p>
         <p id="preview-change" class="subtle" hidden></p>
         <ul id="preview-members" class="preview-members" aria-label="Proposed changes by opening" hidden></ul>
         <div class="chat-review"><button id="preview-toggle" type="button" hidden>Show saved model</button></div>

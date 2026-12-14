@@ -79,9 +79,39 @@ function cameraPreset(id,a,e){
   for(const preset of ["iso","plan","front"]) $("view-"+preset).setAttribute("aria-pressed",String(id===preset));
   draw();
 }
-$("view-iso").addEventListener("click",()=>cameraPreset("iso",INITIAL_AZIMUTH,INITIAL_ELEVATION));
-$("view-plan").addEventListener("click",()=>cameraPreset("plan",0,Math.PI/2));
-$("view-front").addEventListener("click",()=>cameraPreset("front",0,0));
+// A fast orbit can suppress the next compatibility click on touch screens.
+// Handle a stationary finger release once; retain native mouse and keyboard clicks.
+function bindCameraPreset(id,a,e){
+  const button=$("view-"+id);
+  let tap=null,handled=null;
+  button.addEventListener("pointerdown",event=>{
+    handled=null;
+    tap=event.pointerType==="touch"&&event.isPrimary&&event.button===0?
+      {id:event.pointerId,x:event.clientX,y:event.clientY}:null;
+  });
+  const moved=event=>Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>6;
+  button.addEventListener("pointermove",event=>{
+    if(tap?.id===event.pointerId&&moved(event))tap=null;
+  });
+  for(const name of ["pointercancel","lostpointercapture"])button.addEventListener(name,event=>{
+    if(tap?.id===event.pointerId)tap=null;
+  });
+  button.addEventListener("pointerup",event=>{
+    if(event.pointerType!=="touch")return;
+    handled=event.pointerId;
+    const activate=tap?.id===event.pointerId&&event.isPrimary&&!moved(event)&&
+      button.contains(document.elementFromPoint(event.clientX,event.clientY));
+    tap=null;
+    if(activate&&!button.disabled)cameraPreset(id,a,e);
+  });
+  button.addEventListener("click",event=>{
+    if(event.pointerType==="touch"&&event.pointerId===handled)return;
+    cameraPreset(id,a,e);
+  });
+}
+bindCameraPreset("iso",INITIAL_AZIMUTH,INITIAL_ELEVATION);
+bindCameraPreset("plan",0,Math.PI/2);
+bindCameraPreset("front",0,0);
 function manualCamera(){fitFrameElevation=false;frameFocus=null;for(const preset of ["iso","plan","front"]) $("view-"+preset).setAttribute("aria-pressed","false");}
 function focusCourtyardFrame(aperture){
   const side=wallSide(aperture.host), d=modelDimensions(project.model);
@@ -449,6 +479,72 @@ function loadWorkspaceChrome(reset){
   }
 }
 function status(message,error=false){$("status").textContent=message;$("status").dataset.error=error;$("status").dataset.idle="false";}
+let corridorEpoch=0;
+const corridorForm=$("corridor-form");
+function clearCorridor(){
+  corridorEpoch++;
+  $("corridor-plan").replaceChildren();
+  $("corridor-status").textContent="";
+  $("corridor-run").disabled=false;
+}
+function bindCorridor(data){
+  clearCorridor();
+  const panel=$("corridor-preview"),cap=data.project_features?.locked_corridor_preview;
+  panel.open=false;
+  panel.hidden=!cap||isHistorical(data);
+  corridorForm.reset();
+  if(panel.hidden)return;
+  $("corridor-help").textContent="From "+cap.entry+" north, enter rooms in order. West corridor: "+cap.corridor+
+    " mm. Each room spans "+cap.span+" mm. The three clear depths must total "+cap.total+" mm.";
+}
+corridorForm.addEventListener("input",clearCorridor);
+corridorForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const saved=project,cap=saved?.project_features?.locked_corridor_preview;
+  if(!cap||busy||isHistorical(saved))return;
+  clearCorridor();
+  const token=corridorEpoch,msg=$("corridor-status"),data=new FormData(corridorForm);
+  const bays=[1,2,3].map(i=>({id:data.get("label"+i),run:Number(data.get("run"+i)),station:Number(data.get("station"+i))}));
+  msg.textContent="Checking the saved shell and all three openings…";
+  $("corridor-run").disabled=true;
+  try{
+    const result=await send(route("/locked-corridor-preview"),{revision:saved.revision,fingerprint:cap.fingerprint,entry:cap.entry,bays});
+    if(token!==corridorEpoch||project!==saved)return;
+    if(result.id!==saved.id||result.revision!==saved.revision||result.fingerprint!==cap.fingerprint||
+       result.native_verified!==true||result.committed!==false)throw Error("Reopen the selected revision.");
+    const {length:L,depth:D}=saved.model;
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.setAttribute("role","img");
+    svg.setAttribute("aria-label","Measured floor cut, rooms from entry: "+result.entry_order.join(", "));
+    svg.setAttribute("viewBox","0 0 "+L+" "+D);
+    function draw(type,attrs){
+      const node=document.createElementNS(svg.namespaceURI,type);
+      for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+      svg.append(node);return node;
+    }
+    for(const [x,y,,X,Y] of [result.trunk,...Object.values(result.branches)]){
+      draw("rect",{x,y:D-Y,width:X-x,height:Y-y,fill:"#bce9dd"});
+    }
+    for(const points of result.outlines){
+      draw("polygon",{points:points.map(([x,y])=>x+","+(D-y)).join(" "),fill:"#223b51"});
+    }
+    const labels=[];
+    result.entry_order.forEach((id,i)=>{
+      const [x,y,X,Y]=result.rooms[id];
+      draw("text",{x:(x+X)/2,y:D-(y+Y)/2,"text-anchor":"middle","dominant-baseline":"central",
+        "font-size":Math.min(.055*Math.max(L,D),.6*(X-x),.6*(Y-y)),fill:"#142e43"}).textContent=i+1;
+      labels.push((i+1)+". "+id+" · "+result.openings[i].id);
+    });
+    const legend=document.createElement("p");
+    legend.textContent=labels.join(" / ");
+    $("corridor-plan").replaceChildren(svg,legend);
+    msg.textContent="Revision "+saved.revision+" · 1,000 mm cut. Green: clear route. Preview only, nothing saved.";
+    $("corridor-plan").scrollIntoView({block:"nearest"});
+  }catch(error){
+    if(token===corridorEpoch){$("corridor-plan").replaceChildren();msg.textContent=error.message;}
+  }finally{if(token===corridorEpoch)$("corridor-run").disabled=false;}
+});
+
 let lockedLayoutEpoch=0;
 const layoutForm=$("locked-layout-form");
 function discardLayout(){
@@ -538,6 +634,7 @@ layoutForm.addEventListener("submit",async event=>{
 
 function setBusy(v){
   busy=v;$("upload-button").disabled=v;
+  if(v)clearCorridor();
   if(v)discardLayout();
   $("protect-import").disabled=v||Boolean(pdfWidthReview);
   for(const button of document.querySelectorAll("[data-open-revision]"))button.disabled=v;
@@ -1259,6 +1356,7 @@ async function load(data){
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
   if(reset)orthogonalProject=null;
   project=data;
+  bindCorridor(data);
   setupLockedLayout(data);
   resetNorthMove();
   resetPickedInterior();
@@ -4258,6 +4356,7 @@ $("plan-form").addEventListener("submit",async e=>{
       entryProposal?`Close the ${op.from_side} entrance and open the ${op.to_side} entrance through ${result.preview.entry.room}.`:
       frameProposal?`Add a timber grid to ${op.openings.join(" and ")} on the ${op.wall} wall.`:
       result.summary||`${op.opening} centerline: ${editMmFormat.format(op.from_mm)} → ${editMmFormat.format(op.to_mm)} mm.`;
+    $("chat-draft-heading").textContent=`Proposed change · Not saved · Based on revision ${sourceRevision}`;
     $("instruction-preview").hidden=false;
     if(newPartition){
       const list=$("preview-members"), mm=n=>briefFormat.format(n)+" mm";
@@ -4444,10 +4543,44 @@ $("plan-form").addEventListener("submit",async e=>{
       $("instruction-preview").scrollIntoView({block:"nearest"});
   }
 });
+function savedChatReceipt(base,saved){
+  if(saved.id!==base.id||saved.revision!==base.revision+1||
+     project?.id!==saved.id||project.revision!==saved.revision||isHistorical(project))return;
+  chatSay(`Saved as revision ${saved.revision}. `);
+  if($("compare-tools").hidden)return;
+  const button=document.createElement("button");
+  button.type="button";
+  button.id="chat-compare-save";
+  button.textContent=`Compare revisions ${base.revision} → ${saved.revision}`;
+  $("chat-status").append(button);
+  const current=()=>button.isConnected&&!busy&&!reviewedChat&&!snapshotReview&&!courtyardReview&&
+    project?.id===saved.id&&project.revision===saved.revision&&!isHistorical(project);
+  button.addEventListener("click",async()=>{
+    if(!current()||button.disabled)return;
+    button.disabled=true;
+    try{
+      const ready=await showInspector("history");
+      if(!current()||historyPanel.hidden)return;
+      if(!ready||Number(compareFrom.value)!==base.revision||Number(compareTo.value)!==saved.revision){
+        chatSay("Saved. Check History and select both revisions before comparing.");
+        return;
+      }
+      $("compare-tools").open=true;
+      compareFrom.scrollIntoView({block:"nearest"});
+      compareFrom.focus({preventScroll:true});
+      $("compare-form").requestSubmit();
+    }finally{button.disabled=false;}
+  });
+}
 $("chat-save").addEventListener("click",async()=>{
   if(busy||!project||!reviewedChat||isHistorical(project)||snapshotReview)return;
   setBusy(true);chatSay("Saving this revision…");
-  try{await load(await commitReviewedChat());chatSay("Saved to this project.");}
+  const base={id:project.id,revision:project.revision};
+  try{
+    const saved=await commitReviewedChat();
+    await load(saved);
+    savedChatReceipt(base,saved);
+  }
   catch(error){clearChatProposal();chatSay(error.message,true);}
   finally{setBusy(false);}
 });

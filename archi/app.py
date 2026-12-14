@@ -80,6 +80,7 @@ SIX_DXF_ENABLED=False
 SIX_A3_ENABLED=False
 SIX_IFC_ENABLED=False
 LOCKED_LAYOUT_ENABLED=False
+CORRIDOR_PREVIEW_ENABLED=False
 NORTH_COMPOSER_ENABLED=False
 SIX_SUGGESTION_ENABLED=False
 SIX_SAVE_APPROVALS=six_authority.Leases()
@@ -260,6 +261,11 @@ def capabilities(revision):
             response["project_features"]["oriented_wing_review"]=wing_review
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))
+    if CORRIDOR_PREVIEW_ENABLED:
+        from locked_corridor_preview import capability as corridor_capability
+        corridor_cap=corridor_capability(response)
+        if corridor_cap:
+            response.setdefault("project_features",{})["locked_corridor_preview"]=corridor_cap
     if LOCKED_LAYOUT_ENABLED:
         from locked_layout_preview import capability as locked_layout_capability
         layout_cap=locked_layout_capability(response)
@@ -1921,10 +1927,18 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-layout-preview|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
+        if action=="locked-corridor-preview":
+            if not CORRIDOR_PREVIEW_ENABLED or method!="POST":raise FileNotFoundError
+            if u.query:raise InputError("Send only the three measured bays.")
+            from locked_corridor_preview import review as corridor_review
+            body=self.get_json(unique_keys=True,limit=4096)
+            with LOCK:
+                result=corridor_review(self.server.data,pid,body)
+            self.json(result);return
         if action=="locked-layout-preview":
             if not LOCKED_LAYOUT_ENABLED or method!="POST":raise FileNotFoundError
             if u.query:raise InputError("Send only the explicit layout measurements.")
@@ -2457,7 +2471,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self): self.handle_request("POST")
 
 def main():
-    global LOCKED_LAYOUT_ENABLED,NORTH_SIX_ENABLED,SIX_SAVE_ENABLED,NORTH_COMPOSER_ENABLED,SIX_SUGGESTION_ENABLED,SIX_DXF_ENABLED,SIX_A3_ENABLED,SIX_IFC_ENABLED
+    global CORRIDOR_PREVIEW_ENABLED,LOCKED_LAYOUT_ENABLED,NORTH_SIX_ENABLED,SIX_SAVE_ENABLED,NORTH_COMPOSER_ENABLED,SIX_SUGGESTION_ENABLED,SIX_DXF_ENABLED,SIX_A3_ENABLED,SIX_IFC_ENABLED
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--host",choices=["127.0.0.1","localhost"],default="127.0.0.1")
     p.add_argument("--port",type=int,default=8765)
@@ -2466,6 +2480,8 @@ def main():
                    help="Enable the private measured six-room Save; loopback only.")
     p.add_argument("--enable-six-room-ifc",action="store_true",
                    help="Enable IFC4 concept export only for original terminal six-room saves (requires IfcOpenShell).")
+    p.add_argument("--enable-locked-corridor-preview",action="store_true",
+                   help="Preview one precisely measured three-room corridor in an eligible locked shell.")
     p.add_argument("--enable-locked-layout-preview",action="store_true",
                    help="Preview a measured two-room divider on a newly locked rectangular brief.")
     p.add_argument("--enable-six-room-plan-a3",action="store_true",
@@ -2482,6 +2498,7 @@ def main():
     NORTH_SIX_ENABLED=args.enable_six_room_north_move
     SIX_SAVE_ENABLED=args.enable_measured_composite_save
     SIX_IFC_ENABLED=args.enable_six_room_ifc
+    CORRIDOR_PREVIEW_ENABLED=args.enable_locked_corridor_preview
     LOCKED_LAYOUT_ENABLED=args.enable_locked_layout_preview
     SIX_A3_ENABLED=args.enable_six_room_plan_a3
     SIX_DXF_ENABLED=args.enable_six_room_plan_dxf

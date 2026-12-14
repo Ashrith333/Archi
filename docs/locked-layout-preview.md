@@ -19,4 +19,4 @@ With app native dependencies and Playwright installed, run from the checkout roo
     export ARCHI_CHROMIUM=/absolute/path/to/chrome-headless-shell
     python tests/locked_layout_browser_check.py "$(mktemp -d)" --browser
 
-The browser proof uses a fresh local temporary synthetic store and launches its own loopback server. Omit --browser to run HTTP checks only. Keep test output separate from the repository. This candidate still needs a complete integration and regression gate.
+The browser proof uses a fresh local temporary synthetic store and launches its own loopback server. Omit --browser to run HTTP checks only. Keep test output separate from the repository. The browser proof supplements the full integration and regression suite.

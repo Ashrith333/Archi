@@ -34,7 +34,7 @@ remove the partition to create another saved revision. See the
 python -m unittest discover -s tests -v
 ```
 
-For the synthetic measured-courtyard engineering gate, see [local developer acceptance](docs/courtyard-local-acceptance.md).
+For the synthetic measured-courtyard engineering gate, see [local developer acceptance](docs/courtyard-local-acceptance.md). For full workflow oracles and scope, see the [integration ledger](docs/integration-ledger.md).
 
 ## Scope
 
