@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 from hashlib import sha256
 import os, sys, subprocess
 import fitz
+from a101_layout_reader import entities
 from playwright.sync_api import sync_playwright, expect
 from v4_shift_browser import ROOT, DOORS, MOVE, drawing, TIMEOUT
 
@@ -35,11 +36,59 @@ def check(browser,root,pid,width,out):
     page.on("pageerror",lambda e:errors.append(str(e)))
     page.on("request",lambda r:errors.append("Unexpected POST") if r.method=="POST" else None)
     page.add_init_script("""document.addEventListener("pointerdown",e=>{
-        if(e.target.closest("#sheet-single-download"))window.lastInput=e.isTrusted&&e.pointerType;
+        if(e.target.closest("#sheet-single-download,#a101-layout-download"))window.lastInput=e.isTrusted&&e.pointerType;
     },true)""")
     el=page.locator
     def click(s):
         (el(s).tap if touch else el(s).click)()
+    def get_layout(n,ortho=False):
+        variant="orthogonal/" if ortho else ""
+        link=el("#a101-layout-download")
+        expect(link).to_have_attribute("href",f"/api/projects/{pid}/drawings/{variant}A101.dxf?revision={n}")
+        expect(el("#sheet-image")).to_be_visible()
+        link.scroll_into_view_if_needed()
+        assert page.evaluate("innerWidth===document.documentElement.scrollWidth")
+        page.evaluate("window.lastInput=null")
+        with page.expect_download() as event:
+            click("#a101-layout-download")
+        assert page.evaluate("window.lastInput")==("touch" if touch else "mouse")
+        d=event.value
+        suffix="-orthogonal" if ortho else ""
+        assert d.suggested_filename==f"archi-A101-r{n}{suffix}-a3-layout.dxf"
+        filename=out/f"{width}-{d.suggested_filename}"
+        d.save_as(filename)
+        rows=list(entities(filename.read_bytes()))
+        assert sum(t[8]==["A101_CUT"] for _,t in rows)==1+ortho
+        vp,=[t for k,t in rows if k=="VIEWPORT" and t[8]==["A101_VIEWPORT"]]
+        assert float(vp[45][0])/float(vp[41][0])==50
+        assert (float(vp[12][0]),float(vp[22][0]))==(4500,3250)
+        # Project every model-space polyline through the downloaded viewport,
+        # not through a hardcoded PDF origin. Match the selected vector sheet.
+        scale=float(vp[41][0])/float(vp[45][0])
+        x=float(vp[10][0])-scale*float(vp[12][0])
+        y=float(vp[20][0])-scale*float(vp[22][0])
+        prefix="ortho-" if ortho else ""
+        with fitz.open(out/f"{prefix}{width}-archi-A101-r{n}.pdf") as pdf:
+            page_pdf=pdf[0]
+            rects=[r["rect"] for r in page_pdf.get_drawings() if r["fill"] is not None]
+            expected=[(r.x0,page_pdf.rect.height-r.y1,r.x1,page_pdf.rect.height-r.y0) for r in rects]
+            for kind,t in rows:
+                if t.get(67)==["1"]:
+                    continue
+                assert kind=="LWPOLYLINE" and t[70]==["1"]
+                xs=[(x+float(v)*scale)*72/25.4 for v in t[10]]
+                ys=[(y+float(v)*scale)*72/25.4 for v in t[20]]
+                box=(min(xs),min(ys),max(xs),max(ys))
+                match,=[r for r in expected if all(abs(a-b)<.003 for a,b in zip(r,box))]
+                expected.remove(match)
+            assert not expected
+        center=3250 if n==5 else 3000
+        bodies=sorted((min(map(float,t[10])),max(map(float,t[10])),
+                       min(map(float,t[20])),max(map(float,t[20])))
+                      for k,t in rows if t[8]==["ARCHI_PARTITION_P26"])
+        assert bodies==[(200,3205,center-60,center+60),(4105,8800,center-60,center+60)]
+        assert f"ARCHI / REV {n} / A3" in [" ".join(t[1][0].split()) for k,t in rows if k=="TEXT"]
+        print("PASS",width,"A101 CAD",n,variant,sha256(filename.read_bytes()).hexdigest(),flush=True)
     def get(sid,n,ortho=False):
         path="/api/projects/"+pid+"/drawings/"+("orthogonal/" if ortho else "")+sid+".pdf?revision="+str(n)
         link=el("#sheet-single-download")
@@ -55,7 +104,8 @@ def check(browser,root,pid,width,out):
         assert page.evaluate("window.lastInput")==("touch" if touch else "mouse")
         d=event.value
         assert d.suggested_filename==f"archi-{sid}-r{n}.pdf",d.suggested_filename
-        filename=out/f"{width}-{d.suggested_filename}"
+        prefix="ortho-" if ortho and sid=="A101" else ""
+        filename=out/f"{prefix}{width}-{d.suggested_filename}"
         d.save_as(filename)
         with fitz.open(filename) as pdf:
             assert len(pdf)==1
@@ -78,8 +128,14 @@ def check(browser,root,pid,width,out):
         expect(el("#revision")).to_have_attribute("data-revision","5")
         click("#workspace-sheets")
         get("A101",5)
+        get_layout(5)
         click("#sheet-orthogonal")
         get("A302",5,True)
+        expect(el("#a101-layout-download")).to_be_hidden()
+        assert el("#a101-layout-download").get_attribute("href") is None
+        click('#sheet-list button[data-sheet="A101"]')
+        get("A101",5,True)
+        get_layout(5,True)
         click("#sheet-orthogonal")
         expect(el("#sheet-single-download")).to_contain_text("A101")
         click("#open-history")
@@ -87,6 +143,7 @@ def check(browser,root,pid,width,out):
         expect(el("#revision")).to_have_attribute("data-revision","4")
         click("#workspace-sheets")
         get("A101",4)
+        get_layout(4)
         assert not errors,errors
     except Exception:
         page.screenshot(path=out/f"error-{width}.png")

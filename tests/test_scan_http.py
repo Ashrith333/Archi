@@ -115,3 +115,107 @@ class ScanHttp(unittest.TestCase):
             self.assertEqual(worker.call_count,2)
         raw,_=self.request(path,b"not a PDF",media="application/pdf",status=422)
         self.assertNotIn(b"not a PDF",raw)
+
+    def _delivery_barrier(self, first_status, *, read_error=False):
+        # Hold the first handler after its complete Content-Length has been
+        # delivered. The next client must not depend on handler teardown.
+        path = scan_http.PREVIEW
+        sent, resume, finished = (threading.Event() for _ in range(3))
+        send = app.Handler.send_bytes
+        read = scan_http._body
+        def parked(handler, *args, **kwargs):
+            send(handler, *args, **kwargs)
+            if handler.headers.get("X-Test-Park") == "1":
+                sent.set()
+                try:
+                    resume.wait(20)
+                finally:
+                    finished.set()
+        def body(handler, length):
+            data = read(handler, length)
+            if read_error and handler.headers.get("X-Test-Park") == "1":
+                raise OSError("synthetic read failure")
+            return data
+        with patch.object(app.Handler, "send_bytes", parked), patch.object(scan_http, "_body", body):
+            try:
+                raw, headers = self.request(path, source(turn=90) if first_status==200 else b"bad",
+                                            media="application/pdf", status=first_status,
+                                            extra=(("X-Test-Park", "1"),))
+                self.assertTrue(sent.wait(5))
+                if first_status==200:
+                    self.assertEqual(headers["Content-Type"], "image/png")
+                    self.assertEqual(headers["X-Archi-Scan-Rotation"], "90")
+                    self.assertTrue(raw.startswith(b"\x89PNG"))
+                elif read_error:
+                    self.assertIn(b"Incomplete request", raw)
+                else:
+                    self.assertIn(b"Cannot verify", raw)
+                with patch.object(scan_http, "preview_scan",
+                                  side_effect=scan_http.PreviewWorkerError("private")) as worker:
+                    refused,_ = self.request(path, b"next", media="application/pdf", status=422)
+                    worker.assert_called_once_with(b"next")
+                    self.assertNotIn(b"private", refused)
+                self.assertFalse(finished.is_set(), "handler escaped the delivery barrier")
+            finally:
+                resume.set()
+                if sent.is_set():
+                    self.assertTrue(finished.wait(5))
+
+    def test_refused_preview_delivery_releases_processor(self):
+        self._delivery_barrier(422)
+
+    def test_complete_preview_delivery_releases_processor(self):
+        self._delivery_barrier(200)
+
+    def test_read_failure_delivery_releases_processor(self):
+        self._delivery_barrier(422, read_error=True)
+
+    def test_active_processor_still_refuses_parallel_upload(self):
+        from concurrent.futures import ThreadPoolExecutor
+        entered, resume = threading.Event(), threading.Event()
+        def busy(data):
+            entered.set()
+            resume.wait(20)
+            raise scan_http.PreviewWorkerError("private")
+        with patch.object(scan_http, "preview_scan", side_effect=busy) as worker, ThreadPoolExecutor(1) as pool:
+            first = pool.submit(self.request, scan_http.PREVIEW, b"first", media="application/pdf", status=422)
+            try:
+                self.assertTrue(entered.wait(5))
+                raw,_ = self.request(scan_http.PREVIEW, b"other", media="application/pdf", status=503)
+                self.assertIn(b"Another scan is in progress", raw)
+                worker.assert_called_once_with(b"first")
+            finally:
+                resume.set()
+            self.assertNotIn(b"private", first.result()[0])
+
+    def test_short_read_timeout_worker_fault_and_disconnect_leave_one_slot(self):
+        from email.message import Message
+        from unittest.mock import Mock
+        for fault in ("eof", "timeout", "worker"):
+            with self.subTest(fault=fault):
+                h = Mock(path=scan_http.PREVIEW, headers=Message(), server=self.server)
+                h.headers["Host"] = self.origin.split("//")[1]
+                h.headers["Content-Type"] = "application/pdf"
+                h.headers["Content-Length"] = "3"
+                def read(_):
+                    self.assertFalse(scan_http._SLOT.acquire(blocking=False))
+                    if fault == "timeout":
+                        raise TimeoutError("private")
+                    return b"" if fault == "eof" else b"bad"
+                h.rfile.read1.side_effect = read
+                def disconnected(payload, status):
+                    self.assertEqual(status, 503 if fault == "worker" else 422)
+                    self.assertNotIn("private", payload["error"])
+                    self.assertTrue(scan_http._SLOT.acquire(blocking=False))
+                    scan_http._SLOT.release()
+                    raise BrokenPipeError
+                h.json.side_effect = disconnected
+                with patch.object(scan_http, "preview_scan", side_effect=RuntimeError("private")) as worker:
+                    with self.assertRaises(BrokenPipeError):
+                        scan_http.serve(h, "POST", h.path, app.APP)
+                    self.assertEqual(worker.call_count, int(fault == "worker"))
+                self.assertTrue(scan_http._SLOT.acquire(blocking=False))
+                try:
+                    self.assertFalse(scan_http._SLOT.acquire(blocking=False))
+                finally:
+                    scan_http._SLOT.release()

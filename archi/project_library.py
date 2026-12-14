@@ -432,16 +432,27 @@ def _pair_base(project,pid):
     return raw
 
 
-def pair_head(root,pid):
+def pair_head(root,pid,*,center=False):
     _require_id(pid)
     try:
         with _root(root) as store, _directory(pid,store) as project:
-            v4_chain._same(_current(project),5)
-            prior=_pair_base(project,pid)
-            v4_chain._same(_current(project),5)
+            n=6 if center else 5
+            v4_chain._same(_current(project),n)
+            prior=_center_base(project,pid) if center else _pair_base(project,pid)
+            v4_chain._same(_current(project),n)
             return prior
     except (KeyError,ValueError,TypeError,IndexError,AttributeError,OverflowError,RecursionError) as exc:
+        if center:
+            raise InputError("Center a doorway immediately after the locked revision 6 pair.") from exc
         raise InputError("A locked revision 5 spanning shift and exact prior doorway history are required.") from exc
+
+
+def _center_base(project,pid):
+    prior=_v4_raw(project,6)
+    if prior["operation"]["type"]!=v4_door_pair.PAIR:
+        raise InputError("Review a saved doorway pair before centering.")
+    verify_pair(_pair_base(project,pid),prior)
+    return prior
 
 
 def verify_pair(base,row):
@@ -458,7 +469,11 @@ def _v4_reference(project,pid,n):
     row=_v4_raw(project,n)
     v4_chain._same([row["id"],row["revision"]],[pid,n])
     kind=row["operation"]["type"]
-    if kind==v4_door_pair.PAIR:
+    if kind==v4_door_pair.CENTER:
+        if n!=7:
+            raise _BadRecord("Invalid midpoint revision.")
+        verify_pair(_center_base(project,pid),row)
+    elif kind==v4_door_pair.PAIR:
         if n!=6:
             raise _BadRecord("Invalid pair revision.")
         verify_pair(_pair_base(project,pid),row)
@@ -480,7 +495,7 @@ def _v4_guard_ordinary(prev,row,*,restore_from=None):
         v4_chain._same([row["id"],row["revision"]],[prev["id"],prev["revision"]+1])
         op=row["operation"]
         tag=op["type"]
-        v4_door_pair.require(tag not in (v4_host_shift.TYPE,v4_door_pair.PAIR),"Typed path required.")
+        v4_door_pair.require(tag not in (v4_host_shift.TYPE,v4_door_pair.PAIR,v4_door_pair.CENTER),"Typed path required.")
         if tag=="restore":
             v4_chain._same([restore_from["id"],restore_from["revision"]],[row["id"],op["restored_from"]])
             v4_chain._same(restore_from["model"],row["model"])
@@ -574,7 +589,11 @@ def _manifest(project, pid, n, *, include_provenance=False, wrapped=None):
                         or set(proof["partition_global_ids"])!={parts[0]["id"]}
                         or set(proof["partition_opening_global_ids"])!={parts[0]["doorway"]["id"]}):
                     raise _BadRecord("Imported IFC partition source identities disagree with the first authored model.")
-        if doc["operation"].get("type")==v4_door_pair.PAIR:
+        if doc["operation"].get("type")==v4_door_pair.CENTER:
+            if wrapped is not None or n!=7 or _current(project)<n:
+                raise _BadRecord("Invalid doorway midpoint history.")
+            operation=verify_pair(_center_base(project,pid),doc)
+        elif doc["operation"].get("type")==v4_door_pair.PAIR:
             if wrapped is not None or n!=6 or _current(project)<n:
                 raise _BadRecord("Invalid attached doorway history.")
             operation=verify_pair(_pair_base(project,pid),doc)

@@ -91,3 +91,25 @@ test("door markers preserve both jamb spans, follow the toggle and never survive
   h.view.revision++;
   assert.deepEqual(marks(true),[]);
 });
+
+test("single midpoint review checks exact host, station, CAD layer and R6 parent",()=>{
+  function centered(){
+    const h=pairFixture();
+    h.o.type="v4_door_center";
+    h.view.operation={type:"v4_door_pair"};
+    h.o.base_revision=h.view.revision=h.result.revision=h.result.preview.base_revision=6;
+    const p=h.view.model.partitions[1];
+    p.doorway.center=4900;p.start=3310;p.end=6300;
+    h.steps.shift();h.meshes.shift();
+    Object.assign(h.steps[0],{from_mm:4900,to_mm:4805,delta_mm:-95});
+    h.result.preview.changes=[{layer:"partition_p27",status:"modified"}];
+    return h;
+  }
+  const h=centered();
+  assert.deepEqual([...h.read()],["1. D66 on P27: 95 mm south · Y 4900 → 4805 mm"]);
+  assert.deepEqual([...s.v4DoorPairMarks(h.result,h.view,true)[0].mid],[6250,4805,0]);
+  for(const edit of [x=>x.view.model.partitions[1].start++,x=>x.view.operation.type="restore",
+      x=>x.result.preview.changes[0].layer="partition_p26",x=>x.steps.push(x.steps[0])]){
+    const x=centered();edit(x);assert.throws(x.read,/midpoint/);
+  }
+});

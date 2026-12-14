@@ -120,6 +120,75 @@ def propose(verified_head,text):
     return _project(verified_head,parse(text))
 
 
+CENTER="v4_door_center"
+_POLITE=r"(?:(?:can|could|would) you )?(?:please )?"
+_HOST=r"(?:the )?(?:(?:partition|divider) (P[0-9]{1,4})|(east-west|north-south|spanning|branch|shorter|longer) (?:partition|divider))"
+_DOOR=r"(?:the )?(?:doorway|door)"
+_CENTER_PATTERNS=tuple(re.compile(_POLITE+expr+r"[.?]?",FLAGS) for expr in (
+    r"cent(?:er|re) "+_DOOR+r" (?:on|in) "+_HOST,
+    r"(?:put|place|move) "+_DOOR+r" (?:in|at|to) the (?:middle|cent(?:er|re)) of "+_HOST,
+    r"(?:put|place|move) (?:"+_DOOR+r" )?(D[0-9]{1,4}) (?:in|at|to) the (?:middle|cent(?:er|re)) of its (?:wall|partition|divider)",
+    r"cent(?:er|re) (?:"+_DOOR+r" )?(D[0-9]{1,4})",
+))
+
+
+def center_request(text):
+    """One complete command. Never infer from selection or previous clause order."""
+    if type(text) is str and len(text)<=200 and text.isascii() and text.isprintable():
+        for rule in _CENTER_PATTERNS:
+            if m:=rule.fullmatch(text.strip()):
+                return next(value.lower() for value in m.groups() if value)
+    # Reserve explicit centering language so extra clauses can never fall
+    # through to a different editing grammar. Do not consume "centerline".
+    if (type(text) is str and re.match(_POLITE+r"(?:cent(?:er|re)|put|move|place|shift)\b",text.strip(),FLAGS)
+            and re.search(r"\b(?:cent(?:er|re)|middle)\b",text,FLAGS)
+            and re.search(r"\b(?:D[0-9]+|door(?:way)?s?|it)\b",text,FLAGS)):
+        raise InputError("Name just one interior doorway, for example Center D65.")
+    return None
+
+
+def center(head,target):
+    """Only after project_library has replayed the locked R6 pair in full."""
+    op=head["operation"]
+    require(type(head["revision"]) is int and head["revision"]==6
+            and head["policy"].get("exterior_locked") is True
+            and head["source"]["kind"]=="dxf" and head["source"]["dxf"]["profile"]=="ARCHI ENVELOPE V4"
+            and op["type"]==PAIR and op["request_sha256"]==ordered_request(op),
+            "Center one interior doorway after the saved pair in revision 6.")
+    main,branch=parts=_parts(head["model"])
+    def matches(p):
+        length=p["end"]-p["start"]
+        other=branch if p is main else main
+        if target=="shorter":return length<other["end"]-other["start"]
+        if target=="longer":return length>other["end"]-other["start"]
+        return target in (p["id"].lower(),p["doorway"]["id"].lower(),p["topology"],
+                          "east-west" if p["axis"]=="x" else "north-south")
+    choices=[p for p in parts if matches(p)]
+    require(len(choices)==1,"Name one interior door or partition, for example Center D65.")
+    p=choices[0]
+    door=p["doorway"]
+    start=door["center"]
+    stop=(p["start"]+p["end"])/2
+    require(stop.is_integer(),"The midpoint falls between whole millimetres. No rounding was applied.")
+    require(stop!=start,"This doorway is already centered.")
+    require(abs(stop-start)<=5000,"The midpoint is more than 5 m away.")
+    if p is main:
+        lo=min(start,stop)-door["width"]/2
+        hi=max(start,stop)+door["width"]/2
+        mid,half=branch["centerline"],branch["thickness"]/2
+        require(hi<mid-half or lo>mid+half,"Centering would cross the attached partition.")
+    result=deepcopy(head["model"])
+    next(q for q in result["partitions"] if q["id"]==p["id"])["doorway"]["center"]=stop
+    _parts(result)
+    step=dict(partition_id=p["id"],opening=door["id"],axis=p["axis"],from_mm=start,
+              to_mm=stop,delta_mm=int(stop-start))
+    op=dict(type=CENTER,origin="chat",schema=1,base_revision=6,base_sha256=digest(head),steps=[step])
+    op["request_sha256"]=ordered_request(op)
+    exchange=int(min(abs(stop-start),door["width"])*p["thickness"]*door["height"])
+    layers={"partition_"+p["id"].lower():dict(added_mm3=exchange,removed_mm3=exchange)}
+    return dict(operation=op,model=result,layers=layers)
+
+
 def replay(verified_parent,stored):
     """Archive guard: compare entire typed successor, not just operation name.
     Assumes immutable source and registry, and export_all's 7-solid check shape.
@@ -127,10 +196,14 @@ def replay(verified_parent,stored):
     """
     try:
         op=stored["operation"]
-        require(op["type"]==PAIR and type(op["steps"]) is list and len(op["steps"])==2,
-                "Expected both attached doorway moves.")
-        req=[(s["opening"],s["axis"],s["delta_mm"]) for s in op["steps"]]
-        candidate=_project(verified_parent,req)
+        if op["type"]==CENTER:
+            require(type(op["steps"]) is list and len(op["steps"])==1,"Expected one centered doorway.")
+            candidate=center(verified_parent,op["steps"][0]["opening"].lower())
+        else:
+            require(op["type"]==PAIR and type(op["steps"]) is list and len(op["steps"])==2,
+                    "Expected both attached doorway moves.")
+            req=[(s["opening"],s["axis"],s["delta_mm"]) for s in op["steps"]]
+            candidate=_project(verified_parent,req)
         checks=stored["checks"]
         volume=checks["volume_mm3"]
         require(type(volume) is float and abs(volume-verified_parent["checks"]["volume_mm3"])<0.01,
@@ -140,7 +213,7 @@ def replay(verified_parent,stored):
         require(packed(stored)==packed(expected),"The saved edit does not replay exactly.")
         return expected
     except (KeyError,IndexError,TypeError,ValueError,OverflowError,AttributeError,RecursionError) as exc:
-        raise InputError("Invalid saved doorway pair.") from exc
+        raise InputError("Invalid saved doorway edit.") from exc
 
 
 def check_delta(proposal,delta):
@@ -150,11 +223,15 @@ def check_delta(proposal,delta):
     names=["partition_"+s["partition_id"].lower() for s in steps]
     expected=proposal["layers"]
     shell={"south","north","west","east","slab"}
-    require(len(set(names))==2 and set(names)==expected.keys()
-            and len({s["opening"] for s in steps})==2 and len(delta["layers"])==7,
+    count=1 if proposal["operation"]["type"]==CENTER else 2
+    require(len(steps)==len(set(names))==count and set(names)==expected.keys()
+            and len({s["opening"] for s in steps})==count and len(delta["layers"])==7,
             "Invalid doorway comparison.")
     rows={r["layer"]:dict(r,method=delta["method"]) for r in delta["layers"]}
-    require(rows.keys()==shell|set(names),"Expected exactly seven distinct CAD layers.")
+    if count==1:
+        parts=_parts(proposal["model"])
+        shell.update("partition_"+p["id"].lower() for p in parts)
+    require(len(rows)==7 and rows.keys()==shell|set(names),"Expected exactly seven distinct CAD layers.")
     for name,row in rows.items():
         edited=name in expected
         values=expected[name] if edited else dict(added_mm3=0,removed_mm3=0)

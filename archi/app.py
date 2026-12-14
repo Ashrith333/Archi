@@ -524,8 +524,8 @@ def read_rev(project,n):
     except FileNotFoundError: raise FileNotFoundError("Revision not found.") from None
 
 def commit(project,draft,*,pair_review=None):
-    if (draft["operation"]["type"]==v4_door_pair.PAIR)!=(pair_review is not None):
-        raise InputError("A doorway pair needs its own explicit signed review.")
+    if (draft["operation"]["type"] in (v4_door_pair.PAIR,v4_door_pair.CENTER))!=(pair_review is not None):
+        raise InputError("This doorway edit needs its own explicit signed review.")
     n=draft["revision"]
     if n>1 and draft.get("source",{}).get("kind")=="ifc":
         prior=read_rev(project,n-1)["source"]
@@ -608,7 +608,7 @@ def commit(project,draft,*,pair_review=None):
             base=v4_chain.verified_head(project.parent,project.name,n-1)
             verify_v4_shift(base,draft)
         if pair_review is not None:
-            # One staged revision only. Re-read the pinned R5, verify the exact
+            # One staged revision only. Re-read the pinned parent, verify the exact
             # instruction again after export and refuse any staged divergence.
             line,token=pair_review
             prior,expected,_=review_pair(project.parent,project.name,line,token,apply=True)
@@ -953,14 +953,16 @@ def chat_geometry_preview(base, candidate, operation, revision):
 
 
 def review_pair(root,pid,line,supplied,*,apply):
-    prior=pair_head(root,pid)
-    proposal=v4_door_pair.propose(prior,line)
+    target=v4_door_pair.center_request(line)
+    prior=pair_head(root,pid,center=bool(target))
+    proposal=v4_door_pair.center(prior,target) if target else v4_door_pair.propose(prior,line)
+    domain="v4-door-center-v1" if target else "v4-door-pair-v1"
     validate(proposal["model"])
-    token=chat_token(pid,5,line,proposal["operation"],
-                     review_models=["v4-door-pair-v1",prior,proposal])
+    token=chat_token(pid,prior["revision"],line,proposal["operation"],
+                     review_models=[domain,prior,proposal])
     if apply and (type(supplied) is not str or not re.fullmatch("[0-9a-f]{64}",supplied)
                   or not hmac.compare_digest(token,supplied)):
-        raise InputError("Review both doorway moves together on this project and revision.")
+        raise InputError("Review this exact doorway change on the current project and revision.")
     return prior,proposal,token
 
 
@@ -969,12 +971,13 @@ def v4_pair_preview(base,proposal):
     before,after=solids(base),solids(proposal["model"])
     if before.keys()!=after.keys() or len(after)!=7:
         raise InputError("Unexpected layers in the locked project.")
-    delta=compare_revisions(before,after,from_revision=5,to_revision=5)
+    n=proposal["operation"]["base_revision"]
+    delta=compare_revisions(before,after,from_revision=n,to_revision=n)
     changes=v4_door_pair.check_delta(proposal,delta)
     meshes=mesh_data({row["layer"]:after[row["layer"]] for row in changes})
     if [(m["name"],m["layer"]) for m in meshes]!=[(r["layer"],r["layer"]) for r in changes]:
-        raise InputError("The two review meshes must match the two measured changes.")
-    return dict(base_revision=5,layer_id=changes[0]["layer"],units="mm",mesh=meshes[0],meshes=meshes,
+        raise InputError("The review meshes must match the measured changes.")
+    return dict(base_revision=n,layer_id=changes[0]["layer"],units="mm",mesh=meshes[0],meshes=meshes,
                 change={k:v for k,v in changes[0].items() if k!="layer"},changes=changes)
 
 
@@ -1455,17 +1458,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def move_pair(self,pid,project,body,apply):
         # chat_edit has already checked the current pointer under LOCK.
-        if body["revision"]!=5 or (apply and type(body["proposal_token"]) is not str):
+        n=body["revision"]
+        center=v4_door_pair.center_request(body["instruction"])
+        if center and n!=6:
+            raise InputError("Center one doorway immediately after the locked revision 6 pair.")
+        if apply and type(body["proposal_token"]) is not str:
+            raise InputError("Apply only an unchanged, reviewed proposal.")
+        if not center and n!=5:
             raise InputError("Review both doorway moves at the saved revision 5 partition shift.")
         line=body["instruction"]
         prior,proposal,token=review_pair(self.server.data,pid,line,body.get("proposal_token"),apply=apply)
         preview=v4_pair_preview(prior["model"],proposal)
         op=proposal["operation"]
         if not apply:
-            self.json(dict(id=pid,revision=5,operation=op,summary=operation_summary(op),
+            self.json(dict(id=pid,revision=n,operation=op,summary=operation_summary(op),
                            proposal_token=token,committed=False,preview=preview))
             return
-        draft=dict(prior,revision=6,model=proposal["model"],operation=op)
+        draft=dict(prior,revision=n+1,model=proposal["model"],operation=op)
         result=commit(project,draft,pair_review=(line,token))
         self.json(capabilities(result),201)
 
@@ -1511,7 +1520,7 @@ class Handler(BaseHTTPRequestHandler):
             if shift:=parse_v4_shift(instruction):
                 self.v4_shift(pid,project,body,shift,apply)
                 return
-            if v4_door_pair.requested(instruction):
+            if v4_door_pair.requested(instruction) or v4_door_pair.center_request(instruction):
                 self.move_pair(pid,project,body,apply)
                 return
             if compare_partition:=interior_options.request(instruction):
@@ -2085,7 +2094,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview(?:/step)?|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12])(?:\.pdf)?)?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4]))(?:\.pdf)?)?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview(?:/step)?|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/(?:orthogonal/)?A101\.dxf|/orthogonal(?:/A(?:101|30[12]|40[12])(?:\.pdf)?)?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4]))(?:\.pdf)?)?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -2348,9 +2357,10 @@ class Handler(BaseHTTPRequestHandler):
             if action=="drawings" or action and action.startswith("drawings/"):
                 self.no_get_body()
                 revision=open_revision_query(u.query)
-                single=action.endswith(".pdf")
+                layout=action.endswith("/A101.dxf")
+                single=layout or action.endswith(".pdf")
                 if single and revision is None:
-                    raise InputError("Select a saved revision for an individual sheet PDF.")
+                    raise InputError("Select a saved revision for an individual drawing.")
                 item=project_revision(self.server.data,pid,revision)
                 require_frame_output(item["model"],"drawing-set")
                 orthogonal=action.startswith("drawings/orthogonal")
@@ -2358,17 +2368,26 @@ class Handler(BaseHTTPRequestHandler):
                     self.json(gallery(pid,item["revision"],item["model"],context_for(item),orthogonal=orthogonal))
                 else:
                     with LOCK:
-                        sheet_id=action.rsplit("/",1)[1].removesuffix(".pdf")
+                        sheet_id="A101" if layout else action.rsplit("/",1)[1].removesuffix(".pdf")
                         items=sheet_index(item["model"],context_for(item),orthogonal=orthogonal)
                         if sheet_id not in dict(items):
                             raise FileNotFoundError("Drawing sheet not found.")
+                        if layout and (item["revision"]!=revision or item["model"].get("window_assemblies")):
+                            raise InputError("Select a saved unframed rectangular plan for an A101 CAD layout.")
                         pdf=drawing_set_bytes(item,orthogonal=orthogonal)
                         if single:
                             from single_sheet import extract_sheet
                             data=extract_sheet(pdf,sheet_id,items,revision)
+                            if layout:
+                                from a101_layout import export_layout
+                                data=export_layout(item["model"],revision,data,orthogonal=orthogonal)
                         else:
                             data=render_sheet_png(pdf,sheet_id,items)
-                    if single:
+                    if layout:
+                        variant="-orthogonal" if orthogonal else ""
+                        name=f"archi-A101-r{revision}{variant}-a3-layout.dxf"
+                        self.send_bytes(data,"application/dxf",headers={"Content-Disposition":f'attachment; filename="{name}"'})
+                    elif single:
                         name=f"archi-{sheet_id}-r{revision}.pdf"
                         self.send_bytes(data,"application/pdf",headers={"Content-Disposition":f'attachment; filename="{name}"'})
                     else:

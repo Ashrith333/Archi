@@ -3,6 +3,7 @@ from urllib.request import urlopen
 import unittest
 
 import fitz
+from a101_layout_reader import entities
 import test_dxf_tee_divider as tee
 import test_courtyard_workflow as courtyard
 
@@ -44,7 +45,24 @@ class SheetDownload(unittest.TestCase):
         before=self.snapshot()
         self.assertNotEqual(self.verify(at,"A101",1),self.verify(at,"A101",2))
         self.verify(at,"A302",2,True)
-        for suffix,status in (("A101.pdf",422),("A101.pdf?revision=1&revision=2",422),
+        for n,center,variant in ((1,4450,""),(2,4750,""),(2,4750,"orthogonal/")):
+            url=self.origin+at+f"/drawings/{variant}A101.dxf?revision={n}"
+            with urlopen(url,timeout=120) as r:
+                self.assertEqual(r.headers.get_content_type(),"application/dxf")
+                suffix="-orthogonal" if variant else ""
+                filename=f"archi-A101-r{n}{suffix}-a3-layout.dxf"
+                self.assertEqual(r.headers["Content-Disposition"],f'attachment; filename="{filename}"')
+                self.assertEqual(r.headers["Cache-Control"],"no-store")
+                rows=list(entities(r.read()))
+            spans=sorted((min(map(float,t[20])),max(map(float,t[20]))) for kind,t in rows
+                         if t[8]==["ARCHI_PARTITION_P18"] and kind=="LWPOLYLINE")
+            self.assertEqual(spans,[(2660,center-400),(center+400,5800)])
+            self.assertEqual(sum(t[8]==["A101_CUT"] for _,t in rows),2 if variant else 1)
+            self.assertIn(f"ARCHI / REV {n} / A3",[" ".join(t[1][0].split()) for k,t in rows if k=="TEXT"])
+        for suffix,status in (("A101.dxf",422),("A101.dxf?revision=3",404),
+                              ("A101.dxf?revision=1&revision=2",422),("A101.dxf?revision=2&layers=west",422),
+                              ("orthogonal/A302.dxf?revision=2",404),("A101.pdf.dxf?revision=1",404),
+                              ("A101.pdf",422),("A101.pdf?revision=1&revision=2",422),
                               ("A101.pdf?revision=2&layers=west",422),("A101.pdf?revision=3",404),
                               ("A302.pdf?revision=2",404),("A402.pdf?revision=2",404),
                               ("A101.pdf.pdf?revision=1",404),("C101.pdf?revision=1",404)):
@@ -67,4 +85,6 @@ class SheetDownload(unittest.TestCase):
         self.assertEqual(project["model"],review["model"])
         before=self.snapshot()
         self.verify("/api/projects/"+project["id"],"C101",1)
+        for sid in ("C101","A101"):
+            self.rejected("/api/projects/"+project["id"]+"/drawings/"+sid+".dxf?revision=1",None,404)
         self.assertEqual(before,self.snapshot())

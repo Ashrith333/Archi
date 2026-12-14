@@ -1,4 +1,4 @@
-"""Synthetic V4 UI acceptance. Run: python -B tests/v4_shift_browser.py OUTPUT_NEW_DIR [--pair]"""
+"""Synthetic V4 UI acceptance. Run: python -B tests/v4_shift_browser.py OUTPUT_NEW_DIR [--pair|--center]"""
 from pathlib import Path
 from copy import deepcopy
 import hashlib
@@ -9,7 +9,6 @@ import subprocess
 import sys
 import tempfile
 import ezdxf
-from playwright.sync_api import expect, sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
 MOVE="Move partition P26 250 mm north and keep doorway D65 on it."
@@ -36,7 +35,8 @@ def drawing():
         m.add_text(note,dxfattribs={**layer("ARCHI_NOTES"),"insert":(25,25+i*12),"height":3})
     buf=io.StringIO();d.write(buf);return buf.getvalue().encode("ascii")
 
-def exercise(browser,url,out,width,pair=False):
+def exercise(browser,url,out,width,pair=False,center=False):
+    from playwright.sync_api import expect
     touch=width==390
     ctx=browser.new_context(viewport={"width":width,"height":844 if touch else 950},is_mobile=touch,has_touch=touch)
     page=ctx.new_page();page.set_default_timeout(TIMEOUT)
@@ -208,14 +208,55 @@ def exercise(browser,url,out,width,pair=False):
             (out/f"pair-receipt-{width}.json").write_text(json.dumps(dict(width=width,trueTouchEmulation=touch,
                 posts=posts,taps=taps,captures=captures,previewCanvas=pair_pixels,centers=[3755,4900],
                 beforeDots=saved_dots,afterDots=moved_dots,revision=6,invalidStatus=bad.value.status,errors=errors)))
+            if center:
+                text="Could you centre the door on the longer divider?"
+                preview=plan(text,6)
+                assert preview["operation"]["type"]=="v4_door_center"
+                expect(el("#preview-members li")).to_have_text(["1. D65 on P26: 745 mm east · X 3755 → 4500 mm"])
+                expect(el("#chat-save")).to_have_text("Save centered doorway")
+                assert revision(6)==final
+                snap("center-unsaved")
+                def midpoint_dot(expected):
+                    actual=el("#geometry").evaluate("""c=>{
+                      const w=c.width,h=c.height,d=c.getContext("2d").getImageData(0,0,w,h).data;
+                      let count=0,x=0,y=0;
+                      for(let i=0;i<d.length;i+=4)if(d[i]===0&&d[i+1]===120&&d[i+2]===109&&d[i+3]===255){
+                        count++;x+=(i/4)%w+.5;y+=Math.floor(i/4/w)+.5;
+                      }
+                      const k=.74*Math.min(w,h)/Math.hypot(9000,6500);
+                      return [count,4500+(x/count-w/2)/k,3250-(y/count-h/2)/k];
+                    }""")
+                    count,x,y=actual
+                    assert count>100 and abs(x-expected)<12 and abs(y-3250)<12,actual
+                    return actual
+                after_dot=midpoint_dot(4500)
+                pixels=canvas()
+                hit("#preview-toggle")
+                before_dot=midpoint_dot(3755)
+                assert canvas()!=pixels
+                hit("#preview-toggle")
+                assert canvas()==pixels
+                centered=deepcopy(final)
+                centered["partitions"][0]["doorway"]["center"]=4500
+                assert save(7)==centered
+                expect(el("#chat-compare-save")).to_have_text("Compare revisions 6 → 7")
+                snap("center-saved")
+                page.reload()
+                assert revision(7)==centered and not errors,errors
+                assert ctx.request.get(at+"?revision=6",timeout=TIMEOUT).json()["model"]==final
+                assert posts[-2:]==["propose","apply"] and posts.count("apply")==6
+                (out/f"center-receipt-{width}.json").write_text(json.dumps(dict(width=width,
+                    trueTouchEmulation=touch,centers=[4500,4900],revision=7,errors=errors,
+                    before_dot=before_dot,after_dot=after_dot)))
     except Exception:
         page.screenshot(path=out/f"error-{width}.png",full_page=not touch,timeout=10000)
         raise
     finally:ctx.close()
 
 if __name__=="__main__":
+    from playwright.sync_api import expect, sync_playwright
     assert __debug__
-    assert sys.argv[2:] in ([],["--pair"])
+    assert sys.argv[2:] in ([],["--pair"],["--center"])
     out=Path(sys.argv[1]).resolve();out.mkdir()
     with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         store=Path(temp)/"projects";store.mkdir(mode=0o700)
@@ -226,7 +267,7 @@ if __name__=="__main__":
             assert origin.startswith("http://127.0.0.1:")
             expect.set_options(timeout=TIMEOUT)
             browser=pw.chromium.launch(executable_path=os.environ.get("ARCHI_CHROMIUM","/usr/bin/chromium"),timeout=TIMEOUT,args=["--no-sandbox"])
-            for width in (1440,390):exercise(browser,origin,out,width,pair="--pair" in sys.argv[2:])
+            for width in (1440,390):exercise(browser,origin,out,width,pair=bool(sys.argv[2:]),center="--center" in sys.argv[2:])
             browser.close()
         finally:
             server.terminate();server.wait(timeout=60)

@@ -81,33 +81,46 @@ def serve(handler, method, path, static):
             not re.fullmatch("[1-9][0-9]{0,7}", lengths[0]) or
             int(lengths[0]) > (MAX_INPUT if preview else 4096)):
         return error("Supply one PDF up to 8 MiB." if preview else "Supply one JSON request up to 4 KiB.")
-    if preview and not _SLOT.acquire(blocking=False):
-        return error("Another scan is in progress. Try again shortly.",503)
-    try:
+    if preview:
+        if not _SLOT.acquire(blocking=False):
+            return error("Another scan is in progress. Try again shortly.",503)
         try:
-            data = _body(handler, int(lengths[0]))
-        except (ValueError, OSError):
-            return error("Incomplete request. Send the entire input again.")
-        if preview:
-            try:
-                result = preview_scan(data)
-            except PreviewWorkerError:
-                return error("Cannot verify this scan. Use a single full-page raster PDF without overlays.")
-            except Exception:
-                return error("The local scan processor is unavailable.",503)
-            meta = {"X-Archi-Scan-" + key.replace("_","-").title():str(getattr(result,key))
-                    for key in ("source","width","height","rotation","display_width","display_height")}
-            return handler.send_bytes(result.png,"image/png",headers=meta)
-        try:
-            packet = json.loads(data.decode("utf-8"),object_pairs_hook=_unique,parse_constant=_reject_constant)
-        except (ValueError,RecursionError,OverflowError):
-            return error("Supply strict UTF-8 JSON without duplicate fields.")
-        try:
-            reply = JSON[path](packet)
-        except ValueError as exc:
-            # The wire validator emits static guidance, never submitted values.
-            return error(str(exc))
-        return handler.json(reply)
-    finally:
-        if preview:
+            result, failure = _process_preview(handler, int(lengths[0]))
+        finally:
+            # A client can already be issuing the next request during send_bytes.
+            # Bound upload and worker cleanup, not independent slow readers.
+            # This route is for trusted loopback use only.
             _SLOT.release()
+        if failure:
+            return error(*failure)
+        meta = {"X-Archi-Scan-" + key.replace("_","-").title():str(getattr(result,key))
+                for key in ("source","width","height","rotation","display_width","display_height")}
+        return handler.send_bytes(result.png,"image/png",headers=meta)
+    try:
+        data = _body(handler, int(lengths[0]))
+    except (ValueError, OSError):
+        return error("Incomplete request. Send the entire input again.")
+    try:
+        packet = json.loads(data.decode("utf-8"),object_pairs_hook=_unique,parse_constant=_reject_constant)
+    except (ValueError,RecursionError,OverflowError):
+        return error("Supply strict UTF-8 JSON without duplicate fields.")
+    try:
+        reply = JSON[path](packet)
+    except ValueError as exc:
+        # The wire validator emits static guidance, never submitted values.
+        return error(str(exc))
+    return handler.json(reply)
+
+
+def _process_preview(handler, length):
+    """Keep the input and any worker exceptions local to the processing phase."""
+    try:
+        data = _body(handler, length)
+    except (ValueError, OSError):
+        return None, ("Incomplete request. Send the entire input again.",422)
+    try:
+        return preview_scan(data), None
+    except PreviewWorkerError:
+        return None, ("Cannot verify this scan. Use a single full-page raster PDF without overlays.",422)
+    except Exception:
+        return None, ("The local scan processor is unavailable.",503)
