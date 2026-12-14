@@ -8,7 +8,7 @@ from courtyard_ring import CourtyardError, SCALARS, SIDES, make_graph, parse_bri
 
 METHOD="deterministic-courtyard-short-v1"
 PROGRAM=re.compile(
-    r"(?:design|create)\s+(?:me\s+)?(?:a\s+)?single[ -]storey\s+courtyard\s+house"
+    r"(?:please\s+)?(?:design|create|i[’']d\s+like)\s+(?:me\s+)?(?:a\s+)?single[ -]storey\s+courtyard\s+house"
     r"\s+with\s+(?:four|4)\s+rooms\s+and\s+(?:a\s+)?covered\s+walk(?:way)?",re.I)
 EXACT=re.compile(r"courtyard\s+concept\b",re.I)
 DEFAULT={"length":12500,"depth":8200,"court_length":4000,"court_depth":2600,
@@ -26,6 +26,15 @@ ENTRY=re.compile(r"(?:the\s+)?(?:front\s+)?entrance\s+(?:is\s+)?(?:on\s+)?(?:the
 ROOM_CLAUSE=re.compile(r'rooms\s+north\s+"([^";,]{1,48})"\s*,\s*east\s+"([^";,]{1,48})"'
                        r'\s*,\s*south\s+"([^";,]{1,48})"\s*,\s*west\s+"([^";,]{1,48})"',re.I)
 PRESET_CLEARANCE=1000
+ROAD = re.compile(r"(?:the\s+)?(?:road|street)\s+(?:is\s+)?(?:along|on)\s+(?:the\s+)?"
+                  r"(north|east|south|west)\s+(?:edge|side)", re.I)
+PROSE_SPLIT = re.compile(r"\s*;\s*|(?<=\.)\s+(?=(?:the\s+)?(?:plot|footprint|open\s+court|court|road|street|entrance|front\s+entrance|rooms)\b)", re.I)
+
+
+class EntranceClarification(CourtyardError):
+    def __init__(self, road):
+        self.road = road
+        super().__init__("Choose the main entrance side; the stated road does not fix the entrance.")
 
 
 def _mm(value,unit):
@@ -45,7 +54,7 @@ def _fit_plot(dims, sources, bounds):
             raise CourtyardError("The footprint exceeds the stated plot dimensions. Confirm the footprint and plot size.")
 
 
-def _output(dims, names, side, sources, plot, *, mode):
+def _output(dims, names, side, sources, plot, *, mode, road=None):
     model=make_graph(dims,names,side)
     opts=model["input"]
     choices=[]
@@ -59,17 +68,19 @@ def _output(dims, names, side, sources, plot, *, mode):
         choices.append({"field":key,"value":opts["room_names"][side_name],"source":sources[key],"editable":True})
     choices.append({"field":"entry_side","value":side,"source":sources["entry_side"],"editable":True})
     assumptions=[dict(item) for item in choices if item["source"] not in ("user_supplied","review_override")]
+    road_fact = [{"field":"road_side","source":"user_supplied","value":road}] if road else []
+    road_note = ["Reported road edge is not verified access, frontage, or a surveyed boundary. The entrance is a separate choice."] if road else []
     return {"kind":"courtyard_concept_review","mode":mode,"model":model,
             "choices":choices,"assumptions":assumptions,
             "plot_bound_mm":list(plot) if plot is not None else None,
             "constraints":[{"field":"plot_bound_mm","unit":"mm","axes":["east_west","north_south"],
-                            "source":"user_supplied","value":list(plot)}] if plot is not None else [],
+                            "source":"user_supplied","value":list(plot)}] + road_fact if plot is not None else road_fact,
             "notes":["All dimension pairs are east–west first, then north–south.",
                      "Fixed template: centred open court, four cardinal room slots, one centred entrance and a covered walk. Room use, verified setbacks, ground conditions and construction are not inferred.",
-                     "Review or change the provisional values before creating a project."]}
+                     "Review or change the provisional values before creating a project."] + road_note}
 
 
-def review_brief(text):
+def review_brief(text, *, resolved_entry=None):
     if not isinstance(text,str) or not 1<=len(text)<=900:
         raise CourtyardError("Provide one short courtyard concept brief.")
     text=unicodedata.normalize("NFC",text).strip()
@@ -78,16 +89,16 @@ def review_brief(text):
         draft=model["input"]
         sources={key:"user_supplied" for key in (*SCALARS,*(f"room_{s}" for s in SIDES),"entry_side")}
         return _output(draft["dimensions_mm"],draft["room_names"],draft["entry_side"],sources,None,mode="exact")
-    parts=[part.strip().rstrip(".").strip() for part in text.split(";")]
+    parts=[part.strip().rstrip(".").strip() for part in PROSE_SPLIT.split(text)]
     if not PROGRAM.fullmatch(parts[0]):
         raise CourtyardError("Confirm one storey, exactly four rooms, an open courtyard, and a covered walk. Other layouts are not supported.")
-    if len(parts)>6 or any(not part for part in parts):
-        raise CourtyardError("Use one clause each for footprint, plot, court, entrance, and room names.")
+    if len(parts)>7 or any(not part for part in parts):
+        raise CourtyardError("Use one clause each for footprint, plot, court, entrance, road edge, and room names.")
     dims=DEFAULT.copy()
     names=ROOMS.copy()
     side=DEFAULT_ENTRY
     sources={key:"concept_preset" for key in (*SCALARS,*(f"room_{s}" for s in SIDES),"entry_side")}
-    seen=set(); plot=None
+    seen=set(); plot=None; road=None
     for clause in parts[1:]:
         if match:=PAIR.fullmatch(clause):
             kind,v1,u1,v2,u2=match.groups()
@@ -104,6 +115,9 @@ def review_brief(text):
         elif match:=ENTRY.fullmatch(clause):
             kind="entrance"
             side=match[1].lower(); sources["entry_side"]="user_supplied"
+        elif match:=ROAD.fullmatch(clause):
+            kind="road_side"
+            road=match[1].lower()
         elif match:=ROOM_CLAUSE.fullmatch(clause):
             kind="rooms"
             names=dict(zip(SIDES,match.groups()))
@@ -112,19 +126,27 @@ def review_brief(text):
         elif re.match(r"rooms\b",clause,re.I):
             raise CourtyardError('Use four explicitly double-quoted room names, e.g. rooms north "Studio", east "Dining", south "Entry", west "Reading".')
         else:
-            raise CourtyardError("Clarify the extra request: only explicit footprint, plot, court, entrance, or four cardinal room names are supported.")
+            raise CourtyardError("Clarify the extra request: only explicit footprint, plot, court, entrance, road edge, or four cardinal room names are supported.")
         if kind in seen:
             raise CourtyardError(f"Provide just one {kind} clause; duplicate or conflicting clauses need review.")
         seen.add(kind)
     _fit_plot(dims,sources,plot)
-    return _output(dims,names,side,sources,plot,mode="short")
+    if road is not None and "entrance" not in seen:
+        if resolved_entry is None:
+            raise EntranceClarification(road)
+        if resolved_entry not in SIDES:
+            raise CourtyardError("Choose one cardinal entrance side.")
+        side=resolved_entry
+        sources["entry_side"]="review_override"
+    return _output(dims,names,side,sources,plot,mode="short",road=road)
 
 
 def apply_review_overrides(text, overrides):
     """Recreate candidate from raw input and explicit typed changes, not client graph."""
-    initial=review_brief(text)
-    if type(overrides) is not dict or not set(overrides)<={row["field"] for row in initial["choices"]}:
+    fields={*SCALARS,*(f"room_{s}" for s in SIDES),"entry_side"}
+    if type(overrides) is not dict or not set(overrides)<=fields:
         raise CourtyardError("Specify only supported editable review fields.")
+    initial=review_brief(text,resolved_entry=overrides.get("entry_side"))
     options=deepcopy(initial["model"]["input"])
     sources={row["field"]:row["source"] for row in initial["choices"]}
     for field,value in overrides.items():
@@ -139,7 +161,7 @@ def apply_review_overrides(text, overrides):
         sources[field]="review_override"
     _fit_plot(options["dimensions_mm"],sources,initial["plot_bound_mm"])
     return _output(options["dimensions_mm"],options["room_names"],options["entry_side"],sources,
-                   initial["plot_bound_mm"],mode=initial["mode"])
+                   initial["plot_bound_mm"],mode=initial["mode"],road=_saved_road(initial["constraints"]))
 
 
 _REVIEW_KEYS=("mode","choices","assumptions","plot_bound_mm","constraints","notes")
@@ -148,7 +170,7 @@ SOURCES=("concept_preset","preset_constrained_by_plot","user_supplied","review_o
 
 def is_short_request(brief):
     opening=brief.split(";",1)[0]
-    return re.match(r"\s*(?:design|create)\b",opening,re.I) is not None and re.search(r"\bcourtyard\b",opening,re.I) is not None
+    return re.match(r"\s*(?:please\s+)?(?:design|create|i[’']d\s+like)\b",opening,re.I) is not None and re.search(r"\bcourtyard\b",opening,re.I) is not None
 
 
 def initial_review_record(review):
@@ -158,6 +180,17 @@ def initial_review_record(review):
 
 def normalized_overrides(review):
     return {row["field"]:row["value"] for row in review["choices"] if row["source"]=="review_override"}
+
+
+def _saved_road(constraints):
+    if not isinstance(constraints,list) or any(not isinstance(row,dict) for row in constraints):
+        raise CourtyardError("Invalid saved courtyard constraints.")
+    rows=[row for row in constraints if row.get("field")=="road_side"]
+    if not rows:
+        return None
+    if len(rows)!=1 or set(rows[0])!={"field","source","value"} or rows[0]["source"]!="user_supplied" or rows[0]["value"] not in SIDES:
+        raise CourtyardError("Invalid saved road edge.")
+    return rows[0]["value"]
 
 
 def validate_saved_review(record, model, revision, operation):
@@ -203,7 +236,10 @@ def validate_saved_review(record, model, revision, operation):
         raise CourtyardError("Invalid reviewed initial entrance.")
     if plot and any(opts["dimensions_mm"][key]>bound for key,bound in zip(("length","depth"),plot)):
         raise CourtyardError("The saved footprint exceeds its reviewed plot bounds.")
-    expected=initial_review_record(_output(opts["dimensions_mm"],opts["room_names"],initial,sources,plot,mode="short"))
+    road=_saved_road(record["constraints"])
+    if road is not None and sources["entry_side"] not in ("user_supplied","review_override"):
+        raise CourtyardError("Reviewed road edge requires an explicit entry decision.")
+    expected=initial_review_record(_output(opts["dimensions_mm"],opts["room_names"],initial,sources,plot,mode="short",road=road))
     current=record["current_entry"]
     actual=opts["entry_side"]
     if not isinstance(current,dict) or current.get("side")!=actual:

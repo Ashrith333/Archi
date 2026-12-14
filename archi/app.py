@@ -14,7 +14,7 @@ from courtyard_frame import apply_frame as fit_courtyard_frame, parse_style as p
 from courtyard_glazing import apply_glazing, parse_glazing, layer_groups as glazing_layer_groups
 from courtyard_roof import apply_roof, roof_specs, layer_groups as roof_layer_groups
 from courtyard_group_shift import is_group_request, prepare_group as prepare_courtyard_group, preview_group as preview_courtyard_group
-from short_courtyard_brief import (METHOD as SHORT_COURTYARD_METHOD, apply_review_overrides,
+from short_courtyard_brief import (METHOD as SHORT_COURTYARD_METHOD, EntranceClarification, apply_review_overrides,
                                    initial_review_record, is_short_request, normalized_overrides)
 import door_aperture
 import interior_chat
@@ -1148,7 +1148,14 @@ class Handler(BaseHTTPRequestHandler):
             fields={}
             warnings=list(COURTYARD_WARNINGS)
             if short:
-                review=apply_review_overrides(brief,request.get("overrides",{}))
+                try:
+                    review=apply_review_overrides(brief,request.get("overrides",{}))
+                except EntranceClarification as exc:
+                    if not preview:
+                        raise
+                    return {"kind":"courtyard_brief_clarification","committed":False,
+                            "question":f"You said the road is along the {exc.road} edge. Which side should have the main entrance?",
+                            "road_side":exc.road,"choices":list(COURTYARD_SIDES)}
                 model=review["model"]
                 archived=initial_review_record(review)
                 evidence=[normalized_overrides(review),archived]

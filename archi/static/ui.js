@@ -1561,7 +1561,7 @@ action("upload-form","Reading drawings and building solids…",body=>{
   if(ext){body.delete("pdf");body.delete("door_width_source");body.set(ext,file);}
   return request("/api/projects",{method:"POST",body});
 });
-const briefInput=$("brief-input"), briefStatus=$("brief-status"), briefDims=$("brief-dimensions");
+const briefInput=$("brief-input"), briefStatus=$("brief-status"), briefDims=$("brief-dimensions"), briefClarification=$("brief-clarification");
 const shortReviewPanel=$("short-brief-review"), shortReviewSummary=$("short-brief-summary"), shortReviewFields=$("short-brief-fields");
 let briefRequest=0, briefOverrides={}, shortReviewDirty=false;
 const shortFields={
@@ -1584,6 +1584,8 @@ function showShortSummary(target,data){
   const pair=(a,b)=>`${briefFormat.format(a/1000)} × ${briefFormat.format(b/1000)} m`;
   const choices=new Map(data.choices.map(row=>[row.field,row]));
   const plot=data.plot_bound_mm;
+  const road=Array.isArray(data.constraints)?data.constraints.find(row=>row.field==="road_side"&&row.source==="user_supplied"):null;
+  if(["north","east","south","west"].includes(road?.value))groups["From your brief"].push(`Reported road edge: ${road.value} (access not verified)`);
   if(Array.isArray(plot)&&plot.length===2)groups["From your brief"].push(`Plot size: ${pair(...plot)}`);
   for(const [kind,keys] of [["Footprint",["length","depth"]],["Open court",["court_length","court_depth"]],["Entrance",["entry_side"]]]){
     const rows=keys.map(key=>choices.get(key));
@@ -1658,6 +1660,7 @@ function invalidateBrief(){
   if(wasReview&&viewerMode==="plan")switchViewer(courtyardGraph()?"plan":"model");
   briefDims.hidden=true;
   briefDims.replaceChildren();
+  briefClarification.hidden=true;briefClarification.replaceChildren();
   briefStatus.textContent="No model is created until you confirm the preview.";
   briefStatus.dataset.error="false";
   $("brief-build").disabled=true;
@@ -1691,6 +1694,23 @@ $("brief-form").addEventListener("submit",async event=>{
   try{
     const preview=await send("/api/brief/preview",body);
     if(token!==briefRequest||briefInput.value!==brief)return;
+    if(preview.kind==="courtyard_brief_clarification"){
+      const roads=["north","east","south","west"];
+      if(!roads.includes(preview.road_side)||typeof preview.question!=="string"||preview.committed!==false)throw Error("Could not confirm the brief question.");
+      briefStatus.textContent=preview.question;
+      for(const side of roads){
+        if(!Array.isArray(preview.choices)||!preview.choices.includes(side))continue;
+        const btn=document.createElement("button");btn.type="button";btn.textContent=side[0].toUpperCase()+side.slice(1);
+        btn.addEventListener("click",()=>{
+          if(busy||token!==briefRequest||briefInput.value!==brief)return;
+          briefOverrides={...overrides,entry_side:side};
+          $("brief-form").requestSubmit();
+        });
+        briefClarification.append(btn);
+      }
+      briefClarification.hidden=false;
+      return;
+    }
     const m=preview.model;
     const rows=m.schema==="courtyard-ring-v1"?[...(preview.warnings||[])]:[`Exterior: ${m.length} × ${m.depth} mm`,`Wall height: ${m.height} mm · Walls: ${m.thickness} mm thick · Slab: ${m.slab} mm`,
       ...m.openings.map(o=>`${o.id} · ${o.wall} · center ${o.center} mm · ${o.width} × ${o.height} mm · sill ${o.base} mm`),

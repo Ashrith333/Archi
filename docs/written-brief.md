@@ -31,3 +31,15 @@ hash, not the original written text.
 API: `POST /api/brief/preview` with JSON `{"brief":"..."}` validates without
 saving; `POST /api/projects/from-brief` revalidates and creates the project.
 Use the second endpoint only after review.
+
+## A bounded courtyard brief
+
+You can also write a specific four-room, single-storey courtyard brief in short
+sentences. For example: “Design a single-storey courtyard house with four rooms
+and a covered walk. The plot is 15.6 m by 11.8 m. The road is along the west edge.”
+
+If you mention the road but leave out the entrance side, Archi asks a single
+question before showing a model. The reported road side is not verified access;
+the chosen doorway is a separate design decision. Dimensions and room names not
+given remain clearly labeled concept assumptions. The existing **Build from
+reviewed brief** step still requires your explicit approval.
