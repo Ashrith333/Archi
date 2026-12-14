@@ -113,3 +113,29 @@ test("single midpoint review checks exact host, station, CAD layer and R6 parent
     const x=centered();edit(x);assert.throws(x.read,/midpoint/);
   }
 });
+
+test("one offset or recenter resolves against the active post-brief host",()=>{
+  function repeated(){
+    const x=pairFixture();
+    x.o.type="v4_door_offset";
+    x.view.operation={type:"design_context_update"};
+    x.view.revision=x.o.base_revision=x.result.revision=x.result.preview.base_revision=8;
+    x.steps.shift();x.meshes.shift();
+    const branch=x.view.model.partitions[1];
+    branch.start=3310;branch.end=6300;branch.doorway.center=4900;
+    Object.assign(x.steps[0],{from_mm:4900,to_mm:4975,delta_mm:75});
+    x.result.preview.changes=[{layer:"partition_p27",status:"modified"}];
+    return x;
+  }
+  const x=repeated();
+  assert.deepEqual([...x.read()],["1. D66 on P27: 75 mm north · Y 4900 → 4975 mm"]);
+  assert.deepEqual([...s.v4DoorPairMarks(x.result,x.view,true)[0].mid],[6250,4975,0]);
+  x.o.type="v4_door_recenter";assert.throws(x.read,/midpoint/);
+  Object.assign(x.steps[0],{to_mm:4805,delta_mm:-95});
+  assert.deepEqual([...x.read()],["1. D66 on P27: 95 mm south · Y 4900 → 4805 mm"]);
+  for(const edit of [v=>v.view.revision++,v=>v.view.operation.type="restore",v=>v.view.policy.exterior_locked=false,
+      v=>v.result.preview.changes[0].layer="partition_p26",v=>v.steps[0].opening="D65",v=>v.steps[0].axis="x",
+      v=>v.view.revision=v.o.base_revision=v.result.revision=v.result.preview.base_revision=15]){
+    const v=repeated();edit(v);assert.throws(v.read,/doorway move/);
+  }
+});

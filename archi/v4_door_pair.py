@@ -121,6 +121,12 @@ def propose(verified_head,text):
 
 
 CENTER="v4_door_center"
+RECENTER="v4_door_recenter"
+OFFSET="v4_door_offset"
+NEXT=(RECENTER,OFFSET)
+TYPED=(PAIR,CENTER,*NEXT)
+MAX_FOLLOWUP=15
+LIMIT="Reviewed doorway follow-ups stop at revision 15, including context revisions. Nothing was saved."
 _POLITE=r"(?:(?:can|could|would) you )?(?:please )?"
 _HOST=r"(?:the )?(?:(?:partition|divider) (P[0-9]{1,4})|(east-west|north-south|spanning|branch|shorter|longer) (?:partition|divider))"
 _DOOR=r"(?:the )?(?:doorway|door)"
@@ -155,6 +161,57 @@ def center(head,target):
             and head["source"]["kind"]=="dxf" and head["source"]["dxf"]["profile"]=="ARCHI ENVELOPE V4"
             and op["type"]==PAIR and op["request_sha256"]==ordered_request(op),
             "Center one interior doorway after the saved pair in revision 6.")
+    return _single(head,target,CENTER)
+
+
+def anchored(head,read_verified):
+    """Route only. A true result requires strict ancestry review, never authorizes.
+    read_verified must open through project_library with source provenance.
+    """
+    if head["revision"]<7 or head["source"]["kind"]!="dxf" or not any(
+            p.get("topology")=="branch" for p in head["model"].get("partitions",[])):
+        return False
+    anchor=read_verified(7)
+    if anchor["operation"]["type"]!=CENTER:
+        return False
+    require(anchor["id"]==head["id"] and anchor["revision"]==7
+            and anchor["current_revision"]==head["revision"]
+            and anchor["policy"].get("exterior_locked") is True
+            and anchor["source"]["kind"]=="dxf" and anchor["source"]["dxf"]["profile"]=="ARCHI ENVELOPE V4",
+            "Cannot verify this project's saved midpoint. Reload before editing.")
+    return True
+
+
+def check_tail_tag(revision,tag):
+    require(tag in ((CENTER,) if revision==7 else (*NEXT,"design_context_update")),
+            "Follow-ups require the locked midpoint and only reviewed door or brief edits.")
+
+
+def continue_request(prior,line):
+    from intent import parse_chat_move
+    if target:=center_request(line):
+        return followup(prior,target)
+    require(type(line) is str and line.isascii() and line.isprintable(),"Use a single-line doorway move.")
+    mark,delta,part=parse_chat_move(line,prior["model"],prior["operation"])
+    require(part is not None and delta.is_integer(),"Name one interior doorway and move it by whole millimetres.")
+    return followup(prior,mark.lower(),int(delta))
+
+
+def followup(head, target, delta=None):
+    """Caller must have verified every row from import through current R7+."""
+    n=head["revision"]
+    require(type(n) is int and 7<=n<MAX_FOLLOWUP,LIMIT)
+    check_tail_tag(n,head["operation"]["type"])
+    require(head["policy"]==dict(exterior_locked=True) and head["policy"]["exterior_locked"] is True
+            and head["source"]["kind"]=="dxf" and head["source"]["dxf"]["profile"]=="ARCHI ENVELOPE V4",
+            "Continue only from the verified locked doorway history.")
+    if delta is not None:
+        require(type(delta) is int and 0<abs(delta)<=5000 and re.fullmatch(r"d[0-9]{1,4}",target),
+                "Name one interior doorway and use a whole millimetre distance up to 5 m.")
+    return _single(head,target,RECENTER if delta is None else OFFSET,delta)
+
+
+def _single(head,target,kind,delta=None):
     main,branch=parts=_parts(head["model"])
     def matches(p):
         length=p["end"]-p["start"]
@@ -168,7 +225,7 @@ def center(head,target):
     p=choices[0]
     door=p["doorway"]
     start=door["center"]
-    stop=(p["start"]+p["end"])/2
+    stop=(p["start"]+p["end"])/2 if delta is None else float(start+delta)
     require(stop.is_integer(),"The midpoint falls between whole millimetres. No rounding was applied.")
     require(stop!=start,"This doorway is already centered.")
     require(abs(stop-start)<=5000,"The midpoint is more than 5 m away.")
@@ -176,13 +233,13 @@ def center(head,target):
         lo=min(start,stop)-door["width"]/2
         hi=max(start,stop)+door["width"]/2
         mid,half=branch["centerline"],branch["thickness"]/2
-        require(hi<mid-half or lo>mid+half,"Centering would cross the attached partition.")
+        require(hi<mid-half or lo>mid+half,"The movement would cross the attached partition.")
     result=deepcopy(head["model"])
     next(q for q in result["partitions"] if q["id"]==p["id"])["doorway"]["center"]=stop
     _parts(result)
     step=dict(partition_id=p["id"],opening=door["id"],axis=p["axis"],from_mm=start,
               to_mm=stop,delta_mm=int(stop-start))
-    op=dict(type=CENTER,origin="chat",schema=1,base_revision=6,base_sha256=digest(head),steps=[step])
+    op=dict(type=kind,origin="chat",schema=1,base_revision=head["revision"],base_sha256=digest(head),steps=[step])
     op["request_sha256"]=ordered_request(op)
     exchange=int(min(abs(stop-start),door["width"])*p["thickness"]*door["height"])
     layers={"partition_"+p["id"].lower():dict(added_mm3=exchange,removed_mm3=exchange)}
@@ -196,7 +253,12 @@ def replay(verified_parent,stored):
     """
     try:
         op=stored["operation"]
-        if op["type"]==CENTER:
+        if op["type"] in NEXT:
+            require(type(op["steps"]) is list and len(op["steps"])==1,"Expected one doorway.")
+            step=op["steps"][0]
+            candidate=followup(verified_parent,step["opening"].lower(),
+                               step["delta_mm"] if op["type"]==OFFSET else None)
+        elif op["type"]==CENTER:
             require(type(op["steps"]) is list and len(op["steps"])==1,"Expected one centered doorway.")
             candidate=center(verified_parent,op["steps"][0]["opening"].lower())
         else:
@@ -223,7 +285,7 @@ def check_delta(proposal,delta):
     names=["partition_"+s["partition_id"].lower() for s in steps]
     expected=proposal["layers"]
     shell={"south","north","west","east","slab"}
-    count=1 if proposal["operation"]["type"]==CENTER else 2
+    count=1 if proposal["operation"]["type"] in (CENTER,*NEXT) else 2
     require(len(steps)==len(set(names))==count and set(names)==expected.keys()
             and len({s["opening"] for s in steps})==count and len(delta["layers"])==7,
             "Invalid doorway comparison.")
@@ -241,3 +303,16 @@ def check_delta(proposal,delta):
                 and all(math.isclose(row[k],v,rel_tol=0,abs_tol=tol) for k,v in values.items()),
                 "CAD changes disagree with the reviewed doorway positions or protected exterior.")
     return [rows[name] for name in names]
+
+def replay_context(prior,row):
+    """Exact geometry-preserving context write. Display names are not revisions."""
+    from design_context import context_for
+    context=context_for(row)
+    require(context!=context_for(prior),"Context update has no changes.")
+    volume=row["checks"]["volume_mm3"]
+    require(type(volume) is float and abs(volume-prior["checks"]["volume_mm3"])<0.01,
+            "A context edit cannot change model volume.")
+    expected=dict(prior,revision=prior["revision"]+1,design_context=context,
+                  operation={"type":"design_context_update"},checks=dict(solids=7,volume_mm3=volume))
+    require(packed(expected)==packed(row),"Context changed project geometry or ownership.")
+    return expected

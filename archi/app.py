@@ -7,7 +7,7 @@ import v4_chain
 import project_names
 import v4_host_shift
 from intent import parse_v4_shift
-from project_library import verify_v4_shift, pair_head, verify_pair
+from project_library import verify_v4_shift, pair_head, verify_pair, door_head
 import v4_door_pair
 import argparse, copy, hashlib, hmac, io, json, math, re, secrets, shutil, tempfile, threading, uuid
 from email import policy
@@ -524,7 +524,7 @@ def read_rev(project,n):
     except FileNotFoundError: raise FileNotFoundError("Revision not found.") from None
 
 def commit(project,draft,*,pair_review=None):
-    if (draft["operation"]["type"] in (v4_door_pair.PAIR,v4_door_pair.CENTER))!=(pair_review is not None):
+    if (draft["operation"]["type"] in v4_door_pair.TYPED)!=(pair_review is not None):
         raise InputError("This doorway edit needs its own explicit signed review.")
     n=draft["revision"]
     if n>1 and draft.get("source",{}).get("kind")=="ifc":
@@ -611,7 +611,7 @@ def commit(project,draft,*,pair_review=None):
             # One staged revision only. Re-read the pinned parent, verify the exact
             # instruction again after export and refuse any staged divergence.
             line,token=pair_review
-            prior,expected,_=review_pair(project.parent,project.name,line,token,apply=True)
+            prior,expected,_=review_pair(project.parent,project.name,line,token,apply=True,revision=n-1)
             v4_chain._same(expected["operation"],draft["operation"])
             v4_chain._same(expected["model"],draft["model"])
             verify_pair(prior,draft)
@@ -952,11 +952,16 @@ def chat_geometry_preview(base, candidate, operation, revision):
     return result
 
 
-def review_pair(root,pid,line,supplied,*,apply):
+def review_pair(root,pid,line,supplied,*,apply,revision):
     target=v4_door_pair.center_request(line)
-    prior=pair_head(root,pid,center=bool(target))
-    proposal=v4_door_pair.center(prior,target) if target else v4_door_pair.propose(prior,line)
-    domain="v4-door-center-v1" if target else "v4-door-pair-v1"
+    if revision>=7:
+        prior=door_head(root,pid,revision)
+        proposal=v4_door_pair.continue_request(prior,line)
+        domain="v4-door-followup-v1"
+    else:
+        prior=pair_head(root,pid,center=bool(target))
+        proposal=v4_door_pair.center(prior,target) if target else v4_door_pair.propose(prior,line)
+        domain="v4-door-center-v1" if target else "v4-door-pair-v1"
     validate(proposal["model"])
     token=chat_token(pid,prior["revision"],line,proposal["operation"],
                      review_models=[domain,prior,proposal])
@@ -1460,14 +1465,14 @@ class Handler(BaseHTTPRequestHandler):
         # chat_edit has already checked the current pointer under LOCK.
         n=body["revision"]
         center=v4_door_pair.center_request(body["instruction"])
-        if center and n!=6:
+        if center and n<6:
             raise InputError("Center one doorway immediately after the locked revision 6 pair.")
         if apply and type(body["proposal_token"]) is not str:
             raise InputError("Apply only an unchanged, reviewed proposal.")
-        if not center and n!=5:
+        if not center and n!=5 and (n<7 or v4_door_pair.requested(body["instruction"])):
             raise InputError("Review both doorway moves at the saved revision 5 partition shift.")
         line=body["instruction"]
-        prior,proposal,token=review_pair(self.server.data,pid,line,body.get("proposal_token"),apply=apply)
+        prior,proposal,token=review_pair(self.server.data,pid,line,body.get("proposal_token"),apply=apply,revision=n)
         preview=v4_pair_preview(prior["model"],proposal)
         op=proposal["operation"]
         if not apply:
@@ -1520,7 +1525,14 @@ class Handler(BaseHTTPRequestHandler):
             if shift:=parse_v4_shift(instruction):
                 self.v4_shift(pid,project,body,shift,apply)
                 return
+            # Route by the verified saved R7 identity, never by the newest
+            # operation or current lock. The complete tail is checked in review_pair.
+            def from_midpoint():
+                return v4_door_pair.anchored(head,lambda revision:
+                    read_project_revision(self.server.data,pid,revision,include_provenance=True))
             if v4_door_pair.requested(instruction) or v4_door_pair.center_request(instruction):
+                if n>=7 and not from_midpoint():
+                    raise InputError("This project does not have the saved locked R7 doorway midpoint.")
                 self.move_pair(pid,project,body,apply)
                 return
             if compare_partition:=interior_options.request(instruction):
@@ -1691,6 +1703,11 @@ class Handler(BaseHTTPRequestHandler):
                 if part is None:
                     require_exterior_editable(active)
                     model,operation=opening_edit(head,name,delta)
+                elif from_midpoint():
+                    # Existing parser resolved a single interior door. Re-resolve
+                    # against the verified raw parent both now and after export.
+                    self.move_pair(pid,project,body,apply)
+                    return
                 else:
                     model,operation,_=partition_edit(head,f"partitions/{part}/doorway",{"revision":n,"delta_mm":delta})
             layer_locks.require_editable(head["model"],model,active.get("layer_locks",[]))

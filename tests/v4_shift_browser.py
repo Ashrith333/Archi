@@ -1,4 +1,4 @@
-"""Synthetic V4 UI acceptance. Run: python -B tests/v4_shift_browser.py OUTPUT_NEW_DIR [--pair|--center]"""
+"""Synthetic V4 UI acceptance. Run: python -B tests/v4_shift_browser.py OUTPUT_NEW_DIR [--pair|--center|--repeat]"""
 from pathlib import Path
 from copy import deepcopy
 import hashlib
@@ -35,7 +35,7 @@ def drawing():
         m.add_text(note,dxfattribs={**layer("ARCHI_NOTES"),"insert":(25,25+i*12),"height":3})
     buf=io.StringIO();d.write(buf);return buf.getvalue().encode("ascii")
 
-def exercise(browser,url,out,width,pair=False,center=False):
+def exercise(browser,url,out,width,pair=False,center=False,repeat=False):
     from playwright.sync_api import expect
     touch=width==390
     ctx=browser.new_context(viewport={"width":width,"height":844 if touch else 950},is_mobile=touch,has_touch=touch)
@@ -248,6 +248,34 @@ def exercise(browser,url,out,width,pair=False,center=False):
                 (out/f"center-receipt-{width}.json").write_text(json.dumps(dict(width=width,
                     trueTouchEmulation=touch,centers=[4500,4900],revision=7,errors=errors,
                     before_dot=before_dot,after_dot=after_dot)))
+                if repeat:
+                    hit("#open-context")
+                    el("#context-occupants").fill("8")
+                    with page.expect_response(lambda r:r.url==at+"/context" and r.request.method=="POST") as ev:
+                        hit("#context-save")
+                    assert ev.value.status==201 and revision(8)==centered
+                    page.reload()
+                    expect(el("#chat-context")).to_contain_text("revision 15")
+                    account=deepcopy(centered)
+                    requests=[("Move D65 10 cm west",0,4400),("Move D66 75 mm north",1,4975)]
+                    for i,(line,k,station) in enumerate(requests[::-1] if touch else requests,8):
+                        result=plan(line,i)
+                        assert result["operation"]["type"]=="v4_door_offset"
+                        expect(el("#chat-save")).to_have_text("Save doorway move")
+                        assert revision(i)==account
+                        snap(f"offset-{i}-unsaved")
+                        account["partitions"][k]["doorway"]["center"]=station
+                        assert save(i+1)==account
+                    assert plan("Center D66",10)["operation"]["type"]=="v4_door_recenter"
+                    account["partitions"][1]["doorway"]["center"]=4805
+                    assert save(11)==account
+                    snap("repeat-saved")
+                    page.reload()
+                    assert revision(11)==account and not errors,errors
+                    assert ctx.request.get(at+"?revision=7",timeout=TIMEOUT).json()["model"]==centered
+                    assert posts.count("apply")==9
+                    (out/f"repeat-{width}.json").write_text(json.dumps(dict(width=width,touch=touch,
+                        revision=11,centers=[4400,4805],posts=posts,taps=taps,errors=errors)))
     except Exception:
         page.screenshot(path=out/f"error-{width}.png",full_page=not touch,timeout=10000)
         raise
@@ -256,7 +284,7 @@ def exercise(browser,url,out,width,pair=False,center=False):
 if __name__=="__main__":
     from playwright.sync_api import expect, sync_playwright
     assert __debug__
-    assert sys.argv[2:] in ([],["--pair"],["--center"])
+    assert sys.argv[2:] in ([],["--pair"],["--center"],["--repeat"])
     out=Path(sys.argv[1]).resolve();out.mkdir()
     with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         store=Path(temp)/"projects";store.mkdir(mode=0o700)
@@ -267,7 +295,7 @@ if __name__=="__main__":
             assert origin.startswith("http://127.0.0.1:")
             expect.set_options(timeout=TIMEOUT)
             browser=pw.chromium.launch(executable_path=os.environ.get("ARCHI_CHROMIUM","/usr/bin/chromium"),timeout=TIMEOUT,args=["--no-sandbox"])
-            for width in (1440,390):exercise(browser,origin,out,width,pair=bool(sys.argv[2:]),center="--center" in sys.argv[2:])
+            for width in (1440,390):exercise(browser,origin,out,width,pair=bool(sys.argv[2:]),center=bool(set(sys.argv[2:])&{"--center","--repeat"}),repeat="--repeat" in sys.argv[2:])
             browser.close()
         finally:
             server.terminate();server.wait(timeout=60)

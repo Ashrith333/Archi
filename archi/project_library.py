@@ -432,6 +432,40 @@ def _pair_base(project,pid):
     return raw
 
 
+def _door_tail(project,pid,n):
+    """Forward only, no recursive links or unbounded reads. Pin caller's directory FD."""
+    if not 7<=n<=v4_door_pair.MAX_FOLLOWUP or _current(project)<n:
+        raise InputError(v4_door_pair.LIMIT)
+    prior=_center_base(project,pid)
+    for i in range(7,n+1):
+        row=_v4_raw(project,i)
+        tag=row["operation"]["type"]
+        v4_door_pair.check_tail_tag(i,tag)
+        if tag=="design_context_update":
+            v4_door_pair.replay_context(prior,row)
+            if not math.isclose(row["checks"]["volume_mm3"],v4_chain._volume(row["model"]),
+                                rel_tol=1e-12,abs_tol=1e-5):
+                raise InputError("Invalid context volume.")
+        else:
+            verify_pair(prior,row)
+        prior=row
+    return prior
+
+
+def door_head(root,pid,n):
+    _require_id(pid)
+    if n>=v4_door_pair.MAX_FOLLOWUP:
+        raise InputError(v4_door_pair.LIMIT)
+    try:
+        with _root(root) as store, _directory(pid,store) as project:
+            v4_chain._same(_current(project),n)
+            prior=_door_tail(project,pid,n)
+            v4_chain._same(_current(project),n)
+            return prior
+    except (KeyError,ValueError,TypeError,IndexError,AttributeError,OverflowError,RecursionError) as exc:
+        raise InputError("Follow-ups require a verified locked R7 midpoint and only reviewed door or brief updates.") from exc
+
+
 def pair_head(root,pid,*,center=False):
     _require_id(pid)
     try:
@@ -469,6 +503,10 @@ def _v4_reference(project,pid,n):
     row=_v4_raw(project,n)
     v4_chain._same([row["id"],row["revision"]],[pid,n])
     kind=row["operation"]["type"]
+    if kind in v4_door_pair.NEXT:
+        if n<8:
+            raise _BadRecord("Invalid follow-up revision.")
+        return _door_tail(project,pid,n)
     if kind==v4_door_pair.CENTER:
         if n!=7:
             raise _BadRecord("Invalid midpoint revision.")
@@ -495,7 +533,7 @@ def _v4_guard_ordinary(prev,row,*,restore_from=None):
         v4_chain._same([row["id"],row["revision"]],[prev["id"],prev["revision"]+1])
         op=row["operation"]
         tag=op["type"]
-        v4_door_pair.require(tag not in (v4_host_shift.TYPE,v4_door_pair.PAIR,v4_door_pair.CENTER),"Typed path required.")
+        v4_door_pair.require(tag not in (v4_host_shift.TYPE,*v4_door_pair.TYPED),"Typed path required.")
         if tag=="restore":
             v4_chain._same([restore_from["id"],restore_from["revision"]],[row["id"],op["restored_from"]])
             v4_chain._same(restore_from["model"],row["model"])
@@ -589,7 +627,12 @@ def _manifest(project, pid, n, *, include_provenance=False, wrapped=None):
                         or set(proof["partition_global_ids"])!={parts[0]["id"]}
                         or set(proof["partition_opening_global_ids"])!={parts[0]["doorway"]["id"]}):
                     raise _BadRecord("Imported IFC partition source identities disagree with the first authored model.")
-        if doc["operation"].get("type")==v4_door_pair.CENTER:
+        if doc["operation"].get("type") in v4_door_pair.NEXT:
+            if wrapped is not None or n<8:
+                raise _BadRecord("Invalid doorway follow-up history.")
+            v4_chain._same(_door_tail(project,pid,n),doc)
+            operation=doc["operation"]
+        elif doc["operation"].get("type")==v4_door_pair.CENTER:
             if wrapped is not None or n!=7 or _current(project)<n:
                 raise _BadRecord("Invalid doorway midpoint history.")
             operation=verify_pair(_center_base(project,pid),doc)

@@ -59,14 +59,14 @@ def server(store,code=ROOT):
         proc.wait(timeout=60)
 
 
-def cad(data,out,station):
+def cad(data,out,station,main=3755):
     from test_ifc import box,bounds,common_volume,volume,cut
     from test_dxf import read_step
     from OCP.BRepCheck import BRepCheck_Analyzer
     truth=[box(0,0,-180,9000,6500,0),box(0,6300,0,9000,6500,3100),box(0,200,0,200,6300,3100),
            cut(box(0,0,0,9000,200,3100),box(2900,0,0,3900,200,2100)),
            cut(box(8800,200,0,9000,6300,3100),box(8800,4000,900,9000,5100,2000)),
-           cut(box(200,3190,0,8800,3310,2800),box(3305,3190,0,4205,3310,2100)),
+           cut(box(200,3190,0,8800,3310,2800),box(main-450,3190,0,main+450,3310,2100)),
            cut(box(6200,3310,0,6300,6300,2600),box(6200,station-400,0,6300,station+400,2000))]
     key=lambda s:tuple(round(x,4) for x in bounds(s))
     expected={key(s):s for s in truth}

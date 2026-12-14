@@ -1,7 +1,7 @@
 """Bounded natural-language edit planner. Plans cannot commit revisions."""
 import re
 from decimal import Decimal
-from model import InputError
+from intake import InputError
 
 _PATTERN = re.compile(
     r"(?:please\s+)?(?:move|shift)\s+(?:opening\s+)?([DW]\d+)\s+"
@@ -166,6 +166,15 @@ def move_context(model, operation):
         return courtyard_context(model,operation)
     if kind=="window_group_shift":
         return group_context(model,operation)
+    if kind=="v4_door_offset":
+        # "it" only after one still-matching saved offset, never after
+        # a context update, midpoint, pair, or unsaved preview.
+        steps=operation.get("steps")
+        if not isinstance(steps,list) or len(steps)!=1 or not isinstance(steps[0],dict):
+            return None
+        step=steps[0]
+        where=move_context(model,{**step,"type":"partition_doorway_move"})
+        return where if where and where["axis"]==step.get("axis") else None
     if kind not in ("opening_center_shift","partition_doorway_move"):
         return None
     opening=operation["opening"]
@@ -419,10 +428,10 @@ def operation_summary(operation):
         return f"Restored geometry from revision {operation['restored_from']}. Current project context and locks stay in place."
     if kind=="restore":
         return f"Restored revision {operation['restored_from']}."
-    if kind=="v4_door_center":
+    if kind in ("v4_door_center","v4_door_recenter"):
         step=operation["steps"][0]
         return f"Center {step['opening']} on {step['partition_id']} at {step['to_mm']:g} mm. Walls and exterior unchanged."
-    if kind=="v4_door_pair":
+    if kind in ("v4_door_pair","v4_door_offset"):
         def describe(step):
             direction={"x":("west","east"),"y":("south","north")}[step["axis"]][step["delta_mm"]>0]
             return f"{step['opening']} on {step['partition_id']} {abs(step['delta_mm'])} mm {direction}"

@@ -107,10 +107,13 @@ function spanningShiftReview(result,view){
 
 function v4DoorPairReview(result,view){
   const o=result.operation,p=result.preview,parts=view.model.partitions||[];
-  const centered=o.type==="v4_door_center", count=centered?1:2;
+  const repeat=["v4_door_offset","v4_door_recenter"].includes(o.type);
+  const centered=["v4_door_center","v4_door_recenter"].includes(o.type), count=centered||repeat?1:2;
   const hash=v=>typeof v==="string"&&/^[0-9a-f]{64}$/.test(v);
-  const reject=()=>{throw Error(centered?"The midpoint does not match the saved partition. Preview again.":"This doorway pair does not match the saved model. Preview again.");};
-  if(centered&&(view.revision!==6||view.operation?.type!=="v4_door_pair"))reject();
+  const reject=()=>{throw Error(centered?"The midpoint does not match the saved partition. Preview again.":repeat?"This doorway move does not match the active revision. Preview again.":"This doorway pair does not match the saved model. Preview again.");};
+  if(repeat&&(!Number.isSafeInteger(view.revision)||view.revision<7||view.revision>=15||
+     !(view.revision===7?["v4_door_center"]:["v4_door_recenter","v4_door_offset","design_context_update"]).includes(view.operation?.type)))reject();
+  if(!repeat&&centered&&(view.revision!==6||view.operation?.type!=="v4_door_pair"))reject();
   if(result.id!==view.id||view.policy?.exterior_locked!==true||result.committed!==false||
      result.revision!==view.revision||o.base_revision!==view.revision||o.origin!=="chat"||o.schema!==1||
      ![result.proposal_token,o.base_sha256,o.request_sha256].every(hash)||
@@ -125,7 +128,7 @@ function v4DoorPairReview(result,view){
        part.doorway.center!==s.from_mm||![s.from_mm,s.to_mm,s.delta_mm].every(Number.isSafeInteger)||
        !s.delta_mm||s.from_mm+s.delta_mm!==s.to_mm||!p.changes[i]||
        !mesh?.vertices?.length||!mesh.triangles?.length||layers.get("partition_"+part.id.toLowerCase())!==mesh)reject();
-    if(centered&&(s.to_mm!==(part.start+part.end)/2||Math.abs(s.delta_mm)>5000||
+    if(count===1&&((centered&&s.to_mm!==(part.start+part.end)/2)||Math.abs(s.delta_mm)>5000||
         p.changes[i].layer!==mesh.layer||p.changes[i].status!=="modified"))reject();
     const dir=s.axis==="x"?(s.delta_mm>0?"east":"west"):(s.delta_mm>0?"north":"south");
     return `${i+1}. ${s.opening} on ${part.id}: ${Math.abs(s.delta_mm)} mm ${dir} · ${s.axis.toUpperCase()} ${s.from_mm} → ${s.to_mm} mm`;
@@ -133,7 +136,7 @@ function v4DoorPairReview(result,view){
 }
 // Top-only annotations: the intact lintel otherwise obscures the opening below.
 function v4DoorPairMarks(review,view,proposed){
-  if(!["v4_door_pair","v4_door_center"].includes(review?.operation?.type)||review.id!==view?.id||review.revision!==view.revision)return [];
+  if(!["v4_door_pair","v4_door_center","v4_door_offset","v4_door_recenter"].includes(review?.operation?.type)||review.id!==view?.id||review.revision!==view.revision)return [];
   return review.operation.steps.map(step=>{
     const wall=view.model.partitions.find(p=>p.id===step.partition_id);
     const center=proposed?step.to_mm:wall.doorway.center,half=wall.doorway.width/2;
@@ -142,7 +145,7 @@ function v4DoorPairMarks(review,view,proposed){
   });
 }
 function drawV4DoorPairMarks(projectPoint){
-  if(azimuth!==0||elevation!==Math.PI/2||!["v4_door_pair","v4_door_center"].includes(reviewedChat?.operation.type))return;
+  if(azimuth!==0||elevation!==Math.PI/2||!["v4_door_pair","v4_door_center","v4_door_offset","v4_door_recenter"].includes(reviewedChat?.operation.type))return;
   ctx.save();
   for(const mark of v4DoorPairMarks(reviewedChat,project,showProposedGeometry)){
     if(!showProposedGeometry&&!visibility.get(mark.layer))continue;
@@ -1295,7 +1298,7 @@ async function refreshHistory(pinnedComparison=null){
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
       const change={import:"Created",opening_center_shift:"Opening moved",door_aperture_add:"Door opening added",window_aperture_add:"Window opening added",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_entry_window_batch:"Entrance moved and window added together",courtyard_court_resize:"Open court resized",courtyard_north_split:"North room split",courtyard_north_divider_move:"North divider moved",courtyard_north_walk_door_move:"North walk doorway moved",courtyard_west_split:"West room split",courtyard_west_divider_move:"West divider moved",courtyard_room_link_add:"Room-to-room passage added",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
-        v4_door_center:"Interior doorway centered",v4_door_pair:"Two interior doorways moved",v4_spanning_shift:"Partition moved with attached divider",partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",layer_lock_update:"Geometry protection changed",courtyard_window_width:"Courtyard aperture width changed",courtyard_interior_screen_add:"Interior screen added",courtyard_interior_passage_move:"Screen passage moved",design_context_update:"Project brief updated",courtyard_restore:"Courtyard geometry restored",courtyard_underlay_add:"Plan reference added",restore:"Restored"}[row.operation];
+        v4_door_center:"Interior doorway centered",v4_door_recenter:"Interior doorway centered",v4_door_offset:"Interior doorway moved",v4_door_pair:"Two interior doorways moved",v4_spanning_shift:"Partition moved with attached divider",partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",layer_lock_update:"Geometry protection changed",courtyard_window_width:"Courtyard aperture width changed",courtyard_interior_screen_add:"Interior screen added",courtyard_interior_passage_move:"Screen passage moved",design_context_update:"Project brief updated",courtyard_restore:"Courtyard geometry restored",courtyard_underlay_add:"Plan reference added",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
       sub.textContent=savedChangeSummaries.get(row.revision)||change||"Saved revision";
@@ -1721,7 +1724,8 @@ async function load(data,current=()=>true){
     op.type==="rules_update"?(op.exterior_locked?"Exterior locked. Geometry unchanged.":"Exterior unlocked. Geometry unchanged.") :
     op.type==="layer_lock_update"?"Layer protection updated. Geometry unchanged.":
     op.type==="design_context_update"?"Project brief saved. Geometry unchanged.":
-    op.type==="v4_door_center"?"Doorway centered on its partition. Exterior unchanged.":
+    op.type==="v4_door_offset"?"Doorway moved. Exterior unchanged.":
+    ["v4_door_center","v4_door_recenter"].includes(op.type)?"Doorway centered on its partition. Exterior unchanged.":
     op.type==="v4_door_pair"?"Both doorways moved in one revision. Exterior unchanged.":
     ["partition_add","partition_doorway_move","partition_remove","v4_spanning_shift"].includes(op.type)?
       "Interior change validated. Exterior unchanged.":
@@ -4281,6 +4285,14 @@ async function refreshChat(view){
       if(!project.policy?.exterior_locked)$("composer-example").textContent=`Try “Move them another 50 mm ${courtGroup.axis==="x"?"east":"north"}”`;
       return;
     }
+    if((chat.turns||[]).some(r=>r.revision===7&&r.operation?.type==="v4_door_center")){
+      const supported=chat.complete&&chat.turns.every(r=>r.revision<=7||
+        ["v4_door_offset","v4_door_recenter","design_context_update"].includes(r.operation?.type));
+      context.textContent=view.revision>=15?"Reviewed doorway chat stops at revision 15. Other tools are unaffected.":
+        !supported?"Doorway chat needs uninterrupted reviewed door or brief edits after revision 7. Other tools are unaffected.":
+        (name?`“It” means ${name}. `:"Name one interior door. ")+"Doorway follow-ups through revision 15, including brief edits.";
+      return;
+    }
     context.textContent=courtyardCanEdit(view)?`Current entrance: ${view.model.input.entry_side}. Name the new side explicitly.`:
       group?`“Them” refers to the ${group.openings.length} windows on the ${group.wall} wall.`:
       name?`Continue with ${name}, or name a different opening.`:
@@ -4604,8 +4616,8 @@ $("plan-form").addEventListener("submit",async e=>{
         throw Error("This interior screen preview no longer matches the saved revision.");
     }
     const spanMove=op?.type==="v4_spanning_shift"?spanningShiftReview(result,project):null;
-    const centered=op?.type==="v4_door_center";
-    const doorPair=op?.type==="v4_door_pair"?v4DoorPairReview(result,project):centered?v4DoorPairReview(result,project):null;
+    const centered=["v4_door_center","v4_door_recenter"].includes(op?.type),offset=op?.type==="v4_door_offset";
+    const doorPair=op?.type==="v4_door_pair"?v4DoorPairReview(result,project):(centered||offset)?v4DoorPairReview(result,project):null;
     reviewedChat={...result,instruction};
     if(op.type==="opening_center_shift"){
       $("opening").value=op.opening;
@@ -4613,7 +4625,7 @@ $("plan-form").addEventListener("submit",async e=>{
       $("exact-edit-panel").open=!result.preview?.mesh;
     }
     const shiftDirection=groupProposal?(groupAxis==="x"?(op.delta_mm>0?"east":"west"):(op.delta_mm>0?"north":"south")):null;
-    $("instruction-preview-text").textContent=centered?"Center one doorway halfway between the partition ends.":doorPair?"Move both doorways in one revision.":spanMove?spanMove.title:newPartition?`Add freestanding interior partition ${newPartition.id}.`:
+    $("instruction-preview-text").textContent=centered?"Center one doorway halfway between the partition ends.":offset?"Move one interior doorway on its partition.":doorPair?"Move both doorways in one revision.":spanMove?spanMove.title:newPartition?`Add freestanding interior partition ${newPartition.id}.`:
       newAperture?`Cut ${apertureKind} opening ${newAperture.id} in the ${newAperture.wall} exterior wall.`:
       screenAdd?`Add nonstructural screen P01 inside ${courtScreenRoom(screenGraph,proposedScreen)}.`:
       screenMove?`Move passage ${proposedScreen.passage.id} in the ${courtScreenRoom(screenGraph,proposedScreen)} screen.`:
@@ -4635,7 +4647,7 @@ $("plan-form").addEventListener("submit",async e=>{
       const list=$("preview-members");
       for(const fact of doorPair){const item=document.createElement("li");item.textContent=fact;list.append(item);}
       list.hidden=false;
-      $("chat-save").textContent=centered?"Save centered doorway":"Save both moves";
+      $("chat-save").textContent=centered?"Save centered doorway":offset?"Save doorway move":"Save both moves";
       $("chat-cancel").textContent="Dismiss preview";
     }else if(newPartition){
       const list=$("preview-members"), mm=n=>briefFormat.format(n)+" mm";
@@ -4798,6 +4810,7 @@ $("plan-form").addEventListener("submit",async e=>{
     chatSay((newPartition||newAperture||entryProposal||windowProposal||batchProposal||groupProposal||widthProposal||resizeProposal)&&Array.isArray(result.warnings)?result.warnings.join(" "):"");
     status(op.type==="rules_update"?"Proposed: lock exterior. No change yet. Save to apply.":
       centered?"Preview only. Save the centered doorway or dismiss this preview.":
+      offset?"Preview only. Save the doorway move or dismiss this preview.":
       doorPair?"Preview only. Save both moves together or dismiss this preview.":
       spanMove?"Both partitions change together. Preview only until you save.":
       newPartition?`Proposed interior partition ${newPartition.id}. No change yet. Save to apply.`:
@@ -4822,7 +4835,7 @@ $("plan-form").addEventListener("submit",async e=>{
     if(entryClarification?.requestId===requestId)$("entry-clarification-options").querySelector("button")?.focus();
     if(courtOptions?.requestId===requestId)$("court-alternative-options").querySelector("button")?.focus();
     if(roomLinkChoice?.requestId===requestId)$("room-link-choice-station").focus({preventScroll:true});
-    if(requestId===chatProposalSerial&&(["door_aperture_add","window_aperture_add","partition_add","v4_spanning_shift","v4_door_pair","v4_door_center"].includes(reviewedChat?.operation.type)||courtyardWidthReview()||courtyardScreenReview()||courtyardRoomLinkReview()||courtyardBatchReview())&&window.matchMedia("(max-width: 700px)").matches)
+    if(requestId===chatProposalSerial&&(["door_aperture_add","window_aperture_add","partition_add","v4_spanning_shift","v4_door_pair","v4_door_center","v4_door_offset","v4_door_recenter"].includes(reviewedChat?.operation.type)||courtyardWidthReview()||courtyardScreenReview()||courtyardRoomLinkReview()||courtyardBatchReview())&&window.matchMedia("(max-width: 700px)").matches)
       $("instruction-preview").scrollIntoView({block:"nearest"});
   }
 });
