@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from measured_l_geometry import Refusal, shell, save_step
+import l_dxf_picker as picker
 
 HERE=Path(__file__).resolve().parent
 from app import Handler as ArchiHandler, Server, InputError, mesh_data
@@ -33,15 +34,19 @@ class MeasuredHandler(ArchiHandler):
            origin and origin!="http://"+self.headers.get("Host","")):
             raise InputError("Use this local workspace directly.")
 
-    def contract(self,choices,origin):
-        return {"schema":SCHEMA,"revision":1,"exterior_locked":True,
+    def contract(self,choices,origin,source=None):
+        result={"schema":SCHEMA,"revision":1,"exterior_locked":True,
             "source_origin_mm":origin,"measurements":choices,
             "inputs_sha256":digest(choices),"layers":["shell_band","slab"],
             "capabilities":{"view_3d":True,"step":True,"write_geometry":False,"history":False,
                             "drawing_sheets":False,"other_exports":False}}
+        if source is not None: result["dxf_source"]=picker.validate_provenance(source)
+        return result
 
-    def tag(self,choices,nonce):
-        return hmac.new(self.server.l_signing_key,encoded([PREFIX,SCHEMA,choices,nonce]),hashlib.sha256).hexdigest()
+    def tag(self,choices,nonce,source=None):
+        values=[PREFIX,SCHEMA,choices,nonce]
+        if source is not None: values.append(source)
+        return hmac.new(self.server.l_signing_key,encoded(values),hashlib.sha256).hexdigest()
 
     def write_once(self,pid,record):
         target=self.server.l_data/(pid+".json")
@@ -65,7 +70,7 @@ class MeasuredHandler(ArchiHandler):
         record=json.loads((self.server.l_data/(pid+".json")).read_bytes())
         choices=record.get("measurements")
         shapes,origin=reviewed(choices)
-        if record!={"id":pid,**self.contract(choices,origin)}:
+        if record!={"id":pid,**self.contract(choices,origin,record.get("dxf_source"))}:
             raise InputError("Invalid or unsupported saved L-shell contract.")
         return shapes,record
 
@@ -83,8 +88,16 @@ class MeasuredHandler(ArchiHandler):
             return self.send_bytes((HERE/file).read_bytes(),typ)
         if method=="POST":
             self.guard_post()
-            if path=="/review":
-                choices=self.get_json(unique_keys=True,limit=LIMIT)
+            if path=="/inspect-dxf":
+                body=self.get_json(unique_keys=True,limit=picker.MAX_BODY)
+                if set(body)!={"dxf_base64"}: raise InputError("Choose one ASCII DXF.")
+                return self.json(picker.inspect_drawing(picker._bytes(body["dxf_base64"])))
+            if path in ("/review","/review-dxf"):
+                source=None
+                if path=="/review-dxf":
+                    choices,source=picker.recover(self.get_json(unique_keys=True,limit=picker.MAX_BODY))
+                else:
+                    choices=self.get_json(unique_keys=True,limit=LIMIT)
                 shapes,origin=reviewed(choices)
                 nonce=secrets.token_hex(16)
                 with self.server.l_lock:
@@ -93,18 +106,21 @@ class MeasuredHandler(ArchiHandler):
                     if len(self.server.l_reviews)>=128:
                         raise InputError("Review limit reached. Cancel a pending review or try again later.")
                     self.server.l_reviews[nonce]=(now+900,False)
-                return self.json({"review":self.contract(choices,origin),"mesh":mesh_data(shapes),
-                    "ticket":{"nonce":nonce,"signature":self.tag(choices,nonce)}})
+                return self.json({"review":self.contract(choices,origin,source),"mesh":mesh_data(shapes),
+                    "ticket":{"nonce":nonce,"signature":self.tag(choices,nonce,source)}})
             if path in ("/create","/cancel"):
-                body=self.get_json(unique_keys=True,limit=LIMIT)
-                if set(body)!={"measurements","ticket"} or not isinstance(body["ticket"],dict) or set(body["ticket"])!={"nonce","signature"}:
+                body=self.get_json(unique_keys=True,limit=picker.MAX_BODY)
+                if set(body) not in ({"measurements","ticket"},{"dxf","ticket"}) or not isinstance(body["ticket"],dict) or set(body["ticket"])!={"nonce","signature"}:
                     raise InputError("Review these exact measurements first.")
-                choices=body["measurements"]; ticket=body["ticket"]
+                source=None
+                if "dxf" in body: choices,source=picker.recover(body["dxf"])
+                else: choices=body["measurements"]
+                ticket=body["ticket"]
                 nonce,signature=ticket["nonce"],ticket["signature"]
                 if (not isinstance(nonce,str) or not re.fullmatch("[0-9a-f]{32}",nonce)
                     or not isinstance(signature,str) or not re.fullmatch("[0-9a-f]{64}",signature)):
                     raise InputError("Invalid review ticket.")
-                try: expected=self.tag(choices,nonce)
+                try: expected=self.tag(choices,nonce,source)
                 except (ValueError,TypeError): raise InputError("Invalid reviewed measurements.") from None
                 if not hmac.compare_digest(signature,expected):
                     raise InputError("Measurements changed or review expired. Review the current measurements.")
@@ -118,7 +134,7 @@ class MeasuredHandler(ArchiHandler):
                         return self.json({"cancelled":True})
                     _,origin=reviewed(choices)
                     pid=hashlib.sha256(encoded([SCHEMA,nonce,signature])).hexdigest()[:32]
-                    record={"id":pid,**self.contract(choices,origin)}
+                    record={"id":pid,**self.contract(choices,origin,source)}
                     is_new=self.write_once(pid,record)
                     self.server.l_reviews[nonce]=(state[0],True)
                     return self.json(record,201 if is_new else 200)

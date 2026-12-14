@@ -4,6 +4,7 @@ const fields=["outer","inner","closed","thickness","height","slab"];
 let pending=null, mesh=[],a=-.7,b=.7,busy=false;
 function status(message){ el("status").textContent=message; }
 function controls(){
+  sourceControls();
   el("confirm").hidden=!pending;
   for (const id of [...fields,"sample","create","cancel"]) el(id).disabled=busy||(Boolean(pending)&&fields.includes(id))||(Boolean(pending)&&id==="sample");
   el("form").querySelector("button[type=submit]").disabled=busy||Boolean(pending);
@@ -106,12 +107,75 @@ el("sample").onclick=()=>{
   el("inner").value="930,-70\n10770,-70\n10770,3740\n7150,3740\n7150,8270\n930,8270";
   el("closed").checked=true;el("thickness").value="230";el("height").value="3170";el("slab").value="195";
 };
+let dxfSource=null;
+function sourceControls(){
+  for(const id of ["dxf-source","inspect-dxf","dxf-outer","dxf-inner","dxf-height","dxf-slab","review-dxf"])
+    el(id).disabled=busy||Boolean(pending);
+}
+function resetDxf(){
+  dxfSource=null; el("dxf-choices").hidden=true; el("dxf-status").textContent="";
+  for(const id of ["dxf-outer","dxf-inner"])el(id).replaceChildren();
+}
+function dxfLabel(p){
+  const xs=p.points_mm.map(q=>q[0]),ys=p.points_mm.map(q=>q[1]);
+  return `#${p.index} · ${p.layer} · ${Math.max(...xs)-Math.min(...xs)} × ${Math.max(...ys)-Math.min(...ys)} mm`;
+}
+el("dxf-source").onchange=resetDxf;
+el("inspect-dxf").onclick=async ()=>{
+  if(busy||pending)return;
+  const file=el("dxf-source").files[0];
+  if(!file||!file.size||file.size>1048576){el("dxf-status").textContent="Choose an ASCII DXF up to 1 MiB.";return;}
+  resetDxf();busy=true;controls();
+  try{
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    let plain="";
+    for(let i=0;i<bytes.length;i+=8192)plain+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    const dxf_base64=btoa(plain);
+    const result=await call("/inspect-dxf",{dxf_base64});
+    const count=result.contours.length;
+    el("dxf-status").textContent=`${result.dxf_version} · Source units: ${result.source_length_unit} · ${count} eligible contours`+
+      (result.ambiguous_contours?` · ${result.ambiguous_contours} duplicate contours excluded`:"");
+    if(count<2)return;
+    for(const id of ["dxf-outer","dxf-inner"]){
+      const select=el(id);
+      select.append(new Option("Choose explicitly",""));
+      for(const p of result.contours)select.append(new Option(dxfLabel(p),String(p.index)));
+    }
+    dxfSource=dxf_base64;
+    el("dxf-choices").hidden=false;
+  }catch(e){el("dxf-status").textContent=e.message;}
+  finally{busy=false;controls();}
+};
+function showSource(record){
+  const p=record.dxf_source;
+  el("source-readback").textContent=p
+    ?`DXF source units: ${p.source_length_unit}. Outer #${p.outer.index} (${p.outer.layer}); inner #${p.inner.index} (${p.inner.layer}). Exact reviewed geometry only. No drawing stored.`:"";
+  el("source-vertices").hidden=!p;
+  if(p){
+    const f=points=>points.map(([x,y])=>`(${x}, ${y})`).join(" · ");
+    el("vertex-values").textContent=`Outer: ${f(record.measurements.outer)}
+Inner: ${f(record.measurements.inner)}`;
+  }else el("vertex-values").textContent="";
+}
+el("review-dxf").onclick=async ()=>{
+  if(busy||pending||!dxfSource)return;
+  busy=true;controls();status("Checking the exact selected contours…");
+  try{
+    const dxf={dxf_base64:dxfSource,outer_index:Number(el("dxf-outer").value),inner_index:Number(el("dxf-inner").value),
+      height:Number(el("dxf-height").value),slab:Number(el("dxf-slab").value)};
+    const result=await call("/review-dxf",dxf);
+    pending={dxf,ticket:result.ticket};mesh=result.mesh;describe(result.review);showSource(result.review);
+    planFrom(result.review.measurements);switchView("plan");
+    status("Review only. Nothing is saved. Confirm to create a locked shell.");render();
+  }catch(e){status(e.message);}
+  finally{busy=false;controls();}
+};
 el("form").onsubmit=async event=>{
   event.preventDefault();if(busy||pending)return;
   busy=true;controls();status("Checking the measured contours…");
   try{
     const measurements=dimensions(), result=await call("/review",measurements);
-    pending={measurements,ticket:result.ticket};mesh=result.mesh;describe(result.review);planFrom(result.review.measurements);
+    pending={measurements,ticket:result.ticket};mesh=result.mesh;describe(result.review);showSource(result.review);planFrom(result.review.measurements);
     status("Review only. Nothing is saved. Confirm to create a locked shell.");
     render();
   }catch(error){status(error.message);}
@@ -120,7 +184,7 @@ el("form").onsubmit=async event=>{
 el("cancel").onclick=async ()=>{
   if(!pending||busy)return;busy=true;controls();
   try{
-    await call("/cancel",pending);pending=null;mesh=[];clearPlan();render();el("summary").textContent="";
+    await call("/cancel",pending);pending=null;mesh=[];clearPlan();render();el("summary").textContent="";showSource({});
     status("Review cancelled. Nothing was saved.");
   }catch(error){status(error.message);}
   finally{busy=false;controls();}
@@ -138,7 +202,7 @@ async function reopen(){
   try{
     const [record,triangles]=await Promise.all([call(path[1]+"/model"),call(path[1]+"/mesh")]);
     if(record.schema!=="measured_orthogonal_l_shell_v1"||record.revision!==1)throw Error("Unsupported saved model.");
-    describe(record);mesh=triangles;planFrom(record.measurements);render();
+    describe(record);showSource(record);mesh=triangles;planFrom(record.measurements);render();
     if(record.capabilities.step){el("step").href=prefix+path[1]+"/step";el("step").hidden=false;}
     status("Revision 1 · Exterior locked · Read-only");
   }catch(error){status(error.message);}

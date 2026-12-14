@@ -7,6 +7,21 @@
 <section id="inputs">
 <h1>Review a measured shell</h1>
 <p>Enter two six-corner L-shaped loops measured in whole millimetres. List each loop in boundary order; don't repeat the first corner.</p>
+<details id="source-picker">
+<summary>Pick contours from an ASCII DXF</summary>
+<p>Only visible model-space linework. Draw exact, closed six-edge loops and set the drawing units explicitly. Nothing is saved during inspection.</p>
+<label>DXF drawing<input id="dxf-source" type="file" accept=".dxf"></label>
+<button type="button" id="inspect-dxf">Inspect drawing</button>
+<p id="dxf-status" role="status"></p>
+<div id="dxf-choices" hidden>
+<label>Outer contour<select id="dxf-outer"></select></label>
+<label>Inner contour<select id="dxf-inner"></select></label>
+<label>Wall height (mm)<input id="dxf-height" type="number" step="1" min="1" max="30000"></label>
+<label>Slab thickness (mm)<input id="dxf-slab" type="number" step="1" min="1" max="10000"></label>
+<button type="button" id="review-dxf">Review selected contours</button>
+</div>
+<p>Only the two chosen loops are modeled. No rooms, openings or heights are inferred.</p>
+</details>
 <form id="form">
 <label>Outer contour (one x,y pair per line)<textarea id="outer" rows="6" required></textarea></label>
 <label>Inner contour (one x,y pair per line)<textarea id="inner" rows="6" required></textarea></label>
@@ -42,6 +57,8 @@
 <p id="mesh-note" hidden>Native CAD tessellation. Blue: wall band. Ochre: floor slab. Hidden edges are visible in this wireframe.</p>
 <div id="orbit" hidden><button id="left">Rotate left</button> <button id="right">Rotate right</button> <button id="tilt">Tilt view</button></div>
 <p id="summary"></p>
+<p id="source-readback"></p>
+<details id="source-vertices" hidden><summary>Exact reviewed coordinates (mm)</summary><p id="vertex-values"></p></details>
 <div id="confirm" hidden><button id="create">Create locked shell</button> <button id="cancel">Cancel review</button></div>
 <a id="step" hidden>Download revision 1 STEP</a>
 <p>Not a survey or structural design. Geometry only: no rooms, openings, drawings, chat edits or other exports.</p>
