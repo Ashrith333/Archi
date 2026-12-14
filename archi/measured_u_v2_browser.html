@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Archi · Measured U patio</title>
+<link rel="stylesheet" href="/measured-l-v2/workspace/style.css">
+<script defer src="/measured-l-v2/patio/workspace/app.js"></script>
+</head><body>
+<header><a id="back-l" href="/measured-l-v2/workspace">Archi · Measured L archive</a><span>Measured U patio · Private local experiment</span></header>
+<main>
+<section id="inputs">
+<h1>Review a measured U patio</h1>
+<p>Enter two measured U loops in boundary order, with eight corners each. A U here has one rectangular notch open to the exterior. Do not repeat the first point.</p>
+<form id="patio-form">
+<label>Outer contour (eight x,y pairs in whole mm)<textarea id="outer" rows="8" required spellcheck="false"></textarea></label>
+<label>Inner contour (eight x,y pairs in whole mm)<textarea id="inner" rows="8" required spellcheck="false"></textarea></label>
+<label><input id="closed" type="checkbox" required> I confirm both measured contours are closed.</label>
+<div class="sizes">
+<label>Wall thickness (mm)<input id="thickness" type="number" min="1" max="10000" step="1" required></label>
+<label>Wall height (mm)<input id="height" type="number" min="1" max="30000" step="1" required></label>
+<label>Slab thickness (mm)<input id="slab" type="number" min="1" max="10000" step="1" required></label>
+</div>
+<button type="submit" id="review">Review U patio</button>
+<button type="button" id="sample">Fill synthetic U sample</button>
+</form>
+</section>
+<section aria-labelledby="heading">
+<h2 id="heading">Exact top plan</h2>
+<p id="status" role="status" aria-live="polite">No saved project. Enter your measurements or load the synthetic sample.</p>
+<div id="plan-panel" hidden>
+<svg viewBox="0 0 720 420" class="plan-svg" role="img" aria-labelledby="plan-title">
+<title id="plan-title">Exact U shell: the open exterior notch is outside both outlines</title>
+<path id="patio-slab" fill="#edf1fa"></path>
+<path id="plan-outline" fill-rule="evenodd"></path>
+</svg>
+<p id="extent-summary"></p>
+<p>Blue: wall band. Shaded U: modeled slab. The open exterior notch has neither slab nor wall. Model +Y is up, not compass north.</p>
+</div>
+<div id="confirm" hidden>
+<p>Only Create saves and seals these measurements and their STEP and plan DXF.</p>
+<button type="button" id="create">Create and seal U revision 1</button>
+<button type="button" id="cancel">Cancel U review</button>
+</div>
+<div id="downloads" hidden>
+<p><a id="step">Download pinned U STEP</a></p>
+<p><a id="dxf">Download pinned U plan DXF</a> <small>1:1 mm, two closed contours</small></p>
+</div>
+<p>Concept geometry only. This profile has no layout inference, source upload, edits, IFC, construction sheets or survey/structural review.</p>
+</section>
+</main></body></html>

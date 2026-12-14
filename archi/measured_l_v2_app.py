@@ -17,6 +17,7 @@ from measured_l_v2_step_seal import sealed_step
 from measured_l_plan_dxf import export_plan
 from measured_l_interior_candidate import build, LAYER
 from measured_l_v2_store import Archive, bundle, unpack, hash_bytes
+import measured_u_v2_routes as patio
 
 SCHEMA="measured_l_v2_partition"
 PID=re.compile(r"[0-9a-f]{32}",re.ASCII)
@@ -65,6 +66,7 @@ class V2Handler(MeasuredHandler):
     def read_r1(self,pid):
         raw=self.archive_read(pid+".r1.json")
         record,assets=unpack(raw,{"step","plan-dxf"})
+        if record.get("schema")==patio.SCHEMA: raise FileNotFoundError
         inputs=record.get("measurements")
         shapes,origin=reviewed(inputs)
         if record!={"id":pid,**self.contract(inputs,origin,record.get("dxf_source"))}:
@@ -157,6 +159,8 @@ class V2Handler(MeasuredHandler):
         if url.query or not url.path.startswith(EXPERIMENT+"/"):
             raise FileNotFoundError
         path=url.path[len(EXPERIMENT):]
+        if path.startswith("/patio/"):
+            return patio.dispatch_u(self,method,path[len("/patio"):])
         if method=="GET" and (path in ("/workspace","/workspace/app.js","/workspace/style.css")
                                or re.fullmatch(r"/workspace/p/[0-9a-f]{32}",path)):
             self.no_get_body()
@@ -213,6 +217,7 @@ def main():
             server.l_signing_key=secrets.token_bytes(32)
             server.l_reviews={}
             server.l_edit_reviews={}
+            server.l_u_reviews={}
             server.l_lock=threading.Lock()
             print(f"http://127.0.0.1:{server.server_port}",flush=True)
             server.serve_forever()
