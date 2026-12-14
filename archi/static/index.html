@@ -42,13 +42,23 @@
       </nav>
       <form id="upload-form">
         <label for="pdf-file">Drawing file</label>
-        <p class="subtle source-form-note">Dimensioned PDF, Archi Envelope DXF, or supported IFC4.</p>
+        <p class="subtle source-form-note">Build from dimensioned PDF, Archi Envelope DXF, or supported IFC4. Inspect supported DXF linework without building.</p>
         <input type="file" id="pdf-file" name="pdf" accept=".pdf,.dxf,.ifc,application/pdf,application/dxf,application/x-dxf" required>
         <div id="conflict-resolution" hidden>
           <label for="door-width-source">Resolve door width conflict</label>
           <select id="door-width-source" name="door_width_source"><option value="">Choose drawing authority</option><option value="A101">A101 plan width</option><option value="A201">A201 schedule width</option></select>
         </div>
         <button class="primary" id="upload-button" type="submit">Build model</button>
+        <button id="inspect-dxf-button" type="button" hidden>Inspect DXF</button>
+        <section id="inspect-dxf-panel" class="entry-clarification" aria-labelledby="inspect-dxf-heading" hidden>
+          <strong id="inspect-dxf-heading">DXF linework only</strong>
+          <p class="subtle">Measures the drawing as supplied. This does not create a model or save a project.</p>
+          <p id="inspect-dxf-status" class="subtle" role="status" aria-live="polite"></p>
+          <svg id="inspect-dxf-preview" role="img" aria-label="DXF model-space linework, top view" hidden></svg>
+          <p id="inspect-dxf-size" hidden></p>
+          <ul id="inspect-dxf-layers" class="inspect-dxf-layers" aria-label="Drawing layers"></ul>
+          <p id="inspect-dxf-detail" class="subtle" hidden>Preview colors identify layers, not CAD styles. Extents include all inspected layers.</p>
+        </section>
       </form>
       <section id="pdf-width-panel" class="entry-clarification pdf-width-panel" aria-labelledby="pdf-width-title" hidden>
         <strong id="pdf-width-title">Review conflicting PDF widths</strong>

@@ -56,3 +56,36 @@ successful import. Synthetic reference drawings stay outside the repository.
 The previous two benchmark workflows remain a separate regression gate.
 The opt-in AI check also has offline protocol and no-commit-on-failure
 coverage; no live model quality or cost claims follow from those tests.
+
+## Inspect ordinary DXF linework without building a model
+
+Select a DXF in **Upload a drawing**, then choose **Inspect DXF**. The
+read-only preview draws the file's planar linework and lists its used layers,
+entity counts, and per-layer and overall bounds. Toggle a layer to isolate
+the drawing visually; the displayed measurements continue to describe the
+full inspected file. Source layers marked off or frozen are identified;
+preview colors are for legibility, not original CAD styles.
+
+This is a small ASCII model-space profile, not general DXF or DWG support:
+R2010 (AC1024), R2013 (AC1027), and R2018 (AC1032), with explicit
+`$INSUNITS` for millimetres, centimetres, metres, inches, or feet.
+It accepts **LINE**, straight, zero-width **LWPOLYLINE**, **CIRCLE** and
+**ARC** at XY, Z=0 with standard extrusion, declared layers and verifiable
+model-space ownership. The file can be up to 1 MiB, with 250 entities,
+96 declared layers and a 3,000-point inspection budget. Bounds are converted
+to millimetres and include actual arc extrema, not the whole bounding circle.
+The profile rejects mixed unsupported entities, custom blocks, paper-space
+content, XREFs, binary DXF, unverified units and elevations, mesh and hatch,
+text/dimensions, and bulged or wide polylines rather than returning a
+misleading partial preview.
+
+The inspection is local to the currently selected file. It does not save a
+source file or provenance, produce an editable plan, infer walls or rooms,
+create a project, or change the current revision. No external references
+are loaded. **Build model** is unchanged and requires the tagged Archi
+Envelope profile for DXF. If you export a simplified linework copy from
+another CAD tool, keep the original and check which content was excluded.
+
+Programmatically, POST the raw file bytes as `application/dxf` to
+`/api/dxf-inspection`. The response is inspection evidence only; it has no
+project ID, revision or save token.

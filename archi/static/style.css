@@ -43,6 +43,7 @@ label{display:block;font-size:11px;font-weight:680;margin:8px 0 4px}button,input
 body[data-snapshot-preview] .canvas-panel > .model-info{display:none}
 .start-modes button[aria-pressed=true]{background:var(--tint);border-color:#90b6a6}
 .source-form-note{margin:0 0 6px!important}
+#inspect-dxf-button{margin-top:7px}#inspect-dxf-preview{display:block;width:100%;height:178px;background:#fff;border:1px solid var(--line);border-radius:5px;margin:6px 0}.inspect-dxf-layers{margin:6px 0;padding:0;list-style:none}.inspect-dxf-layers li{padding:3px 0;overflow-wrap:anywhere}.inspect-dxf-layers label{display:flex;align-items:flex-start;gap:7px}.inspect-dxf-layers label input{margin:3px 0 0;flex:0 0 14px;width:14px}.inspect-dxf-layers span{min-width:0}#inspect-dxf-status[data-error=true]{color:#a4382c}
 #source-section .brief-tools{padding-top:0;border-top:0;margin-top:8px}
 .exact-edit-panel{margin-top:12px}
 .exact-edit-panel .exact-edit{margin-top:6px;border-top:0;padding-top:0}

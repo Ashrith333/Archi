@@ -34,6 +34,7 @@ import revision_compare_chat
 import pdf_width_review as vector_width
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
 from dxf_import import parse_dxf
+import dxf_inspection
 from dxf_export import write_dxf_plan, write_dxf_exchange
 from section_dxf import write_a302
 from ifc_import import ifc_intake_available, read_ifc
@@ -1592,6 +1593,17 @@ class Handler(BaseHTTPRequestHandler):
             self.json(list_projects(self.server.data)); return
         if method=="POST" and self.headers.get("Origin") not in (None,f"http://{self.headers.get('Host')}"):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
+        if method=="POST" and u.path=="/api/dxf-inspection":
+            if (u.query or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Encoding")
+                    or len(self.headers.get_all("Content-Length",[]))!=1
+                    or len(self.headers.get_all("Content-Type",[]))!=1
+                    or self.headers.get_content_type() not in ("application/dxf","application/x-dxf")):
+                raise InputError("Send one raw ASCII DXF as application/dxf with no query options.")
+            data=self.body(dxf_inspection.MAX_BYTES)
+            if len(data)!=int(self.headers["Content-Length"]):
+                raise InputError("The ASCII DXF upload is incomplete.")
+            self.json(dxf_inspection.inspect(data))
+            return
         if method=="POST" and u.path in ("/api/pdf-width-review","/api/projects/from-pdf-width-review"):
             if u.query:
                 raise InputError("PDF width review accepts multipart fields, not query options.")

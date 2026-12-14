@@ -305,7 +305,7 @@ const projectCommands=["new-model","open-context","open-layers","open-history","
 const sourceSection=$("source-section"), historyPanel=$("history-panel");
 const workspace=$("geometry").closest("main"), inspector=$("inspector-title").closest("aside");
 function showStartMode(mode){
-  if(mode!=="upload") clearPdfWidthReview();
+  if(mode!=="upload"){clearPdfWidthReview();clearDxfInspection();}
   const brief=mode==="brief";
   const authoring=mode==="authoring", snapshot=mode==="snapshot"||authoring;
   if(!snapshot||mode!==separateSourceMode){clearSnapshotReview();$("snapshot-file").value="";}
@@ -397,6 +397,7 @@ function loadWorkspaceChrome(reset){
 function status(message,error=false){$("status").textContent=message;$("status").dataset.error=error;$("status").dataset.idle="false";}
 function setBusy(v){
   busy=v;$("upload-button").disabled=v;
+  $("inspect-dxf-button").disabled=v;
   syncPdfWidthControls();
   $("brief-preview").disabled=v;
   $("brief-build").disabled=v||reviewedBrief===null;
@@ -1176,6 +1177,7 @@ function action(form,message,fn){
     if(form==="upload-form"){
       if(pdfWidthReview)return;
       clearPdfWidthReview();
+      clearDxfInspection();
     }
     setBusy(true);status(message);
     try{await load(await fn(payload)); if(form==="upload-form") resetResolution();}
@@ -1195,6 +1197,7 @@ function resetResolution(){
   $("conflict-resolution").hidden=true;
   $("door-width-source").value="";
   clearPdfWidthReview();
+  clearDxfInspection();
 }
 function clearPdfWidthReview(){
   pdfWidthEpoch++;
@@ -1318,6 +1321,112 @@ $("pdf-width-cancel").addEventListener("click",()=>{
   clearPdfWidthReview();
   status("Review canceled. No project was created.");
   $("pdf-file").focus();
+});
+let inspectionSerial=0;
+const dxfInspectionSource=()=>$("pdf-file").files[0];
+function clearDxfInspection(){
+  inspectionSerial++;
+  $("inspect-dxf-panel").hidden=true;
+  $("inspect-dxf-preview").hidden=true;
+  $("inspect-dxf-preview").setAttribute("hidden","");
+  $("inspect-dxf-preview").replaceChildren();
+  $("inspect-dxf-size").hidden=true;
+  $("inspect-dxf-size").textContent="";
+  $("inspect-dxf-layers").replaceChildren();
+  $("inspect-dxf-detail").hidden=true;
+  $("inspect-dxf-status").textContent="";
+  $("inspect-dxf-status").dataset.error="false";
+  $("inspect-dxf-button").hidden=!/\.dxf$/i.test(dxfInspectionSource()?.name||"");
+}
+function renderDxfInspection(data){
+  const svg=$("inspect-dxf-preview"),layers=$("inspect-dxf-layers");
+  const finite=n=>typeof n==="number"&&Number.isFinite(n)&&Math.abs(n)<=2e6;
+  const box=a=>Array.isArray(a)&&a.length===4&&a.every(finite)&&a[0]<=a[2]&&a[1]<=a[3];
+  const point=p=>Array.isArray(p)&&p.length===2&&p.every(finite);
+  if(data.kind!=="dxf_linework_evidence"||data.committed!==false||
+     !["R2010","R2013","R2018"].includes(data.version)||!["mm","cm","m","in","ft"].includes(data.original_units)||
+     !box(data.bounds_mm)||!Array.isArray(data.layers)||!data.layers.length||data.layers.length>96||
+     !Array.isArray(data.primitives)||data.primitives.length!==data.entity_count||
+     !data.entity_count||data.entity_count>250)
+    throw Error("The drawing inspection result could not be verified.");
+  const [x,y,X,Y]=data.bounds_mm,width=X-x,height=Y-y;
+  const pad=Math.max(width,height,1)*.075;
+  const result=new Map(),ns="http://www.w3.org/2000/svg";
+  const palette=["#245e90","#126858","#985817","#943570","#6246a0","#45566a"];
+  const number=n=>new Intl.NumberFormat(undefined,{maximumFractionDigits:3}).format(n);
+  const size=b=>`${number(b[2]-b[0])} × ${number(b[3]-b[1])} mm`;
+  for(const [i,layer] of data.layers.entries()){
+    if(!/^[A-Za-z0-9_.$ -]{1,64}$/.test(layer.name)||result.has(layer.name)||!box(layer.bounds_mm)||
+       !layer.counts||typeof layer.source_off!=="boolean"||typeof layer.source_frozen!=="boolean")
+      throw Error("The drawing layer list could not be verified.");
+    const entries=Object.entries(layer.counts);
+    if(!entries.length||entries.some(([k,n])=>!["LINE","LWPOLYLINE","CIRCLE","ARC"].includes(k)||!Number.isInteger(n)||n<1))
+      throw Error("The drawing layer counts could not be verified.");
+    const count=entries.reduce((s,[k,n])=>s+n,0);
+    const group=document.createElementNS(ns,"g");
+    group.setAttribute("fill","none");group.setAttribute("stroke",palette[i%palette.length]);
+    const li=document.createElement("li"),label=document.createElement("label"),input=document.createElement("input"),text=document.createElement("span");
+    input.type="checkbox";input.checked=true;
+    input.addEventListener("change",()=>group.style.display=input.checked?"":"none");
+    const flagged=layer.source_off||layer.source_frozen?" · off/frozen in source":"";
+    text.textContent=`${layer.name} · ${count} ${count===1?"entity":"entities"} · ${size(layer.bounds_mm)}${flagged}`;
+    label.append(input,text);li.append(label);
+    result.set(layer.name,{group,li,count,actual:0});
+  }
+  for(const p of data.primitives){
+    const r=result.get(p.layer);
+    if(!r)throw Error("Drawing entity is missing its listed layer.");
+    r.actual++;
+    const curve=p.kind==="ARC"||p.kind==="CIRCLE";
+    let node;
+    if(curve&&point(p.center_mm)&&finite(p.radius_mm)&&p.radius_mm>0){
+      const [a,b]=p.center_mm,v=p.radius_mm;
+      if(p.kind==="CIRCLE"){
+        node=document.createElementNS(ns,"circle");
+        node.setAttribute("cx",a);node.setAttribute("cy",-b);node.setAttribute("r",v);
+      }else if(finite(p.start_deg)&&p.start_deg>=0&&p.start_deg<360&&finite(p.sweep_deg)&&p.sweep_deg>0&&p.sweep_deg<360){
+        const t=p.start_deg*Math.PI/180,u=(p.start_deg+p.sweep_deg)*Math.PI/180;
+        node=document.createElementNS(ns,"path");
+        node.setAttribute("d",`M ${a+v*Math.cos(t)} ${-b-v*Math.sin(t)} A ${v} ${v} 0 ${p.sweep_deg>180?1:0} 0 ${a+v*Math.cos(u)} ${-b-v*Math.sin(u)}`);
+      }
+    }else if(["LINE","LWPOLYLINE"].includes(p.kind)&&Array.isArray(p.points)&&p.points.length>=2&&
+             p.points.length<=512&&p.points.every(point)&&typeof p.closed==="boolean"){
+      node=document.createElementNS(ns,"path");
+      node.setAttribute("d","M "+p.points.map(([a,b])=>`${a} ${-b}`).join(" L ")+(p.closed?" Z":""));
+    }
+    if(!node)throw Error("Drawing entity could not be displayed safely.");
+    node.setAttribute("vector-effect","non-scaling-stroke");
+    node.setAttribute("stroke-width","2");
+    r.group.append(node);
+  }
+  if([...result.values()].some(r=>r.actual!==r.count))throw Error("Drawing layer entity counts do not match.");
+  svg.setAttribute("viewBox",[x-pad,-Y-pad,width+2*pad,height+2*pad].join(" "));
+  svg.replaceChildren(...[...result.values()].map(r=>r.group));
+  layers.replaceChildren(...[...result.values()].map(r=>r.li));
+  svg.removeAttribute("hidden");
+  $("inspect-dxf-size").textContent=`Overall linework: ${size(data.bounds_mm)}`;
+  $("inspect-dxf-size").hidden=false;
+  $("inspect-dxf-detail").hidden=false;
+  $("inspect-dxf-status").textContent=`${data.version} · source units ${data.original_units} · ${data.entity_count} ${data.entity_count===1?"entity":"entities"}`;
+}
+$("inspect-dxf-button").addEventListener("click",async()=>{
+  const file=dxfInspectionSource();
+  if(busy||!/\.dxf$/i.test(file?.name||""))return;
+  clearDxfInspection();
+  const serial=inspectionSerial;
+  const current=()=>serial===inspectionSerial&&dxfInspectionSource()===file&&!sourceSection.hidden&&!$("upload-form").hidden;
+  $("inspect-dxf-panel").hidden=false;
+  $("inspect-dxf-status").textContent="Reading drawing linework…";
+  setBusy(true);
+  try{
+    const data=await request("/api/dxf-inspection",{method:"POST",headers:{"Content-Type":"application/dxf"},body:file});
+    if(current())renderDxfInspection(data);
+  }catch(error){
+    if(current()){
+      $("inspect-dxf-status").textContent=error.message;
+      $("inspect-dxf-status").dataset.error="true";
+    }
+  }finally{setBusy(false);}
 });
 $("pdf-file").addEventListener("change",resetResolution);
 action("upload-form","Reading drawings and building solids…",body=>{
