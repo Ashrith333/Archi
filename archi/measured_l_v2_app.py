@@ -13,13 +13,14 @@ from urllib.parse import urlsplit
 
 from measured_l_app import MeasuredHandler, Server, PREFIX, encoded, reviewed, InputError, mesh_data
 from measured_l_geometry import Refusal
-from measured_l_v2_step_seal import sealed_step
+from measured_l_v2_step_seal import reopen_verified_step, sealed_step
 from measured_l_plan_dxf import export_plan
 from measured_l_v2_derived_plan import export_derived_plan
 from measured_l_interior_candidate import build, LAYER
 from measured_l_v2_store import Archive, bundle, unpack, hash_bytes
 import measured_u_v2_routes as patio
 from revision_diff import compare_revisions
+from revision_section import compare_sections
 
 SCHEMA="measured_l_v2_partition"
 PID=re.compile(r"[0-9a-f]{32}",re.ASCII)
@@ -214,6 +215,32 @@ class V2Handler(MeasuredHandler):
                 any(abs(changed[0][k]-expected)>.01 for k in ("added_mm3","removed_mm3"))):
             raise InputError("The kernel could not verify an exact lateral move of only the selected partition.")
 
+    def r2_r3_cut(self,pid):
+        """Read only sealed L records and native assets. The cut is fixed at Z=500 mm."""
+        self.no_get_body()
+        with self.server.l_lock:
+            base,_,_,parent=self.read_r1(pid)
+            r2,intended2,files2,hash2=self.read_r2(pid,base,parent)
+            r3,intended3,files3=self.read_r3(pid,base,r2,hash2)
+            try:
+                before=reopen_verified_step(files2["step"],intended2,2)
+                after=reopen_verified_step(files3["step"],intended3,3)
+            except (Refusal,RuntimeError,ValueError) as e:
+                raise InputError("The sealed STEP pair could not be reopened and verified.") from e
+            self.verify_move(r3,before,after)
+            outcome=compare_sections(before,after,from_revision=2,to_revision=3,z_mm=500)
+            changed=r3["change"]
+            h=r2["partition"]["height_mm"]
+            for side in ("added","removed"):
+                if abs(outcome[side]["area_mm2"]*h-changed[side+"_mm3"])>.01:
+                    raise InputError("The plan cut could not be reconciled with the saved partition volume.")
+        return self.json({"kind":"measured_l_r2_r3_cut","id":pid,**outcome,
+                          "exterior_locked_both":True,"layer":LAYER,
+                          "from_centerline_mm":r2["partition"]["centerline_mm"],
+                          "to_centerline_mm":r3["partition"]["centerline_mm"],
+                          "normal_axis":changed["normal_axis"],"volume_units":"mm3",
+                          "added_volume_mm3":changed["added_mm3"],"removed_volume_mm3":changed["removed_mm3"]})
+
     def dispatch(self,method):
         if self.headers.get("Host")!=f"127.0.0.1:{self.server.server_port}":
             return self.json({"error":"Use this exact 127.0.0.1 loopback address."},403)
@@ -241,6 +268,8 @@ class V2Handler(MeasuredHandler):
             return super().dispatch(method)
         if method=="POST" and (m:=re.fullmatch(r"/p/([0-9a-f]{32})/interior/(propose|apply|cancel)",path)):
             return self.edit(*m.groups())
+        if method=="GET" and (comparison:=re.fullmatch(r"/p/([0-9a-f]{32})/r2-r3-cut",path)):
+            return self.r2_r3_cut(comparison.group(1))
         if method=="GET" and (derived:=re.fullmatch(r"/p/([0-9a-f]{32})/r/([23])/derived-plan-dxf",path)):
             self.no_get_body()
             pid,rev=derived.groups()

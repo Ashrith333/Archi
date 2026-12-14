@@ -70,6 +70,19 @@
 <button id="show-r3" type="button" aria-pressed="false" hidden>Revision 3</button>
 <button id="show-latest" type="button">Latest</button>
 </div>
+<button id="compare-r2-r3" type="button" hidden disabled>Compare revisions 2 → 3</button>
+<div id="l-move-comparison" role="region" aria-labelledby="l-move-compare-title" hidden>
+<h3 id="l-move-compare-title">Revision 2 → revision 3</h3>
+<p id="l-move-centers"></p>
+<p id="l-move-cut-area"></p>
+<p id="l-move-native-volume"></p>
+<p class="l-compare-legend"><span data-part="before">Revision 2 cut</span><span data-part="added">Added in R3</span><span data-part="removed">Removed from R2</span></p>
+<div class="l-compare-views">
+<figure><svg id="l-compare-whole" role="img" aria-label="Full saved L cut showing actual differences"></svg><figcaption>Whole L cut</figcaption></figure>
+<figure><svg id="l-compare-detail" role="img" aria-label="Close-up of actual occupied material changes"></svg><figcaption>Change detail</figcaption></figure>
+</div>
+<p>Read-only material comparison. Cut area is not floor area, airflow, access or compliance.</p>
+</div>
 </details>
 </div>
 <form id="partition-form" hidden>

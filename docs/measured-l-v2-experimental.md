@@ -91,3 +91,19 @@ normal input. The app checks clearance against the exact locked shell.
 Only a separate **Save partition** can create revision 3; Cancel and
 viewing an earlier revision change nothing. The sentence is not sent to
 the archive, and this control does not enable other edits or projects.
+
+### Compare sealed revisions 2 and 3
+
+After saving the one supported partition move, open **History → Compare
+revisions 2 → 3**. The overview and close-up overlay only exact material
+differences at a fixed **Z = 500 mm** above the model datum. Gray is the R2
+cut, green is material newly occupied in R3, and magenta is material vacated
+from R2. The cut is always ordered from the original R2 partition to its
+saved R3 position, regardless of which revision you are viewing.
+
+The comparison verifies both original sealed STEP files and computes a
+real horizontal cut, not a projected floor plan or a change to the model.
+It shows occupied cut areas in square metres and separately verified CAD
+volume changes in cubic metres. This is not usable floor area, ventilation,
+access, structure, or compliance. The archived STEP and existing DXF link
+stay pinned; no new revision, output file, geometry change or restore is made.

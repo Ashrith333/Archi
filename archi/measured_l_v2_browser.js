@@ -68,6 +68,8 @@ function controls(){
   toggles(["show-r1","show-r2","show-r3","show-latest"],busy||Boolean(draftPartition));
   el("show-r2").hidden=latest<2;
   el("show-r3").hidden=latest<3;
+  el("compare-r2-r3").hidden=latest!==3;
+  el("compare-r2-r3").disabled=latest!==3||busy||Boolean(draftPartition);
   el("show-r3").setAttribute("aria-pressed",String(sealed?.revision===3));
   el("show-r1").setAttribute("aria-pressed",String(sealed?.revision===1));
   el("show-r2").setAttribute("aria-pressed",String(sealed?.revision===2));
@@ -214,6 +216,7 @@ el("shell-create").onclick=()=>{
   });
 };
 async function view(revision){
+  clearMoveComparison();
   const log=await call(project+"/history");
   if(log.id!==projectId||![1,2,3].includes(log.current_revision))throw Error("Unexpected saved history.");
   latest=log.current_revision;
@@ -235,6 +238,67 @@ async function view(revision){
 for(const [id,n] of [["show-r1",1],["show-r2",2],["show-r3",3],["show-latest",null]])el(id).onclick=()=>{
   if(draftPartition)return;
   run("",async()=>{await view(n);say(sealed.revision===latest?"Showing the latest saved revision.":"Showing a pinned older revision. No model changes.");});
+};
+function clearMoveComparison(){
+  el("l-move-comparison").hidden=true;
+  for(const id of ["l-compare-whole","l-compare-detail"])el(id).replaceChildren();
+}
+function presentMoveComparison(r){
+  const {before,added,removed,plane}=r;
+  const parts={before,removed,added};
+  const good=n=>Number.isFinite(n)&&n>0;
+  if(r.kind!=="measured_l_r2_r3_cut"||r.id!==projectId||r.exterior_locked_both!==true||
+    r.from_revision!==2||r.to_revision!==3||r.committed!==false||r.units!=="mm2"||
+    r.method!=="occt_xy_section_occupancy_difference"||r.layer!=="interior_partition_p01"||
+    plane?.axis!=="z"||plane.coordinate_mm!==500||plane.u_world_axis!=="x"||plane.v_world_axis!=="y"||
+    !["x","y"].includes(r.normal_axis)||r.volume_units!=="mm3"||
+    ![r.from_centerline_mm,r.to_centerline_mm,r.added_volume_mm3,r.removed_volume_mm3].every(good)||
+    r.from_centerline_mm===r.to_centerline_mm||
+    !Object.values(parts).every(row=>good(row?.area_mm2)&&Array.isArray(row.regions)&&row.regions.length>0&&row.regions.length<=128))
+    throw Error("The measured comparison does not match the sealed revisions.");
+  const all=[Infinity,Infinity,-Infinity,-Infinity], changed=[...all];
+  const ns="http://www.w3.org/2000/svg";
+  const paths=[];
+  function track(box,x,y){box[0]=Math.min(box[0],x);box[1]=Math.min(box[1],y);box[2]=Math.max(box[2],x);box[3]=Math.max(box[3],y);}
+  for(const [name,row] of Object.entries(parts)){
+    let count=0;
+    for(const region of row.regions){
+      if(!Array.isArray(region.loops_mm)||!region.loops_mm.length||!good(region.area_mm2))
+        throw Error("The saved cut has an invalid region.");
+      const d=region.loops_mm.map(loop=>{
+        count+=Array.isArray(loop)?loop.length:0;
+        if(!Array.isArray(loop)||loop.length<4||count>8192||!loop.every(p=>Array.isArray(p)&&p.length===2&&
+          p.every(n=>Number.isFinite(n)&&Math.abs(n)<1e6))||loop[0][0]!==loop.at(-1)[0]||loop[0][1]!==loop.at(-1)[1])
+          throw Error("The saved cut paths were not closed, verified linework.");
+        for(const [x,y] of loop){track(all,x,-y);if(name!=="before")track(changed,x,-y);}
+        return "M "+loop.map(([x,y])=>x+" "+(-y)).join(" L ")+" Z";
+      }).join(" ");
+      const path=document.createElementNS(ns,"path");
+      path.setAttribute("d",d);path.setAttribute("fill-rule","evenodd");path.dataset.part=name;
+      path.setAttribute("vector-effect","non-scaling-stroke");paths.push(path);
+    }
+  }
+  function drawCut(id,bounds){
+    const [x,y,X,Y]=bounds,w=X-x,h=Y-y,pad=Math.max(w,h)*.08;
+    const svg=el(id);
+    svg.setAttribute("viewBox",[x-pad,y-pad,w+2*pad,h+2*pad].join(" "));
+    svg.replaceChildren(...paths.map(p=>p.cloneNode(true)));
+  }
+  drawCut("l-compare-whole",all);
+  drawCut("l-compare-detail",changed);
+  const fmt=new Intl.NumberFormat(undefined,{maximumFractionDigits:9});
+  el("l-move-centers").textContent=`P01 ${r.normal_axis.toUpperCase()} centerline: r2 ${fmt.format(r.from_centerline_mm)} mm → r3 ${fmt.format(r.to_centerline_mm)} mm. Exterior locked in both.`;
+  el("l-move-cut-area").textContent=`Horizontal cut at Z = 500 mm: added ${fmt.format(added.area_mm2/1e6)} m²; removed ${fmt.format(removed.area_mm2/1e6)} m².`;
+  el("l-move-native-volume").textContent=`Native solid volume: added ${fmt.format(r.added_volume_mm3/1e9)} m³; removed ${fmt.format(r.removed_volume_mm3/1e9)} m³.`;
+  el("l-move-comparison").hidden=false;
+}
+el("compare-r2-r3").onclick=()=>{
+  if(!sealed||latest!==3||draftPartition)return;
+  clearMoveComparison();
+  run("Reading both sealed STEP revisions…",async()=>{
+    presentMoveComparison(await call(project+"/r2-r3-cut"));
+    say("Read-only comparison of the saved revisions. Nothing changed.");
+  });
 };
 el("partition-form").onsubmit=event=>{
   event.preventDefault();

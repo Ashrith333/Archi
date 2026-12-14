@@ -1,4 +1,4 @@
-"""Preseal native readback; archive GETs never regenerate or reopen STEP."""
+"""Verify native readback without changing the STEP bytes or any sealed record."""
 from io import BytesIO
 import math
 
@@ -10,8 +10,8 @@ from measured_l_geometry import Refusal, save_step
 from revision_diff import compare_revisions
 
 
-def sealed_step(shapes,revision):
-    raw=save_step(shapes)
+def reopen_verified_step(raw,shapes,revision):
+    """Read pinned STEP in memory and verify its actual solids against the typed recipe."""
     reader=STEPControl_Reader()
     if (reader.ReadStream("measured-l-local.step",BytesIO(raw))!=IFSelect_RetDone or
             reader.TransferRoots()!=len(shapes)):
@@ -32,4 +32,10 @@ def sealed_step(shapes,revision):
     diff=compare_revisions(shapes,indexed,from_revision=revision,to_revision=revision)
     if any(row["status"]!="unchanged" for row in diff["layers"]):
         raise Refusal("One layer of the reopened STEP differs from the intended solid.")
+    return indexed
+
+
+def sealed_step(shapes,revision):
+    raw=save_step(shapes)
+    reopen_verified_step(raw,shapes,revision)
     return raw
