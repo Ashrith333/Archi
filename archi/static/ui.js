@@ -1,6 +1,16 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const canvas = $("geometry"), ctx = canvas.getContext("2d");
+const canvas = $("geometry");
+const ctx=(()=>{
+  try{return canvas.getContext("2d");}catch{return null;}
+})();
+if(!ctx){
+  canvas.hidden=true;
+  for(const id of ["view-iso","view-plan","view-front","empty-view"])$(id).hidden=true;
+  $("solid-view").querySelector(".viewport-footer").hidden=true;
+  $("measure-guide").textContent="Choose two points by their exact coordinates below.";
+  $("model-unavailable").hidden=false;
+}
 const INITIAL_AZIMUTH=-0.64, INITIAL_ELEVATION=0.61;
 const WALLS=["north","east","south","west"], FORMAT_FALLBACK=["step","glb","pdf"];
 let project=null, meshes=[], azimuth=INITIAL_AZIMUTH, elevation=INITIAL_ELEVATION, fitFrameElevation=false, frameFocus=null, busy=false;
@@ -109,9 +119,11 @@ function bindCameraPreset(id,a,e){
     cameraPreset(id,a,e);
   });
 }
-bindCameraPreset("iso",INITIAL_AZIMUTH,INITIAL_ELEVATION);
-bindCameraPreset("plan",0,Math.PI/2);
-bindCameraPreset("front",0,0);
+if(ctx){
+  bindCameraPreset("iso",INITIAL_AZIMUTH,INITIAL_ELEVATION);
+  bindCameraPreset("plan",0,Math.PI/2);
+  bindCameraPreset("front",0,0);
+}
 function manualCamera(){fitFrameElevation=false;frameFocus=null;for(const preset of ["iso","plan","front"]) $("view-"+preset).setAttribute("aria-pressed","false");}
 function focusCourtyardFrame(aperture){
   const side=wallSide(aperture.host), d=modelDimensions(project.model);
@@ -268,7 +280,7 @@ function updateLayers(){
   if($("layer-focus").textContent!==nextFocus) $("layer-focus").textContent=nextFocus;
   canvas.dataset.visibleParts=count;
   if(selectedLayer)canvas.dataset.selectedLayer=selectedLayer;else delete canvas.dataset.selectedLayer;
-  $("no-layers").hidden=!project||count!==0||showProposedGeometry;
+  $("no-layers").hidden=!ctx||!project||count!==0||showProposedGeometry;
   updateExports();if(!measurePanel.hidden) refreshMeasureChoices();draw();
 }
 $("layers-show-all").addEventListener("click",()=>{
@@ -419,6 +431,7 @@ $("mode-snapshot").addEventListener("click",()=>showStartMode("snapshot"));
 $("mode-authoring").addEventListener("click",()=>showStartMode("authoring"));
 request("/api/health").then(health=>{
   $("mode-authoring").hidden=!health.import_formats?.includes("courtyard-dxf");
+  $("scan-ruler-entry").hidden=health.scan_ruler!==true;
 }).catch(()=>{});
 function showInspector(which,pinnedComparison=null){
   if(which!=="history"){
@@ -1459,7 +1472,7 @@ async function load(data){
   $("dimensions").textContent=`${d.length} × ${d.depth} mm exterior · ${data.checks.solids} valid solids · ${(data.checks.volume_mm3/1e9).toFixed(4)} m³`;
   meshes=nextMeshes;
   presentationSource={id:data.id,revision:data.revision,parts:meshes};
-  canvas.dataset.ready=true;
+  canvas.dataset.ready=String(Boolean(ctx));
   canvas.dataset.parts=meshes.length;
   $("empty-view").hidden=true;
   setupLayers(data.layers,reset);
@@ -2417,7 +2430,7 @@ function showGeometryProposal(show){
   $("view-measure").disabled=!project||project.lineage_read_only||savedSixRoom()||hasPreview;
   canvas.dataset.previewLayer=showProposedGeometry?preview.layer_id:"";
   canvas.dataset.previewLayers=showProposedGeometry?[...meshList.keys()].join(","):"";
-  $("no-layers").hidden=!project||shownLayers().length!==0||showProposedGeometry;
+  $("no-layers").hidden=!ctx||!project||shownLayers().length!==0||showProposedGeometry;
   if(viewerMode==="plan")paintCourtyardPlan();else draw();
 }
 function clearEntryClarification(){
@@ -5268,6 +5281,7 @@ function pickMeasure(e){
   changedMeasurement();
 }
 function draw(){
+  if(!ctx)return;
   const {width:w,height:h}=canvas;
   ctx.clearRect(0,0,w,h);if(!meshes.length)return;
   const projectPoint=projector();
@@ -5300,11 +5314,13 @@ function draw(){
   drawMeasure(projectPoint);
 }
 let drag=null,dragStart=null,dragged=false;
-canvas.addEventListener("pointerdown",e=>{if(meshes.length){drag=[e.clientX,e.clientY];dragStart=drag;dragged=false;canvas.setPointerCapture(e.pointerId);}});
-canvas.addEventListener("pointermove",e=>{if(!drag)return;if(Math.hypot(e.clientX-dragStart[0],e.clientY-dragStart[1])>4)dragged=true;if(!dragged)return;manualCamera();azimuth+=(e.clientX-drag[0])*.012;elevation=Math.min(1.4,Math.max(.13,elevation+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];draw();});
-canvas.addEventListener("pointerup",e=>{if(drag&&!dragged)pickMeasure(e);drag=null;dragStart=null;});
-canvas.addEventListener("pointercancel",()=>{drag=null;dragStart=null;});
-canvas.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)||!meshes.length)return;e.preventDefault();manualCamera();azimuth+=e.key==="ArrowLeft"?-.16:e.key==="ArrowRight"?.16:0;elevation=Math.min(1.4,Math.max(.13,elevation+(e.key==="ArrowUp"?.09:e.key==="ArrowDown"?-.09:0)));draw();});
+if(ctx){
+  canvas.addEventListener("pointerdown",e=>{if(meshes.length){drag=[e.clientX,e.clientY];dragStart=drag;dragged=false;canvas.setPointerCapture(e.pointerId);}});
+  canvas.addEventListener("pointermove",e=>{if(!drag)return;if(Math.hypot(e.clientX-dragStart[0],e.clientY-dragStart[1])>4)dragged=true;if(!dragged)return;manualCamera();azimuth+=(e.clientX-drag[0])*.012;elevation=Math.min(1.4,Math.max(.13,elevation+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];draw();});
+  canvas.addEventListener("pointerup",e=>{if(drag&&!dragged)pickMeasure(e);drag=null;dragStart=null;});
+  canvas.addEventListener("pointercancel",()=>{drag=null;dragStart=null;});
+  canvas.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)||!meshes.length)return;e.preventDefault();manualCamera();azimuth+=e.key==="ArrowLeft"?-.16:e.key==="ArrowRight"?.16:0;elevation=Math.min(1.4,Math.max(.13,elevation+(e.key==="ArrowUp"?.09:e.key==="ArrowDown"?-.09:0)));draw();});
+}
 
 const resumeProject=new URL(window.location.href).searchParams.get("project");
 // Finish initializing later feature controllers before setBusy touches them.

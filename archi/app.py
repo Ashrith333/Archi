@@ -1,4 +1,8 @@
 """Local-only Studio CAD service. Run python app.py --help."""
+if __name__ == "__main__":
+    from store_lease import preflight_existing_store
+    preflight_existing_store()
+
 import argparse, copy, hashlib, hmac, io, json, math, re, secrets, shutil, tempfile, threading, uuid
 from email import policy
 from email.parser import BytesParser
@@ -1873,7 +1877,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_bytes((APP/"static"/name).read_bytes(),mime)
             return
         if method=="GET" and u.path=="/api/health":
-            self.json({"status":"ok","import_formats":import_formats()}); return
+            reply={"status":"ok","import_formats":import_formats()}
+            if getattr(self.server,"scan_ruler_enabled",False):reply["scan_ruler"]=True
+            self.json(reply); return
         if method=="GET" and u.path=="/api/projects":
             self.no_get_body()
             if u.query: raise InputError("Project listing does not accept query options.")
@@ -1883,6 +1889,9 @@ class Handler(BaseHTTPRequestHandler):
             self.json(rows); return
         if method=="POST" and self.headers.get("Origin") not in (None,f"http://{self.headers.get('Host')}"):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
+        if getattr(self.server,"scan_ruler_enabled",False) and (u.path.startswith("/api/ruler/") or u.path.startswith("/ruler")):
+            from scan_http import serve
+            return serve(self,method,u.path,APP/"static")
         if method=="POST" and u.path=="/api/dxf-inspection":
             if (u.query or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Encoding")
                     or len(self.headers.get_all("Content-Length",[]))!=1
@@ -2476,6 +2485,8 @@ def main():
     p.add_argument("--host",choices=["127.0.0.1","localhost"],default="127.0.0.1")
     p.add_argument("--port",type=int,default=8765)
     p.add_argument("--data",type=Path,default=APP/"data")
+    p.add_argument("--enable-scan-ruler",action="store_true",
+                   help="Enable the isolated read-only scan reference tool at /ruler.")
     p.add_argument("--enable-measured-composite-save",action="store_true",
                    help="Enable the private measured six-room Save; loopback only.")
     p.add_argument("--enable-six-room-ifc",action="store_true",
@@ -2509,6 +2520,7 @@ def main():
             six_access.recover_at_start(store)
             with Server((args.host,args.port),Handler) as server:
                 server.data=store
+                server.scan_ruler_enabled=args.enable_scan_ruler
                 print(f"Studio CAD at http://{args.host}:{server.server_port}",flush=True)
                 server.serve_forever()
 

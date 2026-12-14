@@ -1,6 +1,10 @@
 """Opt-in localhost measured-L v2; separate archive and two bounded interior revisions."""
 from __future__ import annotations
 
+if __name__ == "__main__":
+    from store_lease import preflight_existing_store
+    preflight_existing_store(experimental=True, shared=True)
+
 import argparse
 import hashlib
 import hmac

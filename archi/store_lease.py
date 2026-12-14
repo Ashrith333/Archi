@@ -11,7 +11,7 @@ EXPERIMENTAL_MARKERS = (
 
 
 @contextmanager
-def writable_store(path, *, parents=False, experimental=False, shared=False):
+def writable_store(path, *, parents=False, experimental=False, shared=False, create=True):
     """Hold the actual directory; standard and unrelated launchers remain exclusive."""
     if shared and not experimental:
         raise ValueError("Only a separately marked experimental profile may share a lease.")
@@ -26,7 +26,8 @@ def writable_store(path, *, parents=False, experimental=False, shared=False):
     try:
         # Canonicalize ancestors, but never follow a symlink in the data root itself.
         canonical = target.parent.resolve() / target.name
-        canonical.mkdir(mode=0o700, parents=parents, exist_ok=True)
+        if create:
+            canonical.mkdir(mode=0o700, parents=parents, exist_ok=True)
         fd = os.open(canonical, flags)
     except OSError as exc:
         raise ValueError("Use a real private, owner-controlled local data directory.") from exc
@@ -52,3 +53,40 @@ def writable_store(path, *, parents=False, experimental=False, shared=False):
         yield canonical.resolve()
     finally:
         os.close(fd)
+
+
+def preflight_existing_store(*, experimental=False, shared=False):
+    """Fast CLI rejection only. Never authorize startup or initialize a directory.
+
+    Release the provisional lease before CAD imports. The real launcher must
+    still acquire and hold its normal lease across all initialization and use.
+    """
+    import argparse
+    import sys
+
+    args = sys.argv[1:]
+    if "-h" in args or "--help" in args or "--" in args:
+        return
+    # Unclear or abbreviated arguments belong to the full CLI parser.
+    matches = [i for i, arg in enumerate(args) if arg == "--data" or arg.startswith("--data=")]
+    if len(matches) != 1 or any(arg.split("=", 1)[0] in ("--d", "--da", "--dat") for arg in args):
+        return
+    i = matches[0]
+    if args[i] == "--data":
+        if i + 1 == len(args) or args[i + 1].startswith("-"):
+            return
+        value = args[i + 1]
+    else:
+        value = args[i][7:]
+    if not value:
+        return
+    path = Path(value)
+    try:
+        path.lstat()
+    except OSError:
+        return  # missing/inaccessible: leave handling to the full launcher
+    try:
+        with writable_store(path, experimental=experimental, shared=shared, create=False):
+            pass
+    except (ValueError, OSError) as exc:
+        argparse.ArgumentParser(usage="%(prog)s [options] --data DATA").error(str(exc))

@@ -1,4 +1,8 @@
 """Opt-in loopback-only measured L-shell workspace on a frozen Archi server."""
+if __name__ == "__main__":
+    from store_lease import preflight_existing_store
+    preflight_existing_store(experimental=True)
+
 import argparse, hashlib, hmac, json, os, re, secrets, sys, tempfile, threading, time
 from pathlib import Path
 from urllib.parse import urlsplit

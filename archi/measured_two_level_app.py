@@ -1,4 +1,8 @@
 """Opt-in locked, measured two-level shell. Only start on loopback with a separate store."""
+if __name__ == "__main__":
+    from store_lease import preflight_existing_store
+    preflight_existing_store(experimental=True)
+
 import argparse
 import base64
 import binascii
