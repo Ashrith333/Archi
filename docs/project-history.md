@@ -18,6 +18,74 @@ needed, stop the service, preserve the V17 copy, and reopen a separate copy
 of the verified pre-upgrade backup with its original version. That backup
 does not include later work. Never edit the current pointer or splice stores.
 
+## Offline working copy for the locked two-divider project
+
+Use a fresh sibling data folder before an edit or upgrade. This local tool is
+for a trusted Archi store you own, not for importing downloads. It copies
+**one** project with its existing ID and every committed revision. It is
+not an independent backup against disk loss. Keep the original and its
+compatible reader separately.
+
+1. Stop every server and writer for this store. Use a private, local POSIX
+   filesystem with directory locks, a trusted owner-controlled parent, and
+   absolute physical paths (no symlinks). Activate the compatible Archi
+   environment in this checkout. Use the saved project's 32-character ID.
+2. Preview the copy. The destination must **not exist**, even as an empty
+   directory. Pick a descriptive version name.
+
+~~~sh
+DATA="$(pwd -P)/local-projects"
+NEW="$(pwd -P)/villa-before-centering-r6"
+ID='replace-with-the-real-project-id'
+python -B archi/working_copy.py --data "$DATA" --project "$ID" --new-data "$NEW"
+~~~
+
+3. Verify the project ID and revision in the dry-run JSON. Copy the exact
+   value of `confirm` into the next command. It binds those paths and
+   all the saved bytes. Changed files require a fresh review.
+
+~~~sh
+python -B archi/working_copy.py --data "$DATA" --project "$ID" --new-data "$NEW" --confirm 'paste-confirm-here'
+~~~
+
+4. Only after `"status": "verified"`, start the compatible reader on the
+   **new** folder. Check the project name, latest revision, earlier plans
+   and exports before editing. The hidden store-level file
+   `.archi-working-copy-v2.json` records the **staged** fingerprint before
+   the project is made visible. Its SHA-256 must match `receipt_sha256` in
+   the successful command output. The receipt alone does not prove final
+   installation and does not track later edits.
+
+   A failure or interruption can leave an unused folder or even a visible
+   project if final readback failed. Do not launch, merge or reuse that
+   destination. The app does not enforce this check. Keep the source,
+   choose a fresh path and repeat the preview. With all services stopped,
+   inspect the abandoned directory separately and remove it manually only
+   after ruling out any unique work. No crash recovery or protection from
+   uncooperative writers is provided.
+
+~~~sh
+python archi/app.py --host 127.0.0.1 --port 8765 --data "$NEW"
+~~~
+
+Supported sequence: locked Envelope V4 import at R1, up to three ordinary
+doorway moves at R2–R4, then optionally the R5 spanning shift, R6 pair and R7
+midpoint. Stop at any supported revision. No intervening changes, experimental
+or composite stores, incomplete history, additional project files, links or
+unrecognized formats. Size limit: 128 MiB total, per revision 32 MiB STEP,
+8 MiB GLB, 4 MiB mesh, 256 KiB manifest. Other projects and root-level files
+are not copied. No source DXF, session credentials or live approvals transfer.
+
+The command replays manifests, validates the optional display-name record,
+checks STEP container delimiters and the seven named mesh layers against
+their GLB, and compares SHA-256 inventories for the current pointer, name
+and all revision JSON, unfiltered STEP, mesh and GLB files. This verifies
+copy fidelity, not STEP geometry, historic consent or the authenticity of
+the original store. Sheets and PDFs for this profile, filtered exports,
+DXF, Rhino and IFC are derived on request when supported. Different reader
+versions, fonts or dependencies can change those results. Do not downgrade
+a store or assume an older reader can safely inspect it.
+
 ## Opening a saved project
 
 Use **Projects** to reopen a project saved in the current Archi data folder,
