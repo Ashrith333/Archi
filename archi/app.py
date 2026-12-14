@@ -1848,7 +1848,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(data);return
             n=five_room_divider_save.apply(self.server.data,pid,body,FIVE_ROOM_DIVIDER_KEY,LOCK)
             saved=five_room_followon_store.project(self.server.data,pid)
-            if saved is None or saved.latest!=n: raise FileNotFoundError("Saved divider revision unavailable.")
+            if saved is None or saved.latest<n or not saved.is_native(n): raise FileNotFoundError("Saved divider revision unavailable.")
             self.json(saved.summary(n),201);return
         local=five_room_followon_store.project(self.server.data,pid)
         split=local or north_split_store.split_project(self.server.data,pid)

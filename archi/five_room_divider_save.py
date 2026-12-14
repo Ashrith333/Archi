@@ -1,4 +1,4 @@
-"""One explicit same-project edit of the original sealed five-room split."""
+"""Bounded explicit same-project divider edits of a sealed five-room split."""
 import hmac
 import json
 import os
@@ -8,7 +8,7 @@ import tempfile
 from courtyard_lineage import LineageError,ref
 from courtyard_local_authority import (HEAD,PENDING,PENDING_PATH,MAX,Interrupted,atomic_record,
                                        committed_reference,pointer_visibility,recover_locked,writer,exists)
-from five_room_followon_store import (FORMAT,OP,FiveRoomRegistry,physical_operation,geometry)
+from five_room_followon_store import (FORMAT,OP,MAX_DIVIDER_MOVES,FiveRoomRegistry,physical_operation,geometry)
 from intake import InputError
 from model import export_step,mesh_data,glb
 from north_divider_move import shift
@@ -26,14 +26,16 @@ def source_reference(project,pid):
     n=_current(project)
     return pointer_visibility(project,pid,ref(n,raw(project,n)[0]))
 
-def original_split(root,pid):
+def editable_head(root,pid):
     lineage=FiveRoomRegistry(root,pid,committed_reference=source_reference)
-    if lineage._at().stage!="split" or lineage.latest>=_MAX_ENTRIES:
-        raise InputError("Only the latest original five-room split supports this divider edit.")
+    if lineage._at().stage not in ("split","divider-edit") or lineage.latest>=_MAX_ENTRIES:
+        raise InputError("Only the current sealed five-room graph supports this divider edit.")
+    if not lineage._split or lineage.latest-lineage._split>=MAX_DIVIDER_MOVES:
+        raise InputError(f"This five-room profile has reached its {MAX_DIVIDER_MOVES} saved divider moves.")
     return lineage
 
 def exact_source(root,pid,operation):
-    lineage=original_split(root,pid)
+    lineage=editable_head(root,pid)
     head=lineage._at()
     try:
         delta=physical_operation(operation,lineage.latest)
@@ -56,7 +58,7 @@ def proposed_native(lineage,model,delta):
 def preview(root,pid,body,key,lock):
     if set(body)=={"instruction"}:
         with lock:
-            source=original_split(root,pid)
+            source=editable_head(root,pid)
             head={**source.read(),"current_revision":source.latest,"profile":"saved-north-split","lineage_read_only":True}
             typed=parse_north_divider(body["instruction"],head,pid,source.latest)
         if typed.get("type")!=OP:
@@ -95,7 +97,8 @@ def stage_revision(pid,work,operation,source,model,delta):
             raise InputError("A staged divider asset exceeds its supported size.")
         seals[name]=digest(asset.read_bytes())
     current=source._at().doc
-    envelope={"format":FORMAT,"id":pid,"revision":save_n,"previous":source.head_ref,"split":source.head_ref,
+    split_ref=ref(source._split,source._at(source._split).raw)
+    envelope={"format":FORMAT,"id":pid,"revision":save_n,"previous":source.head_ref,"split":split_ref,
               "operation":operation,"source":current["source"],"policy":current["policy"],"model":model,"assets":seals}
     data=json_bytes(envelope)
     write_sync(work/"revision.json",data)

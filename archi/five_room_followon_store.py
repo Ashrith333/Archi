@@ -1,4 +1,4 @@
-"""Local-authority read-only adapter for one exact saved five-room divider move."""
+"""Local-authority five-room reader for at most eight exact divider moves."""
 import math
 
 from courtyard_lineage import Registry,Entry,LineageError,matching_ref,seals,strict_int
@@ -8,7 +8,7 @@ from north_split_review import eligible
 from north_split_store import ASSETS,ASSET_KIND,raw,parsed
 from project_library import (_root,_directory,_time,_read_regular,_require_id,_BadRecord,ProjectIndexError)
 from section_view import cut_section
-from north_divider_move import shift
+from north_divider_move import MAX_DIVIDER_MOVES,shift
 
 FORMAT="archi-five-room-followon-v1"
 OP="courtyard_north_divider_move"
@@ -29,14 +29,15 @@ class FiveRoomRegistry(Registry):
         if self._split is None or n<=self._split:
             if fmt==FORMAT: raise LineageError("A divider edit requires a saved five-room predecessor.")
             return super()._entry(project,n)
-        # This reader covers only one edit after the sealed split.
-        if (n!=self._split+1 or fmt!=FORMAT or set(candidate)!=FIELDS
+        # A short explicit chain retains the sealed original split.
+        if (not 1<=n-self._split<=MAX_DIVIDER_MOVES or fmt!=FORMAT or set(candidate)!=FIELDS
             or candidate["id"]!=self.pid or not strict_int(candidate["revision"],n)):
             raise LineageError("Unknown follow-on revision schema.")
         prior=self._entries[n-2]
-        if (prior.stage!="split" or prior.schema!=GRAPH
+        split=self._entries[self._split-1]
+        if (prior.stage not in ("split","divider-edit") or prior.schema!=GRAPH
             or not matching_ref(candidate["previous"],n-1,prior.raw)
-            or not matching_ref(candidate["split"],self._split,prior.raw)
+            or not matching_ref(candidate["split"],self._split,split.raw)
             or candidate["source"]!=prior.doc["source"] or candidate["policy"]!=prior.doc["policy"]):
             raise LineageError("The edit must preserve the exact sealed source, its provenance and protection.")
         delta=physical_operation(candidate["operation"],n-1)
@@ -58,8 +59,13 @@ def geometry(reader,n):
     if base is None: raise LineageError("The saved source is ineligible.")
     original,bodies=render_checked(base[0],prior.doc["request"],prior.doc["model"])
     if row.stage=="split":return original,bodies
-    delta=physical_operation(row.doc["operation"],reader._split)
-    bodies={**bodies,DIVIDER:bodies[DIVIDER].translate((delta,0,0))}
+    # Derive the cumulative displacement from the validated selected graph,
+    # not the selected operation alone or the current project's latest head.
+    def divider_x(doc):
+        rect,=(w["rect_mm"] for w in doc["model"]["walls"] if w["id"]==DIVIDER)
+        return rect[0]
+    total=divider_x(row.doc)-divider_x(prior.doc)
+    bodies={**bodies,DIVIDER:bodies[DIVIDER].translate((total,0,0))}
     cut=cut_section(bodies,axis="z",coordinate_mm=1000,revision=n)
     return {"graph":row.doc["model"],"section":cut},bodies
 
@@ -84,13 +90,16 @@ class ReadProject:
         prior=self.registry.read(self.registry._split-1)
         record=self.registry.read(n)
         _,shapes=geometry(self.registry,n)
+        remaining=MAX_DIVIDER_MOVES-(n-self.registry._split)
+        features={"north_divider_review":remaining>0,"north_divider_moves_remaining":remaining,
+                  "north_divider_moves_limit":MAX_DIVIDER_MOVES} if n==self.latest else {}
         return {"id":self.pid,"title":prior["title"],"revision":n,"current_revision":self.latest,"latest_revision":self.latest,
                 "lineage_read_only":True,"profile":"saved-north-split","model":record["model"],
                 "layers":[{"id":k,"label":k.replace("_"," ").title()} for k in shapes],
                 "source":record["source"],"policy":record["policy"],"operation":record["operation"],
                 "export_formats":["step","glb","split-plan"],
-                "project_features":{"north_divider_review":True} if n==self.latest==self.registry._split else {},
-                "warnings":["Saved five-room concept. Plan, 3D and full CAD exports only. Editing, restore and drawing sheets are unavailable."],
+                "project_features":features,
+                "warnings":["Saved five-room concept. Plan, 3D and full CAD exports. Only the North divider supports bounded edits; restore and drawing sheets are unavailable."],
                 "checks":{"solids":len(shapes),"volume_mm3":math.fsum(v.Volume() for v in shapes.values())}}
     def get_asset(self,kind,n):
         name,mime=ASSET_KIND[kind]

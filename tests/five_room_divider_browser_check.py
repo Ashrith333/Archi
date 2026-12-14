@@ -1,4 +1,4 @@
-"""Offline real-browser run of the narrow named divider preview and separate approval."""
+"""Two successive signed moves in desktop and narrow headless browser."""
 import argparse
 from hashlib import sha256
 import json
@@ -55,6 +55,7 @@ with tempfile.TemporaryDirectory() as td,sync_playwright() as pw:
             expect(el("#plan-form")).to_be_hidden()
             tool=el("#five-room-divider")
             expect(tool).to_be_visible()
+            expect(el("#five-room-divider-limit")).to_contain_text("8 of 8")
             tool.locator("summary").click()
             instruction=el("#five-room-divider-instruction")
             preview=el("#five-room-divider-preview")
@@ -65,6 +66,7 @@ with tempfile.TemporaryDirectory() as td,sync_playwright() as pw:
             preview.click()
             expect(el("#five-room-divider-status")).to_contain_text("unit")
             expect(save).to_have_count(0)
+            expect(el("#five-room-divider-limit")).to_contain_text("8 of 8")
             assert before==digests(store/pid)
             instruction.fill("Could you shift the divider between Music Room and Guest Room by 42 cm east?")
             with page.expect_response(lambda r:r.url.endswith("/five-room-divider/propose")) as response:
@@ -79,6 +81,7 @@ with tempfile.TemporaryDirectory() as td,sync_playwright() as pw:
             cancel.click()
             expect(result).to_be_hidden()
             expect(el("#five-room-divider-status")).to_contain_text("Nothing was saved")
+            expect(el("#five-room-divider-limit")).to_contain_text("8 of 8")
             assert before==digests(store/pid)
             assert (store/pid/"current").read_bytes()==b"3"
             instruction.fill("Shift the divider between Guest Room and Music Room by 420 mm east.")
@@ -94,20 +97,51 @@ with tempfile.TemporaryDirectory() as td,sync_playwright() as pw:
                 save.click()
             assert applied.value.status==201,applied.value.text()
             expect(el("#revision")).to_have_attribute("data-revision","4",timeout=20000)
-            expect(tool).to_be_hidden()
+            expect(tool).to_be_visible()
+            expect(el("#five-room-divider-limit")).to_contain_text("7 of 8")
+            tool.locator("summary").click()
+            instruction.fill("Move the divider between Music Room and Guest Room 1100 mm east.")
+            preview.click()
+            expect(el("#five-room-divider-status")).to_contain_text("door")
+            expect(el("#five-room-divider-limit")).to_contain_text("7 of 8")
+            expect(save).to_have_count(0)
+            r4_bytes=get(at+"/export/step?revision=4").body()
+            before_second=digests(store/pid)
+            instruction.fill("Move the divider between Music Room and Guest Room 90 mm west.")
+            with page.expect_response(lambda r:r.url.endswith("/five-room-divider/propose")) as response:
+                preview.click()
+            token=response.value.json()
+            assert token["operation"]=={"type":"courtyard_north_divider_move","base_revision":4,"delta_mm":-90}
+            expect(result).to_be_visible()
+            expect(result).to_contain_text("Unsaved divider move · from R4")
+            expect(result).to_contain_text("23.0676")
+            assert before_second==digests(store/pid)
+            result.screenshot(path=str(OUT/f"r5-preview-{width}.png"),animations="disabled")
+            with page.expect_response(lambda r:r.url.endswith("/five-room-divider/apply"),timeout=25000) as applied:
+                save.click()
+            assert applied.value.status==201,applied.value.text()
+            expect(el("#revision")).to_have_attribute("data-revision","5",timeout=20000)
+            expect(el("#five-room-divider-limit")).to_contain_text("6 of 8")
             page.wait_for_function("() => {const i=document.querySelector('#saved-split-plan-image');return i.complete&&i.naturalWidth>0;}")
             el("#saved-split-plan").screenshot(path=str(OUT/f"divider-saved-{width}.png"),animations="disabled")
             el("#open-export").click()
             with page.expect_download() as dl: el("#export-step").click()
-            assert dl.value.suggested_filename=="archi-five-room-r4.step"
+            assert dl.value.suggested_filename=="archi-five-room-r5.step"
             step=Path(dl.value.path()).read_bytes()
-            (OUT/f"followon-{width}-r4.step").write_bytes(step)
+            (OUT/f"followon-{width}-r5.step").write_bytes(step)
             (OUT/f"followon-{width}-r3.step").write_bytes(old_step)
             el("#open-history").click()
             expect(el("#history-panel")).to_contain_text("420 mm east")
+            expect(el("#history-panel")).to_contain_text("90 mm west")
+            el('[data-open-revision="4"]').click()
+            expect(el("#revision")).to_have_attribute("data-revision","4")
+            expect(tool).to_be_hidden()
+            expect(el("#five-room-divider-limit")).to_be_hidden()
+            el("#open-history").click() if el("#history-panel").is_hidden() else None
             el('[data-open-revision="3"]').click()
             expect(el("#revision")).to_have_attribute("data-revision","3")
             expect(tool).to_be_hidden()
+            expect(el("#five-room-divider-limit")).to_be_hidden()
             el("#open-history").click() if el("#history-panel").is_hidden() else None
             el('[data-open-revision="1"]').click()
             expect(el("#revision")).to_have_attribute("data-revision","1")
@@ -116,12 +150,13 @@ with tempfile.TemporaryDirectory() as td,sync_playwright() as pw:
             el("#sheet-image").screenshot(path=str(OUT/f"divider-archive-{width}.png"),animations="disabled")
             assert get(at+"/drawings/C101?revision=1").body()==old_sheet
             assert get(at+"/export/step?revision=3").body()==old_step
-            assert get(at+"/export/step?revision=4").body()==step
+            assert get(at+"/export/step?revision=4").body()==r4_bytes
+            assert get(at+"/export/step?revision=5").body()==step
             current=digests(store/pid)
             for name,value in before.items():
                 if name.startswith("revision-"):assert current[name]==value
             el("#return-latest").click()
-            expect(el("#revision")).to_have_attribute("data-revision","4")
+            expect(el("#revision")).to_have_attribute("data-revision","5")
             assert not errors,errors
             page.close()
         print("PASS Chromium 1440/390: targeted unit prompt, exact named English proposal, cancel/alteration no writes, signed save, archived R3 and R1 C101, native STEP download.")

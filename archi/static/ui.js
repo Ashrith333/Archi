@@ -1221,7 +1221,7 @@ async function load(data){
     else if(reset||viewerMode!=="model")switchViewer("plan");
   }else if(viewerMode==="plan")switchViewer("model");
   else if(viewerMode==="sheets")loadSheets(data);
-  status(split?"Saved five-room revision · exterior and open court unchanged.":isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${editMmFormat.format(op.from_mm)} → ${editMmFormat.format(op.to_mm)} mm. Revision validated.`:
+  status(split?(isHistorical(data)?`Viewing five-room revision ${data.revision} (read-only). Return to the latest revision to check supported edits.`:"Saved five-room revision · exterior and open court unchanged."):isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${editMmFormat.format(op.from_mm)} → ${editMmFormat.format(op.to_mm)} mm. Revision validated.`:
     op.type==="door_aperture_add"?`Saved concept door opening ${op.aperture.id}. Only the ${op.aperture.wall} wall changed.`:
     op.type==="window_aperture_add"?`Saved unfilled window opening ${op.aperture.id}. Only the ${op.aperture.wall} wall changed.`:
     op.type==="courtyard_entry_relocate"?`Entrance moved from ${op.from_side} to ${op.to_side}. Rooms and canopy unchanged.`:
@@ -2393,10 +2393,10 @@ function showNorthSplit(review,proposal){
   list.children[0].prepend("1 · ");list.children[1].prepend("2 · ");
   fig.append(image,html("figcaption","Native plan cut at +1,000 mm · North up · Green: rooms and new divider."));
   const scope=html("p","Saving creates revision "+(review.revision+1)+
-    ". You can view and export it, and make one supported North divider move. Other editing and restoring are unavailable. Earlier drawings still open in History; opening one does not revert the project.");
+    ". You can view and export it, and save up to eight North divider moves. Other editing and restoring are unavailable. Earlier drawings still open in History; opening one does not revert the project.");
   const acknowledgment=document.createElement("label");
   const ack=document.createElement("input");ack.id="north-split-ack";ack.type="checkbox";
-  acknowledgment.append(ack,html("span","I understand that only one North divider move is supported after saving, and restore is unavailable."));
+  acknowledgment.append(ack,html("span","I understand: up to eight North divider moves are supported. No other edits or restore."));
   ack.addEventListener("change",syncNorthSplit);
   const controls=document.createElement("div");controls.className="chat-review";
   const save=html("button","Save five-room revision"), cancel=html("button","Cancel");
@@ -2473,6 +2473,14 @@ function syncDividerEdit(){
 function loadDividerEdit(doc){
   resetDivider(true);
   syncDividerEdit();
+  const limitNotice=$("five-room-divider-limit");
+  const cap=doc.project_features?.north_divider_moves_limit;
+  const remaining=doc.project_features?.north_divider_moves_remaining;
+  const hasCount=savedNorthSplit()&&!isHistorical(project)&&Number.isInteger(cap)&&cap>0&&Number.isInteger(remaining)&&remaining>=0&&remaining<=cap;
+  limitNotice.hidden=!hasCount;
+  limitNotice.textContent=hasCount?(remaining===0
+    ?"North divider move limit reached ("+cap+" saved moves). History and exports are still available."
+    :remaining+" of "+cap+" North divider moves remaining. Review and save each move separately."):"";
   if(dividerEdit.hidden)return;
   const [west,east]=doc.model.rooms.slice(-2).map(room=>room.name);
   const example='Shift the divider between "'+west+'" and "'+east+'" by 300 mm east.';
@@ -2512,7 +2520,7 @@ function dividerPreviewFigure(review,model){
   review.rooms.forEach((r,i)=>label(r.rect_mm,String(i+1)));
   label(review.court.rect_mm,"Open court");
   const figure=document.createElement("figure"), cap=document.createElement("figcaption");
-  cap.textContent="Native plan cut at +1,000 mm · dark green: proposed divider · pale line: original position";
+  cap.textContent="Native plan cut at +1,000 mm · dark green: proposed divider · pale line: current revision position";
   figure.append(svg,cap);return figure;
 }
 function showDividerProposal(review,proposal){

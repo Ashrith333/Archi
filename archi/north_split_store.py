@@ -1,4 +1,5 @@
 """Explicit read dispatch for one sealed North split head over a V1 courtyard lineage."""
+from north_divider_move import MAX_DIVIDER_MOVES
 import json
 from hashlib import sha256
 import re
@@ -75,7 +76,7 @@ class SplitProject:
         return {"id":self.pid,"title":old["title"],"revision":self.latest,"current_revision":self.latest,
                 "latest_revision":self.latest,"lineage_read_only":True,"profile":"saved-north-split","model":model,"layers":layers,
                 "source":record["source"],"policy":record["policy"],"operation":record["operation"],
-                "export_formats":["step","glb","split-plan"],"project_features":{"north_divider_review":True},
+                "export_formats":["step","glb","split-plan"],"project_features":{"north_divider_review":True,"north_divider_moves_remaining":MAX_DIVIDER_MOVES,"north_divider_moves_limit":MAX_DIVIDER_MOVES},
                 "warnings":["Saved five-room concept. Native Plan, 3D, full geometry exports and one exact North divider move. Other editing, restore and drawing sheets are unavailable."],
                 "checks":{"solids":len(geometry),"volume_mm3":sum(s.Volume() for s in geometry.values())}}
     def timeline(self,chat=False):

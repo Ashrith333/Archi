@@ -164,7 +164,7 @@
       <details id="north-split" class="exact-edit-panel" hidden>
         <summary>Review a North room split</summary>
         <form id="north-split-form">
-          <p class="subtle">Try two rooms off the same covered walk. Review the exact geometry first. A separate Save creates a read-only five-room revision and preserves earlier versions.</p>
+          <p class="subtle">Try two rooms off the same covered walk. Review the exact geometry first. A separate Save creates a five-room revision and preserves earlier versions. Only the new North divider can be moved in this profile.</p>
           <p id="north-split-guide" class="subtle"></p>
           <fieldset id="north-split-fields">
             <legend>Explicit measurements</legend>
@@ -174,10 +174,11 @@
         <p id="north-split-status" class="subtle" role="status" aria-live="polite" hidden></p>
         <div id="north-split-result" hidden></div>
       </details>
+      <p id="five-room-divider-limit" class="subtle" hidden></p>
       <details id="five-room-divider" class="exact-edit-panel" hidden>
         <summary>Move the North divider</summary>
         <form id="five-room-divider-form">
-          <label for="five-room-divider-instruction">Describe one move for the divider between the two North rooms</label>
+          <label for="five-room-divider-instruction">Describe the next move for the divider between the two North rooms</label>
           <p id="five-room-divider-guide" class="subtle"></p>
           <textarea id="five-room-divider-instruction" rows="3" maxlength="260" required
                     aria-describedby="five-room-divider-guide"></textarea>

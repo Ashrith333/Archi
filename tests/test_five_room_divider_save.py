@@ -88,7 +88,7 @@ class TestDividerSave(unittest.TestCase):
             self.assertEqual(self.call(at+"/export/"+kind+"?revision="+str(n)),expected)
         self.reject(at+"/drawings?revision=4",None,422)
         self.reject(at+"/restore",{},422)
-        self.reject(a,{"operation":{**MOVE,"base_revision":4}},422)
+        self.assertEqual(self.call(a,{"operation":{**MOVE,"base_revision":4}})["base_revision"],4)
         baseline=read_step(old[3,"step"],self.folder)
         moved=read_step(self.call(at+"/export/step?revision=4"),self.folder)
         self.assertEqual((len(baseline),len(moved)),(21,21))

@@ -77,14 +77,14 @@ change the project.
 
 After reviewing, acknowledge the editing and restore limits, then select
 **Save five-room revision** to append it in the same project. It has a native
-Plan, 3D, STEP, GLB, SVG and one supported follow-on edit. In **Move the North
+Plan, 3D, STEP, GLB, SVG and up to eight separately approved moves of the same North divider. In **Move the North
 divider**, try “Move the divider between Music Room and Guest Room 420 mm east,”
 using your exact saved room names. Missing direction or units never produce an
 approval. Preview the new areas; **Save divider move** appends a revision in the
 same project, or Cancel leaves it unchanged. Both walk doorways, the exterior,
 and the open court stay fixed. This is a narrow sentence format, not a general
-AI editor. After the one move, the current five-room revision is view/export
-only. Neither five-room revision supports restore, PDF sheets, DXF, IFC or a
+AI editor. The current five-room revision shows its remaining divider moves;
+only successful saves count. At the limit it remains view/export only. No five-room revision supports restore, PDF sheets, DXF, IFC or a
 portable copy. History still opens prior plans and V1 drawing sets, which are
 generated from their stored revisions rather than frozen as PDF files.
 

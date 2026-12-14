@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory() as td,sync_playwright() as pw:
             expect(el("#north-split-apply")).to_be_disabled()
             expect(el("#north-split-ack")).not_to_be_checked()
             acknowledgment=el("#north-split-result label span")
-            expect(acknowledgment).to_contain_text("only one North divider move is supported")
+            expect(acknowledgment).to_contain_text("up to eight North divider moves are supported")
             caption=acknowledgment.bounding_box()
             assert caption["width"]>150 and caption["height"]<65,caption
             el("#north-split-ack").check()

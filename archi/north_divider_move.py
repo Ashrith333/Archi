@@ -1,6 +1,7 @@
 """Exact divider translation derived from a previously validated saved North split."""
 from copy import deepcopy
 DIVIDER="room_divider_north_split"
+MAX_DIVIDER_MOVES=8
 HOST="walk_wall_north"
 ROOMS=("room_north_west","room_north_east")
 DOORS=("portal_north_west","portal_north_east")
