@@ -13,7 +13,7 @@ let courtyardReview=null;
 let snapshotReview=null,snapshotEpoch=0,separateSourceMode="snapshot";
 let underlayReview=null,underlayEpoch=0;
 let restoreReview=null,restoreEpoch=0;
-let chatProposalSerial=0,entryClarification=null,courtOptions=null,roomLinkChoice=null;
+let chatProposalSerial=0,entryClarification=null,courtOptions=null,roomLinkChoice=null,interiorPositionOptions=null;
 let viewerMode="model", sheetCatalog=[], activeSheet="A101", sheetSeq=0, sheetZoom=100, orthogonalProject=null, returnInspector="layers";
 const exportScope=$("export-scope");
 const defaultExportDetails=$("export-details-text").textContent;
@@ -356,7 +356,7 @@ function showInspector(which,pinnedComparison=null){
   if(which==="history")return refreshHistory(pinnedComparison);
 }
 function inspectFromHeader(which){
-  if((courtOptions||roomLinkChoice)&&(which==="context"||which==="history"))clearEntryClarification();
+  if((courtOptions||roomLinkChoice||interiorPositionOptions)&&(which==="context"||which==="history"))clearEntryClarification();
   const next=workspace.dataset.inspector===which?"closed":which;
   showInspector(next);
   if(next!=="closed"&&window.matchMedia("(max-width: 1020px)").matches){
@@ -417,6 +417,7 @@ function setBusy(v){
   updateScreenPassage();
   for(const button of $("entry-clarification-options").querySelectorAll("button"))button.disabled=v||historical;
   for(const button of $("court-alternative-options").querySelectorAll("button"))button.disabled=v||historical||separatePreview;
+  for(const button of $("interior-position-cards").querySelectorAll("button"))button.disabled=v||historical||separatePreview;
   for(const field of $("room-link-choice-form").querySelectorAll("input,button"))field.disabled=v||historical||separatePreview;
   $("rule-lock-action").disabled=v||!project||historical||separatePreview;
   $("context-controls").disabled=v||!project||historical||separatePreview;
@@ -1953,6 +1954,9 @@ function showGeometryProposal(show){
   if(viewerMode==="plan")paintCourtyardPlan();else draw();
 }
 function clearEntryClarification(){
+  interiorPositionOptions=null;
+  $("interior-position-options").hidden=true;
+  $("interior-position-cards").replaceChildren();
   chatProposalSerial++;
   clearChatCompareAnswer();
   entryClarification=null;
@@ -2054,6 +2058,72 @@ function showCourtOptions(result,requestId){
   courtOptions={id,revision,requestId};
   $("court-alternative-options").replaceChildren(...rows);
   $("court-alternatives").hidden=false;
+}
+function showInteriorPositionOptions(result,requestId){
+  const {partition:p,options,id,revision}=result;
+  const model=project.model;
+  const good=n=>Number.isInteger(n)&&n>0&&n<1e6;
+  const expected=(row,c)=>row.axis==="x"?[row.start,c-row.thickness/2,row.end,c+row.thickness/2]:
+    [c-row.thickness/2,row.start,c+row.thickness/2,row.end];
+  if(!project.project_features?.interior_partition_chat||courtyardGraph()||id!==project.id||
+    revision!==project.revision||result.committed!==false||
+    ["preview","operation","proposal_token"].some(k=>Object.hasOwn(result,k))||
+    typeof p?.id!=="string"||!/^P[0-9]{1,4}$/.test(p.id)||!["x","y"].includes(p.axis)||
+    ![p.start,p.end,p.thickness,p.height].every(good)||p.end<=p.start||
+    (model.partitions||[]).some(s=>s.id===p.id)||!Array.isArray(options)||options.length<2||options.length>3||
+    new Set(options.map(o=>o?.center_mm)).size!==options.length)
+    throw Error("The interior positions do not match this saved project.");
+  const proposed=model.partitions||[];
+  const figures=[];
+  const fmt=new Intl.NumberFormat(undefined,{maximumFractionDigits:6});
+  const make=(tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;return el;};
+  const vector=(tag,attrs)=>{const el=document.createElementNS("http://www.w3.org/2000/svg",tag);
+    for(const [name,val] of Object.entries(attrs))el.setAttribute(name,val);return el;};
+  function rect(svg,[x,y,a,b],kind){
+    svg.append(vector("rect",{x,y:model.depth-b,width:a-x,height:b-y,"data-scope":kind}));
+  }
+  for(const o of options){
+    if(!good(o?.center_mm)||!["available","blocked"].includes(o.status)||
+      ["proposal_token","operation","preview"].some(k=>Object.hasOwn(o,k)))
+      throw Error("An interior position could not be verified.");
+    const card=make("section");
+    card.dataset.centerMm=o.center_mm;
+    card.dataset.availability=o.status;
+    card.append(make("strong",fmt.format(o.center_mm)+" mm"));
+    if(o.status==="blocked"){
+      if(typeof o.reason!=="string"||!o.reason.trim()||o.reason.length>300)
+        throw Error("An interior position has no valid blocked explanation.");
+      card.append(make("p",o.reason));
+    }else{
+      const area=(p.end-p.start)*p.thickness*p.height, r=expected(p,o.center_mm);
+      if(!Array.isArray(o.rect_mm)||o.rect_mm.length!==4||
+        !o.rect_mm.every((n,j)=>Number.isFinite(n)&&Math.abs(n-r[j])<1e-6)||
+        o.rect_mm[0]<=0||o.rect_mm[1]<=0||o.rect_mm[2]>=model.length||o.rect_mm[3]>=model.depth||
+        !Number.isFinite(o.added_mm3)||Math.abs(o.added_mm3-area)>.01)
+        throw Error("The candidate footprint does not match the verified solid.");
+      const svg=vector("svg",{viewBox:`0 0 ${model.length} ${model.depth}`,role:"img",
+        "aria-label":`Saved exterior, existing partitions and one proposed partition at ${o.center_mm} millimetres`});
+      rect(svg,[0,0,model.length,model.depth],"exterior");
+      for(const prior of proposed)rect(svg,expected(prior,prior.centerline),"existing");
+      rect(svg,o.rect_mm,"candidate");
+      card.append(svg,make("p",fmt.format(o.added_mm3/1e9)+" m³ added"));
+      const choose=make("button","Preview "+fmt.format(o.center_mm)+" mm");
+      choose.type="button";
+      choose.addEventListener("click",()=>{
+        const active=interiorPositionOptions;
+        if(!active||!project||busy||snapshotReview||isHistorical(project)||active.id!==project.id||
+          active.revision!==project.revision||active.requestId!==requestId||requestId!==chatProposalSerial)return;
+        $("instruction").value=`Add interior partition ${p.id} along ${p.axis}, centerline ${o.center_mm} mm, start ${p.start} mm, end ${p.end} mm, thickness ${p.thickness} mm, height ${p.height} mm`;
+        $("plan-form").requestSubmit();
+      });
+      card.append(choose);
+    }
+    figures.push(card);
+  }
+  interiorPositionOptions={id,revision,requestId};
+  figures.sort((a,b)=>Number(a.dataset.availability==="blocked")-Number(b.dataset.availability==="blocked"));
+  $("interior-position-cards").replaceChildren(...figures);
+  $("interior-position-options").hidden=false;
 }
 function showEntryClarification(result,requestId){
   const {id,revision,current_side,choices}=result;
@@ -2360,6 +2430,12 @@ $("plan-form").addEventListener("submit",async e=>{
       showChatCompareAnswer(result,requestId);
       chatSay("");
       status("Compared the two saved revisions. No model change.");
+      return;
+    }
+    if(result.kind==="interior_partition_options"){
+      showInteriorPositionOptions(result,requestId);
+      chatSay("");
+      status("Compared unsaved interior positions. No project change.");
       return;
     }
     if(result.kind==="opening_move_clarification"){

@@ -18,6 +18,7 @@ from short_courtyard_brief import (METHOD as SHORT_COURTYARD_METHOD, apply_revie
                                    initial_review_record, is_short_request, normalized_overrides)
 import door_aperture
 import interior_chat
+import interior_options
 import rect_window_aperture
 from intent import incomplete_chat_move, is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, is_unspecified_courtyard_entry, is_courtyard_roof_request, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
 from partition import partition_layer_id, partition_profile, valid_partition_mark, valid_partition_door_mark
@@ -1208,6 +1209,31 @@ class Handler(BaseHTTPRequestHandler):
         if request["id"] in reserved and request["id"] not in active_marks:
             raise InputError("That W mark remains reserved by the project history. Choose a new mark.")
 
+    def interior_partition_options(self,pid,head,template,positions):
+        """Caller holds LOCK. Uses ordinary partition validation without persisting."""
+        revision=head["revision"]
+        approved=read_project_revision(self.server.data,pid,revision,include_provenance=True)
+        if "schema" in approved["model"] or not interior_chat.supported(approved):
+            raise InputError("Compare partition positions on a supported written-brief or reviewed rectangular DXF project.")
+        prior=read_rev(self.server.data/pid,revision)
+        registry=partition_registry(prior)
+        if template["id"] in registry["parts"] or len(registry["parts"])>=PARTITION_HISTORY_CAP:
+            raise InputError("Choose an unused partition mark within the project mark limit.")
+        rows=[]
+        for center in positions:
+            part={**template,"centerline":center}
+            try:
+                candidate,_,_=partition_edit(prior,"partitions",{"revision":revision,"partition":part})
+            except InputError as exc:
+                rows.append({"center_mm":center,"status":"blocked","reason":str(exc)})
+                continue
+            expected={**prior["model"],"partitions":[*prior["model"].get("partitions",[]),part]}
+            if candidate!=expected:
+                raise InputError("A candidate must preserve all saved geometry and add only the supplied partition.")
+            rows.append({"center_mm":center,"status":"available",**interior_options.proof(candidate,part)})
+        self.json({"kind":interior_options.KIND,"id":pid,"revision":revision,"committed":False,
+                   "partition":template,"options":rows})
+
     def chat_edit(self, pid, project, action):
         body=self.get_json(unique_keys=True)
         apply=action=="chat/apply"
@@ -1221,6 +1247,12 @@ class Handler(BaseHTTPRequestHandler):
             n=head["revision"]
             if target!=n:
                 self.json({"error":"Current revision has changed. Review a new proposal.","revision":n},409)
+                return
+            if compare_partition:=interior_options.request(instruction):
+                if apply:
+                    raise InputError("Partition options are read-only. Choose one centerline for a separate signed preview.")
+                template,positions=compare_partition
+                self.interior_partition_options(pid,head,template,positions)
                 return
             if endpoints:=revision_compare_chat.request(instruction,n):
                 if apply:

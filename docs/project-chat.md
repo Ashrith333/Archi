@@ -271,3 +271,19 @@ used mark is refused rather than adjusted.
 read-only until **Save to this project**; **Cancel** leaves the same revision
 and its exports untouched. No doorway, room layout, ventilation,
 structural design or compliance is inferred.
+
+### Compare alternative centerlines
+
+To compare two or three places for that **same** interior partition without
+changing the saved model, specify the alternatives and the shared dimensions:
+
+`Compare interior partition P67 along x, centerlines 2500 or 3400 mm, start 1800 mm, end 6100 mm, thickness 120 mm, height 2450 mm`
+
+Use whole millimetres and distinct centerlines separated by **or**. Archi
+checks each proposed footprint against the same saved exterior and existing
+partitions. Positions that touch a wall, touch or cross a partition, or
+fail dimensional checks are blocked. The cards show checked footprints,
+not inferred rooms, doorways, construction details, or an architectural
+recommendation. Choosing one card starts a new signed **Preview** for that
+exact position. The comparison and preview do not save anything; only normal
+approval of the selected preview creates one revision.
