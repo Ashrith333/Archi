@@ -344,6 +344,7 @@ const projectCommands=["new-model","open-context","open-layers","open-history","
 const sourceSection=$("source-section"), historyPanel=$("history-panel");
 const workspace=$("geometry").closest("main"), inspector=$("inspector-title").closest("aside");
 function showStartMode(mode){
+  if(mode!=="brief")resetBriefIntake();
   if(mode!=="upload"){clearPdfWidthReview();clearDxfInspection();}
   const brief=mode==="brief";
   const authoring=mode==="authoring", snapshot=mode==="snapshot"||authoring;
@@ -444,10 +445,12 @@ function setBusy(v){
   syncOrientedWing();
   syncDividerEdit();
   syncNorthDoor();
+  syncNorthChat();
   syncWestDivider();
   $("inspect-dxf-button").disabled=v;
   syncDxfShellControls();
   syncPdfWidthControls();
+  syncBriefIntake();
   $("brief-preview").disabled=v;
   $("brief-build").disabled=v||reviewedBrief===null;
   $("snapshot-file").disabled=v;
@@ -802,6 +805,7 @@ function setGalleryOpen(open){
 }
 async function openSavedProject(id,revision,title){
   if(busy)return;
+  resetSixSuggestion(true);
   clearSix();
   clearPdfWidthReview();
   clearUnderlayReview();
@@ -824,6 +828,7 @@ async function openSavedProject(id,revision,title){
 async function showGallery(){
   if(!gallery.hidden){setGalleryOpen(false);return;}
   if(busy)return;
+  resetSixSuggestion(true);
   clearSix();
   clearUnderlayReview();
   clearSnapshotReview();
@@ -1218,10 +1223,12 @@ async function load(data){
   loadOpeningPicker(data);
   loadNorthSplit(data);
   loadWestSplit(data);
+  resetSixSuggestion(true);
   clearSix();
   loadOrientedWing(data);
   loadDividerEdit(data);
   loadNorthDoor(data);
+  loadNorthChat(data);
   loadWestDivider();
   if(reset){
     $("project-title").textContent=sourceTitle||"Drawing project";
@@ -1675,6 +1682,72 @@ action("upload-form","Reading drawings and building solids…",body=>{
   return request("/api/projects",{method:"POST",body});
 });
 const briefInput=$("brief-input"), briefStatus=$("brief-status"), briefDims=$("brief-dimensions"), briefClarification=$("brief-clarification");
+const intakeButton=$("brief-check-details"), intakeResult=$("brief-intake-result");
+const intakeFacts=$("brief-intake-facts"), intakeQuestion=$("brief-intake-question"), intakeStatus=$("brief-intake-status");
+const intakeSources=$("brief-intake-sources"), intakeQuotes=$("brief-intake-quotes");
+let intakeSerial=0,intakeRunning=false;
+function syncBriefIntake(){
+  intakeButton.disabled=busy||intakeRunning;
+}
+function sayBriefIntake(text){
+  intakeStatus.textContent=text;intakeStatus.hidden=!text;
+}
+function resetBriefIntake(){
+  intakeSerial++;intakeRunning=false;intakeResult.hidden=true;intakeFacts.replaceChildren();
+  intakeQuestion.textContent="";intakeQuestion.hidden=true;intakeSources.open=false;intakeSources.hidden=true;
+  intakeQuotes.replaceChildren();sayBriefIntake("");syncBriefIntake();
+}
+function briefFactText(row){
+  const v=row.value;
+  if(row.kind==="plot"||row.kind==="footprint"){
+    return (row.kind==="plot"?"Plot size: ":"House footprint: ")+v.dimensions.map(d=>d.number+" "+d.unit).join(" × ");
+  }
+  if(row.kind==="occupancy"){
+    return "Occupancy: "+(v.minimum_people===v.maximum_people?v.minimum_people:v.minimum_people+"–"+v.maximum_people)+" people";
+  }
+  if(row.kind==="location")return "Location: "+(v.relation==="near"?"near ":"")+v.name;
+  if(row.kind==="style")return "Style: "+v;
+  if(row.kind==="courtyard")return "Layout intent: "+v;
+  return {preserve_exterior:"Keep the exterior unchanged",exterior_may_change:"Exterior may change",
+    interiors_may_change:"Interiors may change",preserve_interiors:"Keep the interiors unchanged"}[row.kind]||null;
+}
+function showBriefIntake(review,raw){
+  if(review.kind!=="literal_courtyard_brief_review"||review.committed!==false||!Array.isArray(review.facts)||
+    review.facts.length>9||!(review.next_question===null||typeof review.next_question==="string"))
+    throw Error("Could not verify the brief check.");
+  const items=[],quotes=[];
+  for(const fact of review.facts){
+    const label=briefFactText(fact), from=fact.provenance;
+    if(!label||!Number.isInteger(from?.start)||!Number.isInteger(from?.end)||from.start<0||from.end<=from.start||
+       Array.from(raw).slice(from.start,from.end).join("")!==from.text)throw Error("A brief detail did not match your text.");
+    const li=document.createElement("li"), quote=document.createElement("li");
+    li.textContent=(fact.value?.approximate?"Approximate · ":"")+label;
+    quote.textContent="“"+from.text+"”";items.push(li);quotes.push(quote);
+  }
+  if(!items.length){
+    const li=document.createElement("li");li.textContent="No supported details could be confirmed from this wording.";items.push(li);
+  }
+  intakeFacts.replaceChildren(...items);intakeQuestion.textContent=review.next_question||"";
+  intakeQuestion.hidden=!review.next_question;
+  intakeQuotes.replaceChildren(...quotes);intakeSources.hidden=!quotes.length;intakeResult.hidden=false;
+}
+$("brief-intake-dismiss").addEventListener("click",()=>{
+  resetBriefIntake();intakeButton.focus({preventScroll:true});
+});
+intakeButton.addEventListener("click",async()=>{
+  if(busy||intakeRunning||!briefInput.reportValidity())return;
+  if(!briefInput.value.trim()){sayBriefIntake("Enter a brief first.");return;}
+  resetBriefIntake();
+  const raw=briefInput.value, serial=intakeSerial;
+  const current=()=>serial===intakeSerial&&briefInput.value===raw&&!$("brief-tools").hidden;
+  intakeRunning=true;syncBriefIntake();sayBriefIntake("Checking stated details…");
+  try{
+    const result=await send("/api/brief/intake",{brief:raw});
+    if(!current())return;
+    showBriefIntake(result,raw);sayBriefIntake("Details checked. No model was previewed or created.");
+  }catch(error){if(current())sayBriefIntake(error.message);}
+  finally{if(serial===intakeSerial){intakeRunning=false;syncBriefIntake();}}
+});
 const shortReviewPanel=$("short-brief-review"), shortReviewSummary=$("short-brief-summary"), shortReviewFields=$("short-brief-fields");
 let briefRequest=0, briefOverrides={}, shortReviewDirty=false;
 const shortFields={
@@ -1761,6 +1834,7 @@ function showShortControls(data){
   shortReviewSummary.hidden=false;shortReviewPanel.hidden=false;shortReviewDirty=false;
 }
 function clearBrief(){
+  resetBriefIntake();
   briefOverrides={};shortReviewDirty=false;shortReviewPanel.hidden=true;
   shortReviewSummary.replaceChildren();shortReviewFields.replaceChildren();
   $("short-brief-controls").open=false;
@@ -2368,6 +2442,121 @@ function clearChatProposal(){
   $("preview-members").replaceChildren();
   showGeometryProposal(false);
 }
+const sixSuggestPanel=$("six-room-suggestion"), sixSuggestForm=$("six-suggest-form");
+const sixSuggestStatus=$("six-suggest-status"), sixSuggestResult=$("six-suggest-result");
+const sixSuggestUse=$("six-suggest-use"), sixSuggestNames=["north_west","north_east","west_south","west_north"];
+let sixSuggestSerial=0,sixSuggestPending=false,sixSuggestion=null;
+function canSuggestSix(){
+  return Boolean(sixAllowed()&&project.project_features.six_room_suggestion===true&&
+    project.model.schema==="courtyard-ring-v1"&&project.model.rooms?.length===4);
+}
+function sixSuggestSay(message){
+  sixSuggestStatus.textContent=message;sixSuggestStatus.hidden=!message;
+}
+function resetSixSuggestion(resetForm=false){
+  sixSuggestSerial++;sixSuggestPending=false;sixSuggestion=null;sixSuggestResult.hidden=true;
+  $("six-suggest-measures").replaceChildren();sixSuggestSay("");
+  if(resetForm){sixSuggestForm.reset();sixSuggestPanel.open=false;}
+}
+function syncSixSuggestion(){
+  sixSuggestPanel.hidden=!canSuggestSix();
+  $("six-suggest-fields").disabled=busy||sixSuggestPanel.hidden;
+  $("six-suggest-run").disabled=busy||sixSuggestPanel.hidden||sixSuggestPending;
+  sixSuggestUse.disabled=busy||sixSuggestPanel.hidden||sixSuggestPending||!sixSuggestion;
+  $("six-suggest-discard").disabled=busy||sixSuggestPanel.hidden;
+}
+function sixSuggestionCurrent(active,serial){
+  return active===project&&serial===sixSuggestSerial&&sixSuggestPanel.open&&canSuggestSix();
+}
+const sixSuggestWhole=(number,min,max)=>Number.isInteger(number)&&number>=min&&number<=max;
+function inspectSixSuggestion(offer,active,packet){
+  if(offer.kind!=="balanced_north_west_draft_suggestion"||offer.committed!==false||
+    offer.project_id!==active.id||offer.revision!==active.revision||
+    offer.objective!=="equal_clear_area_per_wing")return false;
+  for(const [wing,index] of [["north",0],["west",2]]){
+    const draft=offer.drafts?.[wing], d=draft?.divider, doors=draft?.rooms;
+    if(draft?.revision!==active.revision||draft.fingerprint!==active.project_features[wing+"_split_review"].fingerprint||
+       !sixSuggestWhole(d?.center_mm,1,30000)||d.thickness_mm!==packet.divider_thickness_mm||
+       (wing==="west"&&(d.line_axis!=="x"||d.station_axis!=="y"))||!Array.isArray(doors)||doors.length!==2)
+      return false;
+    for(const [position,row] of doors.entries()){
+      const key=sixSuggestNames[index+position], door=row?.door, area=offer.room_areas_mm2?.[key];
+      if(row?.name!==packet.room_names[key]||!sixSuggestWhole(door?.center_mm,1,30000)||
+         door.sill_mm!==0||door.height_mm!==packet.clear_door_head_mm||
+         (wing==="west"?(door.axis!=="y"||door.width_mm!==packet.clear_door_width_mm):
+          door.clear_width_mm!==packet.clear_door_width_mm)||
+         !Number.isFinite(area)||area<=0)return false;
+    }
+    const diff=offer.area_difference_mm2?.[wing];
+    if(!Number.isFinite(diff)||diff<0||
+       diff!==Math.abs(offer.room_areas_mm2[sixSuggestNames[index]]-offer.room_areas_mm2[sixSuggestNames[index+1]]))
+      return false;
+  }
+  return true;
+}
+function showSixSuggestion(offer){
+  const el=(tag,text)=>{const item=document.createElement(tag);item.textContent=text;return item;};
+  const m2=mm=>new Intl.NumberFormat(undefined,{maximumFractionDigits:7}).format(mm/1000000);
+  const root=$("six-suggest-measures");root.replaceChildren();
+  for(const [wing,axis,index] of [["north","X",0],["west","Y",2]]){
+    const draft=offer.drafts[wing], list=el("ul","");
+    const title=el("strong",(wing==="north"?"North wing":"West wing")+" · divider "+axis+" "+draft.divider.center_mm+" mm");
+    for(const [i,row] of draft.rooms.entries()) list.append(el("li",row.name+" · "+
+      m2(offer.room_areas_mm2[sixSuggestNames[index+i]])+" m² clear · doorway "+axis+" "+row.door.center_mm+" mm"));
+    const diff=offer.area_difference_mm2[wing];
+    root.append(title,list,el("p",diff===0?"Equal clear areas.":"Clear-area difference: "+new Intl.NumberFormat().format(diff)+" mm² (whole-mm rounding)."));
+  }
+  sixSuggestResult.hidden=false;
+}
+sixSuggestForm.addEventListener("input",()=>{resetSixSuggestion();syncSixSuggestion();});
+sixSuggestPanel.addEventListener("toggle",()=>{if(!sixSuggestPanel.open){resetSixSuggestion();syncSixSuggestion();}});
+$("six-suggest-discard").addEventListener("click",()=>{
+  if(busy)return;
+  resetSixSuggestion();syncSixSuggestion();sixSuggestSay("Suggestion discarded. Both forms are unchanged.");
+});
+sixSuggestForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(busy||sixSuggestPending||!sixSuggestPanel.open||!canSuggestSix()||!sixSuggestForm.reportValidity())return;
+  resetSixSuggestion();
+  const active=project, serial=sixSuggestSerial, value=key=>$("six-suggest-"+key);
+  const packet={revision:active.revision,objective:"equal_clear_area_per_wing",
+    room_names:Object.fromEntries(sixSuggestNames.map(key=>[key,value(key).value])),
+    divider_thickness_mm:value("thickness").valueAsNumber,
+    clear_door_width_mm:value("width").valueAsNumber,clear_door_head_mm:value("head").valueAsNumber};
+  sixSuggestPending=true;syncSixSuggestion();sixSuggestSay("Checking both measured splits and all four doorways…");
+  try{
+    const offer=await send(route("/six-room-suggestion"),packet);
+    if(!sixSuggestionCurrent(active,serial))return;
+    if(!inspectSixSuggestion(offer,active,packet))throw Error("The suggestion no longer matches this project and its measurements.");
+    sixSuggestion={active,serial,drafts:offer.drafts};showSixSuggestion(offer);
+    sixSuggestSay("Suggestion ready. Neither form has been changed.");
+  }catch(error){if(sixSuggestionCurrent(active,serial))sixSuggestSay(error.message);}
+  finally{if(serial===sixSuggestSerial){sixSuggestPending=false;syncSixSuggestion();}}
+});
+sixSuggestUse.addEventListener("click",()=>{
+  const current=sixSuggestion;
+  if(!current||busy||!sixSuggestionCurrent(current.active,current.serial))return;
+  resetNorthSplit();resetNorthSuggestion(true);resetWestSplit();clearSix();
+  const put=(id,value)=>{$(id).value=String(value);};
+  for(const [wing,prefix,sides] of [["north","split-",["west","east"]],["west","west-split-",["south","north"]]]){
+    const draft=current.drafts[wing];
+    put(prefix+"center",draft.divider.center_mm);put(prefix+"thickness",draft.divider.thickness_mm);
+    for(const [i,row] of draft.rooms.entries()){
+      const field=prefix+sides[i]+"-",door=row.door;
+      put(field+"name",row.name);put(field+"center",door.center_mm);
+      put(field+"width",wing==="north"?door.clear_width_mm:door.width_mm);
+      put(field+(wing==="north"?"height":"head"),door.height_mm);
+      if(wing==="north")put(field+"sill",0);
+    }
+  }
+  resetSixSuggestion();syncSixSuggestion();syncNorthSplit();syncWestSplit();
+  sixSuggestSay("North and West forms filled. Review each split separately before combining them.");
+  splitSay("Suggested measurements filled. Preview this split, then preview the West split.");
+  westSay("Suggested measurements filled. Preview this split before combining.");
+  northSplit.open=true;
+  $("split-center").focus();
+});
+
 const sixPanel=$("six-room-preview"), sixSubmit=$("six-room-run"), sixResult=$("six-room-result");
 const sixDraftLabel=$("six-room-drafts"), sixStatus=$("six-room-status"), sixClear=$("six-room-clear");
 const sixDrafts={north:null,west:null};
@@ -2400,6 +2589,7 @@ function sixCurrent(side){
     row.draft.fingerprint===project.project_features?.[side+"_split_review"]?.fingerprint;
 }
 function syncSix(){
+  syncSixSuggestion();
   sixPanel.hidden=!sixAllowed();
   const a=sixCurrent("north"),b=sixCurrent("west");
   sixDraftLabel.textContent="North: "+(a?"ready":"preview first")+" · West: "+(b?"ready":"preview first");
@@ -3071,7 +3261,7 @@ function dividerPreviewFigure(review,model){
   cap.textContent="Native plan cut at +1,000 mm · dark green: proposed divider · pale line: current revision position";
   figure.append(svg,cap);return figure;
 }
-function showDividerProposal(review,proposal){
+function showDividerProposal(review,proposal,custom=null){
   const html=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
   const heading=html("strong","Unsaved divider move · from R"+review.base_revision);
   const direction=review.operation.delta_mm>0?"east":"west";
@@ -3087,12 +3277,12 @@ function showDividerProposal(review,proposal){
   const row=document.createElement("div");row.className="chat-review";
   const save=html("button","Save divider move"), cancel=html("button","Cancel");
   save.type=cancel.type="button";save.className="primary";save.id="five-room-divider-save";cancel.id="five-room-divider-cancel";
-  save.addEventListener("click",()=>applyDividerProposal(proposal));
-  cancel.addEventListener("click",()=>{resetDivider();syncDividerEdit();dividerSay("Preview discarded. Nothing was saved.");dividerPreviewButton.focus();});
+  save.addEventListener("click",()=>custom?custom.save():applyDividerProposal(proposal));
+  cancel.addEventListener("click",custom?custom.cancel:()=>{resetDivider();syncDividerEdit();dividerSay("Preview discarded. Nothing was saved.");dividerPreviewButton.focus();});
   row.append(save,cancel);
-  dividerResult.replaceChildren(heading,summary,dividerPreviewFigure(review,proposal.active.model),list,
+  (custom?.target||dividerResult).replaceChildren(heading,summary,dividerPreviewFigure(review,proposal.active.model),list,
     html("p","Saving adds one revision. Earlier plans and exports stay in History."),row);
-  dividerResult.hidden=false;
+  (custom?.target||dividerResult).hidden=false;
 }
 function acceptDividerPreview(review,active,serial){
   if(review.kind==="unsupported"){dividerSay(review.reason);return;}
@@ -3298,7 +3488,7 @@ function exactNorthDoorReview(review,active,operation){
     Array.isArray(review.changed_layers)&&review.changed_layers.length===1&&review.changed_layers[0]==="walk_wall_north"&&
     /^[0-9a-f]{64}$/.test(review.review_token);
 }
-function showNorthDoor(review,proposal){
+function showNorthDoor(review,proposal,custom=null){
   const el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
   const operation=proposal.body.operation;
   const old=review.prior_door,proposed=review.door;
@@ -3311,14 +3501,14 @@ function showNorthDoor(review,proposal){
   const controls=document.createElement("div");controls.className="chat-review";
   const save=el("button","Save doorway move"),cancel=el("button","Cancel");
   save.type=cancel.type="button";save.className="primary";save.id="five-room-door-save";cancel.id="five-room-door-cancel";
-  save.addEventListener("click",()=>applyNorthDoor(proposal));
-  cancel.addEventListener("click",()=>{
+  save.addEventListener("click",()=>custom?custom.save():applyNorthDoor(proposal));
+  cancel.addEventListener("click",custom?custom.cancel:()=>{
     resetNorthDoor();syncNorthDoor();northDoorSay("Preview discarded. Nothing was saved.");northDoorPreview.focus();
   });
   controls.append(save,cancel);
-  northDoorResult.replaceChildren(heading,summary,northDoorFigure(review,proposal.active,operation.opening),note,
+  (custom?.target||northDoorResult).replaceChildren(heading,summary,northDoorFigure(review,proposal.active,operation.opening),note,
     el("p","Saving adds one revision. Earlier plans remain available in History."),controls);
-  northDoorResult.hidden=false;
+  (custom?.target||northDoorResult).hidden=false;
 }
 northDoorForm.addEventListener("input",()=>{resetNorthDoor();northDoorInfo();syncNorthDoor();});
 northDoorPanel.addEventListener("toggle",()=>{if(!northDoorPanel.open){resetNorthDoor();syncNorthDoor();}});
@@ -4665,7 +4855,8 @@ canvas.addEventListener("pointercancel",()=>{drag=null;dragStart=null;});
 canvas.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)||!meshes.length)return;e.preventDefault();manualCamera();azimuth+=e.key==="ArrowLeft"?-.16:e.key==="ArrowRight"?.16:0;elevation=Math.min(1.4,Math.max(.13,elevation+(e.key==="ArrowUp"?.09:e.key==="ArrowDown"?-.09:0)));draw();});
 
 const resumeProject=new URL(window.location.href).searchParams.get("project");
-if(resumeProject&&/^[a-f0-9]{32}$/.test(resumeProject))openSavedProject(resumeProject);
+// Finish initializing later feature controllers before setBusy touches them.
+if(resumeProject&&/^[a-f0-9]{32}$/.test(resumeProject))queueMicrotask(()=>openSavedProject(resumeProject));
 
 /* Exact overhead footprints for the canonical four room-roof wings. */
 function roomRoofProjection(graph){
@@ -4982,3 +5173,142 @@ function windowPlanWall(wall, portal, apertures, cutMm=1000) {
   const tail=[...r];tail[axis]=end;materials.push(tail);
   return {materials,marks};
 }
+
+// One sentence, one typed review. Existing native apply endpoints own mutation.
+const nc=$("north-chat"), ncForm=$("north-chat-form"), ncInput=$("north-chat-input"),
+  ncPreview=$("north-chat-preview"), ncReview=$("north-chat-review"), ncTools=$("north-chat-tools");
+const ncPanels=[dividerEdit,northDoorPanel], ncAnchor=document.createComment("North measured tools");
+dividerEdit.before(ncAnchor);
+let ncSerial=0,ncPending=false,ncQuestion=null,ncApproval=null;
+function northChatEligible(doc){
+  return savedNorthSplit(doc)&&!isHistorical(doc)&&doc.project_features?.north_edit_chat===true&&
+    (doc.project_features.north_divider_review===true||doc.project_features.north_walk_door_review===true);
+}
+function ncSay(s){$("north-chat-status").textContent=s;}
+function ncRevoke(q){if(q)discardDividerQuestion(q);}
+function resetNorthChat(){
+  ncSerial++;ncPending=false;ncApproval=null;ncRevoke(ncQuestion);ncQuestion=null;
+  ncReview.replaceChildren();ncReview.hidden=true;ncSay("");
+}
+function loadNorthChat(doc){
+  resetNorthChat();ncInput.value="";ncTools.open=false;
+  nc.hidden=ncTools.hidden=!northChatEligible(doc);
+  if(nc.hidden)ncAnchor.after(...ncPanels);
+  else{
+    ncTools.append(...ncPanels);
+    const names=doc.model.rooms.slice(-2).map(r=>r.name);
+    const help=[];
+    if(doc.project_features.north_divider_review)help.push('Shift the divider between "'+names[0]+'" and "'+names[1]+'" 90 mm west.');
+    if(doc.project_features.north_walk_door_review)help.push('Move the North walk doorway for "'+names[0]+'" 10 cm east.');
+    ncInput.placeholder=help[0]||"Enter one exact change";
+    $("north-chat-guide").textContent="Use exact saved room names, distance and east or west. "+help.join(" Try also: ");
+  }
+  syncNorthChat();
+}
+function syncNorthChat(){
+  const blocked=busy||nc.hidden||ncTools.open;
+  ncInput.disabled=blocked;
+  ncPreview.disabled=blocked||ncPending;
+  for(const field of ncReview.querySelectorAll("button,input"))field.disabled=blocked||ncPending;
+}
+function ncCurrent(active,serial){return active===project&&serial===ncSerial&&!nc.hidden&&!ncTools.open;}
+ncTools.addEventListener("toggle",()=>{
+  if(nc.hidden)return;
+  resetNorthChat();
+  if(!ncTools.open){resetDivider(true);resetNorthDoor(true);syncDividerEdit();syncNorthDoor();}
+  else ncSay("Close Measured tools to use the chat composer.");
+  syncNorthChat();
+});
+ncInput.addEventListener("input",()=>{resetNorthChat();syncNorthChat();});
+window.addEventListener("pagehide",()=>{
+  if(!ncQuestion)return;
+  const {active,token}=ncQuestion;ncQuestion=null;
+  fetch(dividerRoute(active.id),{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({cancel_clarification:token}),keepalive:true}).catch(()=>{});
+});
+const ncCancel=()=>{resetNorthChat();ncSay("Discarded. Nothing was saved.");syncNorthChat();ncInput.focus();};
+async function ncSave(p){
+  if(busy||ncPending||ncApproval!==p||!ncCurrent(p.active,p.serial))return;
+  const isDoor=p.kind==="door";
+  ncApproval=null;ncReview.replaceChildren();ncReview.hidden=true;
+  setBusy(true);ncSay("Saving this measured change…");
+  try{
+    const next=await send(route(isDoor?"/five-room-door/apply":"/five-room-divider/apply"),p.body);
+    if(!savedNorthSplit(next)||next.id!==p.active.id||next.revision!==p.active.revision+1||
+       !Object.entries(p.body.operation).every(([k,v])=>next.operation?.[k]===v))
+      throw Error("The result could not be verified.");
+    await load(next);ncSay("Saved as revision "+next.revision+". Earlier revisions remain in History.");
+  }catch(e){resetNorthChat();ncSay(e.message+" Reopen the project to check its latest revision before trying again.");}
+  finally{setBusy(false);}
+}
+function ncRender(review,kind,active,serial){
+  if(review?.kind==="unsupported"){ncSay(review.reason);return;}
+  const op=review?.operation;
+  if(!op||review.committed!==false||review.project_id!==active.id||review.base_revision!==active.revision||
+     op.base_revision!==active.revision||!Number.isSafeInteger(op.delta_mm)||op.delta_mm===0||
+     !/^[0-9a-f]{64}$/.test(review.review_token))throw Error("The review does not match this revision.");
+  const isDoor=kind==="door";
+  if(isDoor ? (op.type!==northDoorType||!northDoorPort(active,op.opening)||!exactNorthDoorReview(review,active,op))
+      : (op.type!=="courtyard_north_divider_move"||review.kind!=="five_room_divider_preview"))
+    throw Error("The review does not match this edit type.");
+  const p={active,serial,kind,body:{operation:op,review_token:review.review_token}};
+  (isDoor?showNorthDoor:showDividerProposal)(review,p,{target:ncReview,save:()=>ncSave(p),cancel:ncCancel});
+  ncApproval=p;ncSay("Preview ready. Nothing was saved.");
+}
+function ncClarify(review,active,serial){
+  if(review?.kind!=="clarification"||review.committed!==false||review.project_id!==active.id||
+     review.revision!==active.revision||!Array.isArray(review.required))throw Error("The question no longer matches this revision.");
+  const part=review.required[0];
+  if(review.required.length!==1||!["unit","direction"].includes(part)||!/^[0-9a-f]{48}$/.test(review.clarification_token)){
+    ncSay("Include the distance, its unit and east or west in your sentence. Nothing was saved.");return;
+  }
+  const question={active,token:review.clarification_token};
+  ncQuestion=question;
+  const f=document.createElement("form"), label=document.createElement("label"), input=document.createElement("input");
+  label.textContent=part==="unit"?"What unit did you mean?":"East or west?";
+  input.id="north-chat-answer";label.htmlFor=input.id;input.required=true;input.maxLength=24;input.autocomplete="off";
+  const go=document.createElement("button"), cancel=document.createElement("button");
+  go.type="submit";go.textContent="Preview divider move";cancel.type="button";cancel.textContent="Cancel";
+  cancel.addEventListener("click",ncCancel);
+  f.append(label,input,go,cancel);ncReview.replaceChildren(f);ncReview.hidden=false;
+  ncSay("One detail is missing. Nothing was saved.");
+  f.addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(busy||ncPending||ncQuestion!==question||!ncCurrent(active,serial))return;
+    ncQuestion=null;ncPending=true;syncNorthChat();
+    ncReview.replaceChildren();ncReview.hidden=true;
+    try{
+      const answer=await send(dividerRoute(active.id),{clarification_token:question.token,answer:input.value});
+      if(ncCurrent(active,serial))ncRender(answer,"divider",active,serial);
+    }catch(e){if(ncCurrent(active,serial))ncSay(e.message);}
+    finally{if(ncCurrent(active,serial)){ncPending=false;syncNorthChat();}}
+  });
+  queueMicrotask(()=>{if(ncQuestion===question)input.focus();});
+}
+ncForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(busy||ncPending||nc.hidden||ncTools.open)return;
+  const instruction=ncInput.value.trim();
+  if(!instruction)return;
+  resetNorthChat();ncPending=true;syncNorthChat();
+  const active=project,serial=ncSerial;
+  const help="Checking the named change against this saved revision…";ncSay(help);
+  try{
+    const packet=await send(route("/north-edit-chat/propose"),{base_revision:active.revision,instruction});
+    const result=packet?.result;
+    if(!ncCurrent(active,serial)){
+      if(packet?.kind==="north_chat_clarification"&&packet.edit_kind==="divider"&&
+         result?.project_id===active.id&&/^[0-9a-f]{48}$/.test(result.clarification_token))ncRevoke({active,token:result.clarification_token});
+      return;
+    }
+    if(packet?.committed!==false||packet.project_id!==active.id||packet.base_revision!==active.revision)
+      throw Error("This result does not match the active revision.");
+    if(packet.kind==="north_chat_no_action"){ncSay(packet.reason||"No supported edit was identified.");return;}
+    if(packet.kind==="north_chat_clarification"&&packet.edit_kind==="divider"){ncClarify(result,active,serial);return;}
+    if(packet.kind==="north_chat_preview"&&["door","divider"].includes(packet.edit_kind)){
+      ncRender(result,packet.edit_kind,active,serial);return;
+    }
+    throw Error("No supported measured review was returned.");
+  }catch(e){if(ncCurrent(active,serial))ncSay(e.message);}
+  finally{if(ncCurrent(active,serial)){ncPending=false;syncNorthChat();}}
+});

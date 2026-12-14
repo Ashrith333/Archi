@@ -24,6 +24,12 @@ label{display:block;font-size:11px;font-weight:680;margin:8px 0 4px}button,input
 .brief-tools summary{font-weight:600;cursor:pointer}
 .brief-tools textarea{width:100%;box-sizing:border-box;resize:vertical;font:inherit;padding:9px;border:1px solid #c9d9d1;border-radius:7px;background:#fff;color:inherit}
 .brief-tools form{margin-top:8px}
+#brief-intake-result{margin:12px 0 8px;padding:10px 11px;border:1px solid var(--line-strong);border-radius:8px;background:#fff}
+#brief-intake-result strong{font-size:13px}
+#brief-intake-result ul{font-size:12px;margin:8px 0;padding:0 0 0 17px;overflow-wrap:anywhere}
+#brief-intake-question{padding:7px 8px;border-radius:5px;background:var(--tint);color:var(--accent-deep);font-weight:640}
+#brief-intake-sources{margin:8px 0 2px}
+#brief-intake-dismiss{margin-top:8px}
 #brief-dimensions{padding-left:16px;font-size:12px;line-height:1.45}
 #brief-status[data-error=true]{color:#7e2419}
 .measure-fields{display:grid;grid-template-columns:minmax(110px,1fr) minmax(110px,1fr) auto auto;gap:8px;align-items:end}
@@ -263,3 +269,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #five-room-door-result figure{margin:8px 0}
 #five-room-door-result svg{display:block;width:100%;height:auto;background:#fbfaf8;border:1px solid var(--line);border-radius:6px}
 #five-room-door-result figcaption{font-size:.82rem;margin-top:5px}
+
+#six-room-suggestion .six-suggest-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:6px}
+#six-suggest-measures{overflow-wrap:anywhere}
+#six-suggest-result button{margin-block:4px}

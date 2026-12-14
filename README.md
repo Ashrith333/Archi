@@ -92,7 +92,8 @@ split, **Move the West divider** allows one exact whole-millimetre north/south
 move, separately previewed and approved. Both West walk doorways, the
 exterior and the open court stay fixed. Other West edits and restore are
 unavailable; there is no North divider tool, West A3, DXF or IFC. Earlier
-revisions still reopen in History. North and West cannot be combined in a saved revision.
+revisions still reopen in History. These single-wing Save tools do not combine
+North and West; see the separate opt-in six-room workflow below.
 
 **Review an East or South split** offers the same measured read-only
 concept for either eligible wing, with separate openings onto its own
@@ -109,6 +110,9 @@ The default workspace offers only this combined preview. The separately
 opted-in local [six-room Save](docs/six_room_composite_save.md) creates one
 terminal view-and-export-only revision after a distinct approval. The
 single-wing Save routes remain separate. See [the six-room preview scope](docs/six_room_north_west_preview.md).
+An optional [balanced two-wing suggestion](docs/balanced_six_room_suggestion.md)
+prefills both measured drafts from four room names and shared opening sizes;
+it never saves the project.
 
 After reviewing a North split, acknowledge the editing and restore limits, then select
 **Save five-room revision** to append it in the same project. It has a native
@@ -130,7 +134,8 @@ two actual openings by its saved room label, provide a positive whole-millimetre
 distance and east/west direction, and separately Preview and Save. One approved
 doorway move is available per saved North split, independent of the eight
 divider moves. It changes only the selected opening in the North walk wall.
-See [North walk doorway move](docs/north_walk_door_move.md).
+See [North walk doorway move](docs/north_walk_door_move.md) and the optional
+[exact-sentence North composer](docs/north_room_composer.md).
 For an
 editable 1:1 mm cut of any supported saved five-room revision, use
 [Derived plan (DXF)](docs/five_room_derived_plan.md). It is generated from the
@@ -158,6 +163,8 @@ credentials are not part of this repository.
 See [exact section viewing](docs/sections.md), [workspace design and handoff](docs/workspace-design.md),
 [verification and build choices](docs/engineering-baseline.md), [written brief](docs/written-brief.md), [exact measurements](docs/measurements.md), [saved projects and history](docs/project-history.md), [revision comparison](docs/revision-comparison.md), and
 [public release gates](docs/release-gates.md).
+
+For a local walkthrough, see [the simpler workspace acceptance scenarios](docs/simpler_workspace_acceptance.md).
 
 ### Optional local measured workspaces
 

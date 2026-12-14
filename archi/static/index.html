@@ -108,8 +108,21 @@
             <button id="courtyard-exact-example" type="button">Use exact example</button>
           </div>
           <textarea id="brief-input" rows="5" maxlength="2000" required placeholder="Rectangular shell 6.4 m by 4.4 m; walls 180 mm thick and 2.9 m high; slab 160 mm thick"></textarea>
+          <button id="brief-check-details" type="button">Check brief details</button>
           <button id="brief-preview" type="submit">Preview brief</button>
         </form>
+        <section id="brief-intake-result" aria-label="Stated brief details" hidden>
+          <strong>Brief details</strong>
+          <p class="subtle">From your brief. No model is created.</p>
+          <ul id="brief-intake-facts"></ul>
+          <p id="brief-intake-question" hidden></p>
+          <details id="brief-intake-sources" hidden>
+            <summary>See wording from the brief</summary>
+            <ul id="brief-intake-quotes"></ul>
+          </details>
+          <button id="brief-intake-dismiss" type="button">Dismiss check</button>
+        </section>
+        <p id="brief-intake-status" class="subtle" role="status" aria-live="polite" hidden></p>
         <p id="brief-status" role="status" aria-live="polite" class="subtle">No model is created until you confirm the preview.</p>
         <ul id="brief-dimensions" hidden></ul>
         <div id="brief-clarification" class="brief-example-buttons" role="group" aria-label="Choose a main entrance side" hidden></div>
@@ -161,6 +174,32 @@
         <textarea id="instruction" rows="3" maxlength="200" placeholder="Ask to make a change…" required disabled></textarea>
         <div class="composer-tools"><small id="composer-example">Try “Move D01 300 mm east” or “Apply timber grid to W01”</small><button class="primary" id="plan-edit" type="submit" aria-label="Preview instruction" disabled>Preview</button></div>
       </form>
+      <details id="six-room-suggestion" class="exact-edit-panel" hidden>
+        <summary>Suggest a balanced six-room layout</summary>
+        <p class="subtle">Balance clear room area within the North and West wings. Enter four room labels and the same divider and doorway dimensions for both wings.</p>
+        <form id="six-suggest-form">
+          <fieldset id="six-suggest-fields">
+            <legend>Measured inputs</legend>
+            <div class="six-suggest-grid">
+              <label for="six-suggest-north_west">North wing · west room<input id="six-suggest-north_west" maxlength="32" required></label>
+              <label for="six-suggest-north_east">North wing · east room<input id="six-suggest-north_east" maxlength="32" required></label>
+              <label for="six-suggest-west_south">West wing · south room<input id="six-suggest-west_south" maxlength="32" required></label>
+              <label for="six-suggest-west_north">West wing · north room<input id="six-suggest-west_north" maxlength="32" required></label>
+              <label for="six-suggest-thickness">Divider thickness (mm)<input id="six-suggest-thickness" type="number" min="40" max="600" step="1" inputmode="numeric" required></label>
+              <label for="six-suggest-width">Clear doorway width (mm)<input id="six-suggest-width" type="number" min="600" max="2000" step="1" inputmode="numeric" required></label>
+              <label for="six-suggest-head">Clear doorway height (mm)<input id="six-suggest-head" type="number" min="1800" max="30000" step="1" inputmode="numeric" required></label>
+            </div>
+            <button id="six-suggest-run" type="submit">Suggest measurements</button>
+          </fieldset>
+        </form>
+        <p id="six-suggest-status" class="subtle" role="status" aria-live="polite" hidden></p>
+        <div id="six-suggest-result" hidden>
+          <div id="six-suggest-measures"></div>
+          <p class="subtle">Fills both manual forms and clears their earlier reviews. It does not review or save anything.</p>
+          <button id="six-suggest-use" type="button">Use these measurements</button>
+          <button id="six-suggest-discard" type="button">Discard suggestion</button>
+        </div>
+      </details>
       <details id="north-split" class="exact-edit-panel" hidden>
         <summary>Review a North room split</summary>
         <details id="north-suggest"><summary>Suggest an equal split</summary>
@@ -285,6 +324,19 @@
         <div id="west-divider-result" hidden></div>
       </details>
       <p id="five-room-divider-limit" class="subtle" hidden></p>
+      <section id="north-chat" hidden aria-label="Edit the North rooms">
+        <form id="north-chat-form">
+          <label for="north-chat-input">Ask for a North room change</label>
+          <p id="north-chat-guide" class="subtle"></p>
+          <textarea id="north-chat-input" rows="3" maxlength="240" required aria-describedby="north-chat-guide"></textarea>
+          <button type="submit" id="north-chat-preview">Preview change</button>
+        </form>
+        <p id="north-chat-status" class="subtle" role="status" aria-live="polite"></p>
+        <div id="north-chat-review" hidden></div>
+      </section>
+      <details id="north-chat-tools" class="exact-edit-panel" hidden>
+        <summary>Measured tools</summary>
+      </details>
       <details id="five-room-divider" class="exact-edit-panel" hidden>
         <summary>Move the North divider</summary>
         <form id="five-room-divider-form">

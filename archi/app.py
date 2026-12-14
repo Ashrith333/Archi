@@ -37,6 +37,7 @@ import north_split_store
 import five_room_followon_store
 import five_room_divider_save
 import north_walk_door_save
+import north_edit_chat
 import west_split_save
 import west_divider_publish
 from five_room_derived_plan import export_plan as derived_five_room_plan, select_saved_parts
@@ -54,9 +55,11 @@ from dxf_export import write_dxf_plan, write_dxf_exchange
 from section_dxf import write_a302
 from ifc_import import ifc_intake_available, read_ifc
 from project_library import IFC_PARTITION_MAP_KEYS, list_projects, project_chat, project_history, read_project_revision, read_project_asset
+from brief_intake import review_request as check_brief_details
 from store_lease import writable_store
 import composite_authority as six_authority
 import composite_access as six_access
+import balanced_suggestion_http
 
 try:
     import ifc_export
@@ -72,6 +75,8 @@ LOCK=threading.RLock()
 # any new composite publication. No external process shares the writable store.
 PROJECT_REQUEST_LOCKS=tuple(threading.RLock() for _ in range(64))
 SIX_SAVE_ENABLED=False
+NORTH_COMPOSER_ENABLED=False
+SIX_SUGGESTION_ENABLED=False
 SIX_SAVE_APPROVALS=six_authority.Leases()
 # An uncommitted proposal lasts for this service process only. Committed
 # context is independent of this secret and survives an app restart.
@@ -228,9 +233,9 @@ def capabilities(revision):
         west=west_review_capability(revision)
         if west:
             response["project_features"]["west_split_review"]=west
-        if (SIX_SAVE_ENABLED and split and west and model["input"].get("entry_side")=="south"
-            and not revision.get("lineage_read_only")):
-            response["project_features"]["six_room_save"]=True
+        if split and west and model["input"].get("entry_side")=="south" and not revision.get("lineage_read_only"):
+            if SIX_SAVE_ENABLED:response["project_features"]["six_room_save"]=True
+            if SIX_SUGGESTION_ENABLED:response["project_features"]["six_room_suggestion"]=True
         from oriented_wing_review import capability as wing_review_capability
         wing_review=wing_review_capability(revision)
         if wing_review:
@@ -900,6 +905,12 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
     def json(self,doc,status=200):
+        if (NORTH_COMPOSER_ENABLED and type(doc) is dict and doc.get("profile")=="saved-north-split"
+            and doc.get("revision")==doc.get("current_revision")
+            and type(doc.get("project_features")) is dict):
+            features=doc["project_features"]
+            if any(features.get(k) is True for k in ("north_divider_review","north_walk_door_review")):
+                doc={**doc,"project_features":{**features,"north_edit_chat":True}}
         self.send_bytes(json.dumps(doc,allow_nan=False).encode(),"application/json",status)
     def body(self,limit):
         try: size=int(self.headers.get("Content-Length","0"))
@@ -1862,13 +1873,22 @@ class Handler(BaseHTTPRequestHandler):
             if u.query: raise InputError("Snapshot review accepts JSON, not query options.")
             self.portable_snapshot(u.path=="/api/projects/from-snapshot")
             return
+        if method=="POST" and u.path=="/api/brief/intake":
+            if (u.query or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Encoding")
+                    or len(self.headers.get_all("Content-Length",[]))!=1
+                    or len(self.headers.get_all("Content-Type",[]))!=1):
+                raise InputError("Send one uncompressed brief as JSON, without query options.")
+            body=self.get_json(unique_keys=True,limit=73728)
+            try: intake=check_brief_details(body)
+            except ValueError as exc: raise InputError(str(exc)) from None
+            self.json(intake); return
         if method=="POST" and u.path=="/api/brief/preview":
             self.json(self.written_brief(preview=True)); return
         if method=="POST" and u.path=="/api/projects/from-brief":
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|six-room-preview|six-room-save/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|six-room-preview|six-room-suggestion|six-room-save/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -1896,6 +1916,13 @@ class Handler(BaseHTTPRequestHandler):
         if method!="GET" and composite is not None:
             raise InputError("This measured six-room branch is read-only. Edits and restore are unavailable.")
         west=None if composite is not None else west_split_save.project(self.server.data,pid)
+        if method=="POST" and action=="north-edit-chat/propose":
+            if not NORTH_COMPOSER_ENABLED:raise FileNotFoundError("This measured composer is disabled.")
+            if west is not None:raise InputError("Choose an eligible saved North room project.")
+            if u.query:raise InputError("Send only one exact sentence and current revision as JSON.")
+            body=self.get_json(unique_keys=True,limit=2048)
+            self.json(north_edit_chat.preview(self.server.data,pid,body,FIVE_ROOM_DIVIDER_KEY,
+                       FIVE_ROOM_DOOR_KEY,LOCK,FIVE_ROOM_DIVIDER_SLOTS));return
         if method=="POST" and action in ("west-divider/propose","west-divider/apply"):
             if west is None: raise InputError("Select the current saved West split.")
             if u.query: raise InputError("Submit this measured move as JSON.")
@@ -2197,6 +2224,11 @@ class Handler(BaseHTTPRequestHandler):
                     name=f"archi-envelope-v{profile}.dxf"
                 extra={"Content-Disposition":f'attachment; filename="{name}"'} if kind!="mesh" else None
                 self.send_bytes(body,mime,headers=extra); return
+        if method=="POST" and action=="six-room-suggestion":
+            if not SIX_SUGGESTION_ENABLED:raise FileNotFoundError("Balanced measured suggestions are disabled.")
+            if u.query:raise InputError("Send the explicit measured suggestion request as JSON.")
+            body=self.get_json(unique_keys=True,limit=4096)
+            self.json(balanced_suggestion_http.preview(self.server.data,pid,body,LOCK));return
         if method=="POST" and action=="six-room-preview":
             if u.query: raise InputError("Six-room preview accepts only exact JSON measurements.")
             from six_room_preview import review as review_six_rooms
@@ -2338,15 +2370,21 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self): self.handle_request("POST")
 
 def main():
-    global SIX_SAVE_ENABLED
+    global SIX_SAVE_ENABLED,NORTH_COMPOSER_ENABLED,SIX_SUGGESTION_ENABLED
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--host",choices=["127.0.0.1","localhost"],default="127.0.0.1")
     p.add_argument("--port",type=int,default=8765)
     p.add_argument("--data",type=Path,default=APP/"data")
     p.add_argument("--enable-measured-composite-save",action="store_true",
                    help="Enable the private measured six-room Save; loopback only.")
+    p.add_argument("--enable-north-room-composer",action="store_true",
+                   help="Enable private exact-sentence previews for eligible saved North rooms.")
+    p.add_argument("--enable-balanced-six-room-suggestion",action="store_true",
+                   help="Enable private, reviewed measured North+West draft prefills.")
     args=p.parse_args()
     SIX_SAVE_ENABLED=args.enable_measured_composite_save
+    SIX_SUGGESTION_ENABLED=args.enable_balanced_six_room_suggestion
+    NORTH_COMPOSER_ENABLED=args.enable_north_room_composer
     try:
         with writable_store(args.data, parents=True) as store:
             six_access.recover_at_start(store)

@@ -43,3 +43,18 @@ question before showing a model. The reported road side is not verified access;
 the chosen doorway is a separate design decision. Dimensions and room names not
 given remain clearly labeled concept assumptions. The existing **Build from
 reviewed brief** step still requires your explicit approval.
+
+## Check a less specific brief first
+
+**Check brief details** is a separate read-only action for a short courtyard
+brief. It surfaces supported literal details and marks approximate dimensions. Expand **See wording from the brief**
+if you want to check which words each detail came from.
+For example, “Plot about 80 by 80 ft; all spaces around a central courtyard;
+about 8–10 people” records a plot, not a house footprint, and asks one useful
+follow-up. Label optional context explicitly, such as `Site location: Lake Grove`
+or `Architectural style: Modern tropical`.
+
+The check does not guess rooms, storeys, road frontage, setbacks, structure or
+ventilation. It does not create a model or advance the project. Use the existing
+reviewed preview and explicit Build flow once the supported dimensions and
+required design decisions are clear.
