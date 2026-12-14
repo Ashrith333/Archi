@@ -3,7 +3,7 @@ const api="/measured-l-v2", workspace=api+"/workspace";
 const el=id=>document.getElementById(id);
 const path=location.pathname.match(/^\/measured-l-v2\/workspace(\/p\/([0-9a-f]{32}))$/);
 const project=path?.[1], projectId=path?.[2];
-let busy=false, sealed=null, draftShell=null, draftPartition=null, latest=0;
+let busy=false, sealed=null, draftShell=null, draftPartition=null, latest=0, inspectedFile=null, inspectedDigest=null;
 const sizeFields=["start_mm","end_mm","centerline_mm","thickness_mm","height_mm"];
 function say(text){el("status").textContent=text;}
 async function call(route,data){
@@ -11,6 +11,35 @@ async function call(route,data){
   const json=await response.json();
   if(!response.ok)throw Error(json.error||"The local archive request failed.");
   return json;
+}
+// Only selects a numeric candidate; no sentence is sent to the archive or grants approval.
+function measuredMoveTarget(text,record){
+  const partition=record?.partition;
+  if(record?.revision!==2||record.exterior_locked!==true||!["x","y"].includes(partition?.axis)||
+     !Number.isSafeInteger(partition.centerline_mm)||partition.centerline_mm<=0||partition.centerline_mm>100000)
+    throw Error("Open the current saved revision 2 with one partition first.");
+  const axis=partition.axis==="x"?"Y":"X";
+  const guidance=`Specify P01, an exact distance with mm, cm or m, and the model axis: for example, Move the partition 80 mm along +${axis} or Move P01 to ${axis} 5070 mm. No compass directions.`;
+  if(typeof text!=="string"||text.length>140||/[^\x20-\x7e]/.test(text))throw Error(guidance);
+  const wording=text.trim().replace(/ +/g," ");
+  const prefix="(?:(?:can|could|would) you )?(?:please )?(?:move|shift) (?:the partition|partition P01|P01) ";
+  const amount="([0-9]{1,6})(?:\\.([0-9]{1,3}))? ?(mm|cm|m)";
+  const relative=new RegExp("^"+prefix+"(?:by )?"+amount+" along ([+-])([XY])[.?]?$","i");
+  const absolute=new RegExp("^"+prefix+"to ([XY]) "+amount+"[.?]?$","i");
+  const r=relative.exec(wording),a=absolute.exec(wording);
+  if(!r&&!a)throw Error(guidance);
+  const stated=(r?r[5]:a[1]).toUpperCase();
+  if(stated!==axis)throw Error(`P01 can move only along model ${axis}, perpendicular to its length. Nothing was saved.`);
+  const [whole,decimal,unit]=(r?r.slice(1,4):a.slice(2,5));
+  const thousandths=1000*Number(whole)+Number((decimal??"").padEnd(3,"0"));
+  const scale={mm:1,cm:10,m:1000}[unit.toLowerCase()];
+  const numerator=thousandths*scale;
+  if(numerator%1000!==0||numerator===0)throw Error("Use a positive measurement that resolves to whole millimetres.");
+  const mm=numerator/1000;
+  const target=r?partition.centerline_mm+(r[4]==="+"?mm:-mm):mm;
+  if(target<=0||target>100000||target===partition.centerline_mm)
+    throw Error("Choose a different whole-millimetre centerline within the measured shell.");
+  return target;
 }
 function controls(){
   const partitionEnabled=Boolean(sealed?.revision===1&&latest===1);
@@ -20,16 +49,21 @@ function controls(){
   el("shell-confirm").hidden=!draftShell;
   el("partition-form").hidden=!partitionEnabled;
   el("move-form").hidden=!moveEnabled;
-  if(moveEnabled)el("move-hint").textContent=`Move only along ${sealed.partition.axis==="x"?"Y":"X"} from the saved ${sealed.partition.centerline_mm} mm centerline. The wall keeps its length, height and thickness.`;
+  if(moveEnabled){
+    const normal=sealed.partition.axis==="x"?"Y":"X";
+    el("move-hint").textContent=`Move only along ${normal} from the saved ${sealed.partition.centerline_mm} mm centerline. P01 keeps its length, height and thickness. X and Y are model axes.`;
+    el("move-example").textContent=`Example: Move the partition 80 mm along +${normal}. Use a signed model direction, not a compass heading, or enter an exact model coordinate.`;
+  }
   el("commit-hint").textContent=draftPartition?.revision===2
     ?"Amber shows the proposed location. Only Save adds revision 3."
     :"Amber shows the proposed solid. Only Save adds revision 2.";
   el("partition-confirm").hidden=!draftPartition;
   const toggles=(list,condition)=>list.forEach(id=>{el(id).disabled=condition;});
   toggles(["sample","outer","inner","closed","height","thickness","slab","shell-review"],busy||Boolean(draftShell));
+  toggles(["dxf-file","dxf-inspect","dxf-outer","dxf-inner","dxf-height","dxf-slab","dxf-review"],busy||Boolean(draftShell));
   toggles(["shell-create","shell-cancel"],busy||!draftShell);
   toggles(["partition-review","axis",...sizeFields],busy||!partitionEnabled||Boolean(draftPartition));
-  toggles(["move-review","move-center"],busy||!moveEnabled||Boolean(draftPartition));
+  toggles(["move-review","move-center","move-instruction"],busy||!moveEnabled||Boolean(draftPartition));
   toggles(["partition-save","partition-cancel"],busy||!draftPartition);
   toggles(["show-r1","show-r2","show-r3","show-latest"],busy||Boolean(draftPartition));
   el("show-r2").hidden=latest<2;
@@ -49,6 +83,10 @@ async function run(message,action){
 }
 function draw(record,preview=false){
   const panel=el("plan-panel"), partition=el("plan-partition");
+  const p=record?.dxf_source;
+  el("dxf-provenance").hidden=!p;
+  el("dxf-provenance").textContent=p
+    ?`Source units: ${p.source_length_unit} · Outer #${p.outer.index} (${p.outer.layer}) · Inner #${p.inner.index} (${p.inner.layer}).`:"";
   if(!record){
     panel.hidden=true;
     partition.removeAttribute("d");
@@ -89,6 +127,63 @@ el("sample").onclick=()=>{
   el("inner").value="1080,-220\n9960,-220\n9960,3160\n6120,3160\n6120,6960\n1080,6960";
   el("closed").checked=true;el("thickness").value=210;el("height").value=3020;el("slab").value=174;
 };
+function clearDxfInspection(){
+  inspectedFile=inspectedDigest=null;
+  el("dxf-form").hidden=true;
+  el("dxf-status").textContent="";
+  for(const id of ["dxf-outer","dxf-inner"])el(id).replaceChildren();
+}
+function selectedDxf(){return el("dxf-file").files[0];}
+async function localDxf(file){
+  if(!file||!file.size||file.size>1048576)throw Error("Choose one ASCII DXF up to 1 MiB.");
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  let plain="";
+  for(let i=0;i<bytes.length;i+=8192)plain+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(plain);
+}
+el("dxf-file").onchange=clearDxfInspection;
+el("dxf-inspect").onclick=()=>{
+  if(project||draftShell)return;
+  run("Inspecting the selected local DXF…",async()=>{
+    clearDxfInspection();
+    const file=selectedDxf(),dxf_base64=await localDxf(file);
+    const r=await call("/inspect-dxf",{dxf_base64});
+    if(file!==selectedDxf())throw Error("Drawing changed. Inspect the selected file again.");
+    el("dxf-status").textContent=`${r.dxf_version} · Source units: ${r.source_length_unit} · ${r.contours.length} eligible contours`+
+      (r.ambiguous_contours?` · ${r.ambiguous_contours} duplicate contours excluded`:"");
+    if(r.contours.length<2){say("This drawing does not provide two individually selectable L contours.");return;}
+    for(const id of ["dxf-outer","dxf-inner"]){
+      const select=el(id);
+      select.append(new Option("Choose explicitly",""));
+      for(const row of r.contours){
+        const xs=row.points_mm.map(p=>p[0]),ys=row.points_mm.map(p=>p[1]);
+        select.append(new Option(`#${row.index} · ${row.layer} · ${Math.max(...xs)-Math.min(...xs)} × ${Math.max(...ys)-Math.min(...ys)} mm`,String(row.index)));
+      }
+    }
+    inspectedFile=file;inspectedDigest=r.source_sha256;
+    el("dxf-form").hidden=false;
+    say("Choose the outer and inner contour, then review. Nothing was saved.");
+  });
+};
+el("dxf-form").onsubmit=event=>{
+  event.preventDefault();
+  if(project||draftShell||!inspectedFile)return;
+  run("Checking exact selected contours…",async()=>{
+    const file=selectedDxf();
+    if(file!==inspectedFile)throw Error("Drawing changed. Inspect the selected file again.");
+    const dxf={dxf_base64:await localDxf(file),outer_index:Number(el("dxf-outer").value),
+      inner_index:Number(el("dxf-inner").value),height:Number(el("dxf-height").value),slab:Number(el("dxf-slab").value)};
+    const r=await call("/review-dxf",dxf);
+    if(r.review?.dxf_source?.source_sha256!==inspectedDigest||file!==selectedDxf()){
+      if(r.ticket)await call("/cancel",{dxf,ticket:r.ticket});
+      clearDxfInspection();
+      throw Error("Drawing changed. Inspect the selected file again.");
+    }
+    if(r.review.revision!==1||r.review.exterior_locked!==true||!r.ticket)throw Error("This is not a verified shell preview.");
+    draftShell={dxf,ticket:r.ticket};
+    draw(r.review,true);say("Review only. Nothing was saved.");
+  });
+};
 el("shell-form").onsubmit=event=>{
   event.preventDefault();
   if(draftShell||project)return;
@@ -107,6 +202,12 @@ el("shell-cancel").onclick=()=>{
 el("shell-create").onclick=()=>{
   if(!draftShell)return;
   run("Sealing the original STEP and plan DXF…",async()=>{
+    if(draftShell.dxf&&(selectedDxf()!==inspectedFile||
+       await localDxf(selectedDxf())!==draftShell.dxf.dxf_base64)){
+      await call("/cancel",draftShell);
+      draftShell=null;clearDxfInspection();draw(null);
+      throw Error("Drawing changed. Inspect the selected file again.");
+    }
     const saved=await call("/create",draftShell);
     if(saved.revision!==1||saved.exterior_locked!==true||!/^[0-9a-f]{32}$/.test(saved.id))throw Error("This is not a sealed project.");
     location.assign(workspace+"/p/"+saved.id);
@@ -120,7 +221,7 @@ async function view(revision){
   const record=await call(project+"/r/"+n+"/model");
   if(record.revision!==n||record.id!==projectId||record.exterior_locked!==true)throw Error("The saved version no longer matches this project.");
   sealed=record;
-  if(n===2)el("move-center").value="";
+  if(n===2){el("move-center").value="";el("move-instruction").value="";}
   draw(sealed);
   el("state").textContent=`Revision ${n} · Exterior locked · ${n===latest?"Latest":"Archived, read-only"}`;
   el("state").dataset.revision=String(n);
@@ -154,8 +255,11 @@ el("move-form").onsubmit=event=>{
   event.preventDefault();
   if(sealed?.revision!==2||latest!==2||draftPartition)return;
   run("Checking the normal-axis move…",async()=>{
-    const centerline_mm=Number(el("move-center").value),payload={revision:2,centerline_mm};
-    const r=await call(project+"/interior/propose",payload);
+    const numeric=el("move-center").value,instruction=el("move-instruction").value;
+    if(Boolean(numeric)===Boolean(instruction.trim()))
+      throw Error("Enter either one new centerline or one move sentence, not both.");
+    const centerline_mm=numeric?Number(numeric):measuredMoveTarget(instruction,sealed);
+    const payload={revision:2,centerline_mm},r=await call(project+"/interior/propose",payload);
     if(r.kind!=="measured_l_partition_move_review"||r.id!==projectId||r.revision!==2||r.committed!==false||
        !r.ticket||r.review?.revision!==3||r.review.exterior_locked!==true||r.review.partition?.centerline_mm!==centerline_mm)
       throw Error("The move preview does not match this saved partition.");

@@ -234,7 +234,7 @@ class V2Handler(MeasuredHandler):
             }.get(path,("measured_l_v2_browser.html","text/html; charset=utf-8"))
             return self.send_bytes(Path(__file__).with_name(name).read_bytes(),typ,
                 headers={"Referrer-Policy":"no-referrer"})
-        if method=="POST" and path in ("/review","/create","/cancel"):
+        if method=="POST" and path in ("/inspect-dxf","/review-dxf","/review","/create","/cancel"):
             # Use the exact existing measurement review and validation; no
             # legacy static routes or old store are reachable from this app.
             self.path=PREFIX+path

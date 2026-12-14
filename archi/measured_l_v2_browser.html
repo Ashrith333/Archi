@@ -10,6 +10,22 @@
 <section id="inputs">
 <h1>Review a measured L shell</h1>
 <p>Use a new private archive. This does not migrate or edit your earlier L or regular Archi projects.</p>
+<details id="source-picker">
+<summary>Pick contours from an original DXF</summary>
+<p>Choose a local ASCII DXF with declared units. Select only the two closed orthogonal L outlines. The drawing itself is not stored.</p>
+<label>Original DXF<input id="dxf-file" type="file" accept=".dxf"></label>
+<button id="dxf-inspect" type="button">Inspect drawing</button>
+<p id="dxf-status" role="status"></p>
+<form id="dxf-form" hidden>
+<label>Outer contour<select id="dxf-outer" required></select></label>
+<label>Inner contour<select id="dxf-inner" required></select></label>
+<div class="sizes">
+<label>Wall height (mm)<input id="dxf-height" type="number" step="1" min="1" max="30000" required></label>
+<label>Slab thickness (mm)<input id="dxf-slab" type="number" step="1" min="1" max="10000" required></label>
+</div>
+<button id="dxf-review" type="submit">Review selected contours</button>
+</form>
+</details>
 <form id="shell-form">
 <label>Outer contour (six x,y pairs in whole mm)<textarea id="outer" rows="6" required spellcheck="false"></textarea></label>
 <label>Inner contour (six x,y pairs in whole mm)<textarea id="inner" rows="6" required spellcheck="false"></textarea></label>
@@ -26,6 +42,7 @@
 <section aria-labelledby="heading">
 <h2 id="heading">Exact top plan</h2>
 <p id="state">No saved project</p>
+<p id="dxf-provenance" hidden></p>
 <p id="status" role="status" aria-live="polite"></p>
 <div id="plan-panel" hidden>
 <svg viewBox="0 0 720 420" class="plan-svg" role="img" aria-labelledby="plan-title">
@@ -71,7 +88,12 @@
 <form id="move-form" hidden>
 <h3>Move the same partition</h3>
 <p id="move-hint"></p>
-<label>New centerline (whole mm)<input id="move-center" type="number" min="1" max="100000" step="1" required></label>
+<label>New centerline (whole mm)<input id="move-center" type="number" min="1" max="100000" step="1"></label>
+<details id="move-language">
+<summary>Or describe the move</summary>
+<label>Partition move <input id="move-instruction" type="text" maxlength="140" autocomplete="off" spellcheck="false" aria-describedby="move-example"></label>
+<p id="move-example"></p>
+</details>
 <button type="submit" id="move-review">Preview partition move</button>
 </form>
 <div id="partition-confirm" hidden>

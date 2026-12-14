@@ -15,12 +15,21 @@ exist, and the archive path cannot be a symlink.
 
 Open the printed 127.0.0.1 address followed by /measured-l-v2/workspace.
 The exact loopback Host is required. Fill the synthetic sample or enter the
-measured contours by hand. No upload is available. Other than the three
+measured contours by hand, or open **Pick contours from an original DXF** to
+inspect a local ASCII DXF (up to 1 MiB) with declared supported units. Select
+two eligible visible, closed orthogonal L contours, and enter wall height and
+slab thickness in whole millimetres. Review proves a uniform wall inset;
+manual snapping, unsupported geometry, and missing drawing units are not
+accepted. Only geometry and provenance (units, selected entity IDs/layers and
+a source digest) are archived, not the original file. Other than the three
 explicit workspace resources, the local app offers JSON routes and pinned
 downloads only. The underlying bounded API is at /measured-l-v2:
 
 1. POST /review with the explicitly measured-L input. POST /create with exact
-   measurements and the review ticket.
+   measurements and the review ticket. Alternatively use POST /inspect-dxf
+   and /review-dxf, then POST /create with the exact DXF selection and its
+   ticket; a replaced source file, edited selection, or expired/cancelled
+   ticket needs a new review. This uses the same seal and history.
    R1 captures native STEP and its supported plan DXF **once**, in a private
    create-only archive bundle. Byte pinning starts here. Older, previously
    downloaded v1 artifacts are not recovered or migrated. A same-ticket
@@ -65,3 +74,20 @@ owner tampering. The browser offers bounded shell, partition and
 centerline reviews with explicit pinned history.
 No doors, room inference, arbitrary L editing, structural/access claims,
 new installation or hosting is implied.
+
+
+### Describe the one allowed move
+
+When the current saved version is revision 2, expand **Or describe the
+move**. Enter one exact request, for example **Move the partition 80 mm
+along +Y** or **Move P01 to Y 5070 mm**. Use the normal model axis shown
+in your project, not a compass heading. Relative moves need a signed axis
+and a positive distance. Both forms accept mm, cm or m only when the
+result is in whole millimetres. Enter a sentence or a numeric centerline,
+not both. An incomplete or unsupported sentence submits no preview.
+
+The browser translates the sentence to the same numeric preview as the
+normal input. The app checks clearance against the exact locked shell.
+Only a separate **Save partition** can create revision 3; Cancel and
+viewing an earlier revision change nothing. The sentence is not sent to
+the archive, and this control does not enable other edits or projects.
