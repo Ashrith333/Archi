@@ -358,6 +358,9 @@ def operation_summary(operation):
     if kind=="door_aperture_add":
         door=operation["aperture"]
         return f"Cut concept door opening {door['id']} in the {door['wall']} wall."
+    if kind=="window_aperture_add":
+        window=operation["aperture"]
+        return f"Cut unfilled window opening {window['id']} in the {window['wall']} wall."
     if kind=="window_assembly_apply":
         marks=", ".join(operation["openings"])
         return f"Applied timber grid to {marks} on the {operation['wall']} wall (3 by 2 frame only; no glazing or aperture change)."

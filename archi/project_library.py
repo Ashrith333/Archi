@@ -22,6 +22,7 @@ from rules import policy_for
 from layer_locks import target as layer_lock_target, catalog as layer_lock_catalog
 from short_courtyard_brief import METHOD as SHORT_COURTYARD_METHOD, validate_saved_review
 import door_aperture
+import rect_window_aperture
 from window_assembly import PROFILE, MARK as WINDOW_MARK
 from design_context import context_for
 from courtyard_window import FIELDS as COURTYARD_WINDOW_FIELDS
@@ -357,6 +358,8 @@ def _operation(op,n):
         return {"type":kind,"wall":wall,"delta_mm":delta,"members":members,"origin":"chat"}
     if kind==door_aperture.TYPE and n>1 and op.keys()=={"type","aperture","origin"} and op["origin"]=="chat":
         return {"type":kind,"aperture":door_aperture.typed(op["aperture"]),"origin":"chat"}
+    if kind==rect_window_aperture.TYPE and n>1 and op.keys()=={"type","aperture","origin"} and op["origin"]=="chat":
+        return {"type":kind,"aperture":rect_window_aperture.typed(op["aperture"]),"origin":"chat"}
     if kind=="opening_center_shift":
         label=op.get("opening")
         numbers=("from_mm","to_mm","delta_mm")
@@ -516,6 +519,15 @@ def _manifest(project, pid, n, *, include_provenance=False):
                 operation["aperture"] not in model.get("openings",[]) or
                 operation["aperture"]["id"] not in exterior_marks or rule["exterior_locked"]):
             raise _BadRecord("Saved door aperture disagrees with its model or exterior rules.")
+        window_marks=rect_window_aperture.reservations(doc)
+        if (rect_window_aperture.REGISTRY in doc and
+                (n<=1 or not rect_window_aperture.supported({"model":model,"source":doc["source"]}))):
+            raise _BadRecord("An unsupported project has exterior window mark reservations.")
+        if operation["type"]==rect_window_aperture.TYPE and (
+                operation["aperture"] not in model.get("openings",[]) or
+                operation["aperture"]["id"] not in window_marks or rule["exterior_locked"] or
+                any(frame["opening"]==operation["aperture"]["id"] for frame in model.get("window_assemblies",[]))):
+            raise _BadRecord("Saved window aperture disagrees with its unfilled geometry or exterior rules.")
         design=context_for(doc)
         if operation["type"]=="design_context_update" and "design_context" not in doc:
             raise _BadRecord("Context operation lacks saved design context.")
@@ -534,6 +546,8 @@ def _manifest(project, pid, n, *, include_provenance=False):
         }
         if exterior_marks:
             summary[door_aperture.REGISTRY]=exterior_marks
+        if window_marks:
+            summary[rect_window_aperture.REGISTRY]=window_marks
         if "room_link_host_reservation" in doc:
             owner=doc["room_link_host_reservation"]
             if (not is_courtyard(model) or not isinstance(owner,str)

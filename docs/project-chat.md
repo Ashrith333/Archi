@@ -224,3 +224,31 @@ outside this initial add operation. The aperture cannot hit another
 opening, a corner, or the top of the wall. It adds no leaf, frame,
 hardware, structural design, or verified access or code compliance.
 Previously used added-door marks remain reserved even after a restore.
+
+## Add one unfilled window opening
+
+In a rectangular shell made from a written brief or the reviewed DXF
+contours, first check **Project rules**. If you intend to change the
+protected exterior, explicitly choose **Unlock exterior**. Chat cannot
+unlock the exterior for you. Attached-divider drawings and other imported
+profiles do not use this action.
+
+Use a single instruction with a new W mark, the exterior wall, exact
+centre, width, height and positive sill in millimetres:
+
+> Add window W57 to the west wall, center 3150 mm, width 1210 mm, height 1370 mm, sill 860 mm
+
+The centre is measured from the outside southwest corner: along X on
+north/south walls and along Y on east/west walls. Sill is above the local
+finished floor. The aperture must remain below the wall top, clear of
+corners, and cannot touch or overlap another aperture. Review the exact
+amber host wall and dimensions, then **Save to this project** or cancel.
+No model geometry is changed while the preview is open. Saving cuts only
+the named wall; it does not add a frame, leaf, glazing, hardware, roof, or
+a ventilation assessment. Earlier revisions and handoffs remain intact.
+
+A W mark from a saved aperture is reserved for the life of that project.
+Restoring an older model can remove the opening from the current view but
+does not free the mark. Restoring or cancelling never changes exterior
+protection. **Check opening exposure** can inspect the saved unfilled
+geometry at its stated slice; actual operability and airflow are unknown.
