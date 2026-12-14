@@ -1,6 +1,6 @@
 """Bounded in-memory ASCII DXF linework inspection; no CAD import or object loading."""
 from collections import Counter, defaultdict
-from decimal import Decimal
+from decimal import Decimal, localcontext
 import math
 import re
 
@@ -264,6 +264,29 @@ def _bounds(points):
     return vals
 
 
+def _rect_candidate(tags,geometry,factor):
+    """Recognize only an exact four-edge rectangle, converted without rounding."""
+    if not geometry["closed"] or len(geometry["points"])!=4:
+        return None
+    with localcontext() as context:
+        # _decimal bounds lexemes to 40 characters. Do not round a value
+        # like 5.000…0001 drawing units into an integer millimetre.
+        context.prec=96
+        xs=[_decimal(v)*factor for c,v in tags if c==10]
+        ys=[_decimal(v)*factor for c,v in tags if c==20]
+    if any(n!=n.to_integral_value() or abs(n)>MAX_MM for n in (*xs,*ys)):
+        return None
+    points=[(int(x),int(y)) for x,y in zip(xs,ys)]
+    lo,hi=min(xs),max(xs)
+    low,high=min(ys),max(ys)
+    wanted={(int(x),int(y)) for x in (lo,hi) for y in (low,high)}
+    if len(wanted)!=4 or set(points)!=wanted:
+        return None
+    if any((a==c)==(b==d) for (a,b),(c,d) in zip(points,points[1:]+points[:1])):
+        return None
+    return [int(lo),int(low),int(hi),int(high)]
+
+
 def inspect(data):
     sections=_sections(data)
     version=_required_header(sections["HEADER"],"$ACADVER",1)
@@ -280,6 +303,7 @@ def inspect(data):
     layer_points=defaultdict(list)
     layer_types=defaultdict(Counter)
     primitives=[]
+    contours=[]
     seen_handles=set()
     for kind,tags in _records(sections["ENTITIES"]):
         if kind not in FORMATS:
@@ -299,10 +323,12 @@ def inspect(data):
         layer_points[layer].extend(points)
         layer_types[layer][kind]+=1
         primitives.append({"kind":kind,"layer":layers[layer]["name"],**geometry})
+        if kind=="LWPOLYLINE" and (bounds:=_rect_candidate(tags,geometry,factor)) is not None:
+            contours.append({"index":len(primitives),"layer":layers[layer]["name"],"bounds_mm":bounds})
     if not primitives:
         raise InputError("No supported model-space linework was found.")
     summary=[{**layers[k],"counts":dict(sorted(layer_types[k].items())),"bounds_mm":_bounds(layer_points[k])}
              for k in sorted(layer_types)]
     return {"kind":"dxf_linework_evidence","committed":False,"version":VERSIONS[version],
             "original_units":unit,"insunits_code":code,"bounds_mm":_bounds(all_points),
-            "entity_count":len(primitives),"layers":summary,"primitives":primitives}
+            "entity_count":len(primitives),"layers":summary,"primitives":primitives,"whole_mm_rectangles":contours}

@@ -28,6 +28,7 @@ from courtyard_glazing import PROFILE as COURTYARD_GLAZING_PROFILE, pane_ids as 
 from courtyard_roof import PROFILE as COURTYARD_ROOF_PROFILE, SCOPE as COURTYARD_ROOF_SCOPE, ROOF_LAYERS
 from window_assembly import PROFILE as COURTYARD_FRAME_PROFILE, layer_id as courtyard_frame_layer
 import pdf_width_review as vector_width
+import dxf_shell_review as dxf_shell
 from partition import partition_profile, valid_partition_mark, valid_partition_door_mark
 
 _UUID4 = re.compile(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
@@ -166,6 +167,8 @@ def _source(raw, model, *, include_provenance=False):
     brief_methods=(COURTYARD_METHOD,SHORT_COURTYARD_METHOD) if is_courtyard(model) else (_BRIEF_METHOD,)
     if kind=="brief" and raw.get("method") in brief_methods:
         src["method"]=raw["method"]
+    if kind=="dxf" and "dxf_shell_review" in raw:
+        src["dxf_shell_review"]=dxf_shell.provenance(raw["dxf_shell_review"],model)
     if kind=="dxf" and isinstance(raw.get("dxf"),dict):
         info=raw["dxf"]
         profile,unit,scale=(info.get(k) for k in ("profile","source_length_unit","mm_per_source_unit"))
@@ -414,6 +417,12 @@ def _manifest(project, pid, n, *, include_provenance=False):
             if _source_kind(doc["source"])!="pdf" or is_courtyard(model):
                 raise _BadRecord("Width adjudication requires matching vector PDF model evidence.")
             vector_width.provenance(doc["source"]["pdf_width_review"],model)
+        if "dxf_shell_review" in doc["source"]:
+            if _source_kind(doc["source"])!="dxf" or is_courtyard(model) or "dxf" in doc["source"]:
+                raise _BadRecord("The contour review belongs only to its explicit rectangular DXF shell.")
+            dxf_shell.provenance(doc["source"]["dxf_shell_review"],model,initial=n==1)
+            if n==1 and not policy_for(doc)["exterior_locked"]:
+                raise _BadRecord("The reviewed DXF shell must start with its exterior locked.")
         source=_source(doc["source"],model,include_provenance=include_provenance)
         raw_ifc=doc["source"].get("ifc")
         declared_partition=(isinstance(raw_ifc,dict) and bool(IFC_PARTITION_MAP_KEYS & raw_ifc.keys()))

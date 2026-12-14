@@ -35,6 +35,7 @@ import pdf_width_review as vector_width
 from rules import changed_exterior_rules, policy_for, require_exterior_editable, require_restore_allowed
 from dxf_import import parse_dxf
 import dxf_inspection
+import dxf_shell_review as dxf_shell
 from dxf_export import write_dxf_plan, write_dxf_exchange
 from section_dxf import write_a302
 from ifc_import import ifc_intake_available, read_ifc
@@ -213,9 +214,12 @@ def capabilities(revision):
             response["warnings"].append("P01 is one concept screen within the original room. The clear-boundary margin and reserved approach strip are geometry checks only; no structural, egress, accessibility or door-hardware design is inferred.")
         if "ifc" in formats:
             response["warnings"].append("Courtyard IFC4 is export only. This courtyard profile cannot be re-imported into Archi.")
+    if "dxf_shell_review" in revision["source"]:
+        response["planner"]=dxf_shell.PLANNER
+        response["warnings"]=list(dict.fromkeys([*revision.get("warnings",[]),*dxf_shell.WARNINGS]))
     if model.get("partitions"):
         response["warnings"]=[w for w in revision.get("warnings",[]) if w!=BRIEF_WARNINGS[1]]
-        response["warnings"].append("Interior partitions are isolated, nonstructural geometry. Archi’s current IFC importer accepts shell-only models.")
+        response["warnings"].append("Partitions are nonstructural concept geometry. IFC re-import accepts an eligible shell with at most one explicitly marked freestanding partition and its supported doorway.")
     if model.get("window_assemblies"):
         if is_courtyard(model):
             if model.get("glazing"):
@@ -422,6 +426,11 @@ def commit(project,draft):
         if (IFC_PARTITION_MAP_KEYS & (prior.get("ifc",{}).keys() | source.get("ifc",{}).keys())
                 and prior!=source):
             raise InputError("An edit or restore cannot change the imported IFC source identities.")
+    if n>1 and draft.get("source",{}).get("kind")=="dxf":
+        prior=read_rev(project,n-1)["source"]
+        source=draft["source"]
+        if ("dxf_shell_review" in prior or "dxf_shell_review" in source) and prior!=source:
+            raise InputError("An edit cannot change the reviewed DXF boundaries or vertical inputs.")
     if n>1 and is_courtyard(draft["model"]):
         head=read_project_revision(project.parent,project.name)
         reference=head.get("underlay")
@@ -833,7 +842,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 draft={"id":pid,"revision":1,"model":model,"warnings":warnings,"planner":planner,
                        "source":source,"operation":{"type":"import"}}
-                if (source.get("kind")=="dxf" and source.get("dxf",{}).get("profile") in ("ARCHI ENVELOPE V3","ARCHI ENVELOPE V4")
+                if (source.get("kind")=="dxf" and ("dxf_shell_review" in source or
+                        source.get("dxf",{}).get("profile") in ("ARCHI ENVELOPE V3","ARCHI ENVELOPE V4"))
                         or source.get("kind")=="ifc" and IFC_PARTITION_MAP_KEYS<=source.get("ifc",{}).keys()):
                     draft["policy"]={"exterior_locked":True}
                 if reviewed_data is not None:
@@ -897,6 +907,34 @@ class Handler(BaseHTTPRequestHandler):
             result=self.create_project(model,list(vector_width.WARNINGS),vector_width.PLANNER,
                                        {"kind":"pdf","sha256":digest,"pdf_width_review":record},
                                        reviewed_id=pid)
+            self.json(capabilities(result),201)
+
+    def reviewed_dxf_shell(self,apply):
+        body=self.get_json(unique_keys=True,limit=dxf_shell.MAX_BODY)
+        fields={"dxf_base64","outer_index","inner_index","wall_height_mm","slab_thickness_mm"}
+        if body.keys()!=(fields|{"review_token"} if apply else fields):
+            raise InputError("Supply the DXF, outer and inner contour selections, heights, and the signed token only when creating.")
+        model,evidence,digest=dxf_shell.review(body)
+        if apply:
+            token=body["review_token"]
+            if not isinstance(token,str) or not re.fullmatch(r"[0-9a-f]{32}\.[0-9a-f]{64}",token):
+                raise InputError("Review these exact DXF contours before creating their shell.")
+            pid,claimed=token.split(".")
+        else:
+            pid=uuid.uuid4().hex
+        proof=chat_token(pid,1,digest,{"type":"selected_dxf_shell_review_v1"},
+                         review_models=[model,evidence])
+        if apply and not hmac.compare_digest(proof,claimed):
+            raise InputError("The file bytes, contour choices or vertical dimensions changed. Review again before creating.")
+        with LOCK:
+            solids(model)
+            if not apply:
+                self.json({"kind":"dxf_shell_review","model":model,"selection":evidence,
+                           "policy":{"exterior_locked":True},"warnings":dxf_shell.WARNINGS,
+                           "committed":False,"review_token":pid+"."+proof})
+                return
+            result=self.create_project(model,list(dxf_shell.WARNINGS),dxf_shell.PLANNER,
+                                       {"kind":"dxf","sha256":digest,"dxf_shell_review":evidence},reviewed_id=pid)
             self.json(capabilities(result),201)
 
     def courtyard_authoring(self,apply):
@@ -1603,6 +1641,11 @@ class Handler(BaseHTTPRequestHandler):
             if len(data)!=int(self.headers["Content-Length"]):
                 raise InputError("The ASCII DXF upload is incomplete.")
             self.json(dxf_inspection.inspect(data))
+            return
+        if method=="POST" and u.path in ("/api/dxf-shell/preview","/api/projects/from-dxf-shell-review"):
+            if u.query:
+                raise InputError("DXF shell review only accepts the exact JSON draft.")
+            self.reviewed_dxf_shell(u.path=="/api/projects/from-dxf-shell-review")
             return
         if method=="POST" and u.path in ("/api/pdf-width-review","/api/projects/from-pdf-width-review"):
             if u.query:

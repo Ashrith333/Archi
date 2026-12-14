@@ -398,6 +398,7 @@ function status(message,error=false){$("status").textContent=message;$("status")
 function setBusy(v){
   busy=v;$("upload-button").disabled=v;
   $("inspect-dxf-button").disabled=v;
+  syncDxfShellControls();
   syncPdfWidthControls();
   $("brief-preview").disabled=v;
   $("brief-build").disabled=v||reviewedBrief===null;
@@ -1322,10 +1323,125 @@ $("pdf-width-cancel").addEventListener("click",()=>{
   status("Review canceled. No project was created.");
   $("pdf-file").focus();
 });
-let inspectionSerial=0;
+let inspectionSerial=0,dxfShellEpoch=0,dxfShellOptions=[],dxfShellReviewed=null;
+const dxfShellFields=["dxf-shell-outer","dxf-shell-inner","dxf-shell-height","dxf-shell-slab"];
+function shellDraft(){
+  const [o,i,h,s]=dxfShellFields.map(id=>$(id).value);
+  if(![o,i,h,s].every(v=>/^[0-9]{1,4}$/.test(v)))return null;
+  const [outer,inner,height,slab]=[o,i,h,s].map(Number);
+  if(outer===inner||!dxfShellOptions.some(c=>c.index===outer)||!dxfShellOptions.some(c=>c.index===inner)||
+     height<1800||height>6500||slab<40||slab>600)return null;
+  return {outer_index:outer,inner_index:inner,wall_height_mm:height,slab_thickness_mm:slab};
+}
+function shellReadout(value="",error=false){
+  const s=$("dxf-shell-status");
+  s.textContent=value;s.dataset.error=String(error);
+}
+function syncDxfShellControls(){
+  for(const id of dxfShellFields)$(id).disabled=busy;
+  $("dxf-shell-review").disabled=busy||!shellDraft();
+  $("dxf-shell-create").disabled=busy||!dxfShellReviewed;
+}
+function invalidateDxfShell(){
+  dxfShellEpoch++;
+  dxfShellReviewed=null;
+  $("dxf-shell-dimensions").textContent="";
+  $("dxf-shell-result").hidden=true;
+  shellReadout();
+}
+function clearDxfShell(){
+  invalidateDxfShell();
+  dxfShellOptions=[];
+  for(const id of dxfShellFields){
+    if($(id).tagName==="SELECT")$(id).replaceChildren();
+    $(id).value="";
+  }
+  const panel=$("dxf-shell-controls");
+  panel.hidden=true;panel.open=false;
+  syncDxfShellControls();
+}
+function markDxfShellChoices(){
+  const [outer,inner]=dxfShellFields.map(id=>Number($(id).value));
+  for(const p of $("inspect-dxf-preview").querySelectorAll("[data-dxf-entity]")){
+    const n=Number(p.dataset.dxfEntity);
+    if(n===outer&&outer!==inner)p.dataset.shellRole="outer";
+    else if(n===inner&&outer!==inner)p.dataset.shellRole="inner";
+    else delete p.dataset.shellRole;
+  }
+}
+function loadDxfShellOptions(data,box,size){
+  const options=data.whole_mm_rectangles;
+  if(!Array.isArray(options)||options.length>data.entity_count)return;
+  const ids=new Set();
+  for(const c of options){
+    if(!Number.isSafeInteger(c?.index)||c.index<1||c.index>data.entity_count||ids.has(c.index)||
+       !box(c.bounds_mm)||!c.bounds_mm.every(Number.isSafeInteger)||
+       data.primitives[c.index-1]?.kind!=="LWPOLYLINE"||c.layer!==data.primitives[c.index-1].layer)return;
+    ids.add(c.index);
+  }
+  if(options.length<2)return;
+  dxfShellOptions=options;
+  for(const id of dxfShellFields.slice(0,2)){
+    const el=$(id);
+    el.replaceChildren(new Option("Select a contour",""),...options.map(c=>new Option(
+      `#${c.index} · ${c.layer} · ${size(c.bounds_mm)}`,String(c.index))));
+  }
+  $("dxf-shell-controls").hidden=false;
+  syncDxfShellControls();
+}
+for(const id of dxfShellFields)$(id).addEventListener("input",()=>{
+  invalidateDxfShell();markDxfShellChoices();syncDxfShellControls();
+});
+$("dxf-shell-review").addEventListener("click",async()=>{
+  const file=dxfInspectionSource(),d=shellDraft();
+  if(busy||!file||!d||$("dxf-shell-controls").hidden)return;
+  invalidateDxfShell();
+  const serial=dxfShellEpoch,source=inspectionSerial;
+  const current=()=>serial===dxfShellEpoch&&source===inspectionSerial&&dxfInspectionSource()===file&&
+    !sourceSection.hidden&&!$("upload-form").hidden;
+  setBusy(true);shellReadout("Checking selected contours…");
+  try{
+    const dxf_base64=await localFileBase64(file);
+    if(!current())return;
+    const reply=await send("/api/dxf-shell/preview",{...d,dxf_base64});
+    if(!current())return;
+    const m=reply.model,s=reply.selection;
+    if(reply.kind!=="dxf_shell_review"||reply.committed!==false||reply.policy?.exterior_locked!==true||
+       typeof reply.review_token!=="string"||!/^[0-9a-f]{32}\.[0-9a-f]{64}$/.test(reply.review_token)||
+       !m||![m.length,m.depth,m.thickness,m.height,m.slab].every(n=>Number.isSafeInteger(n)&&n>0)||
+       !Array.isArray(m.openings)||m.openings.length||m.partitions||m.window_assemblies||
+       m.height!==d.wall_height_mm||m.slab!==d.slab_thickness_mm||
+       s?.outer?.index!==d.outer_index||s?.inner?.index!==d.inner_index)
+      throw Error("The reviewed shell no longer matches your choices.");
+    dxfShellReviewed={draft:d,dxf_base64,file,review_token:reply.review_token};
+    const fmt=n=>new Intl.NumberFormat().format(n);
+    $("dxf-shell-dimensions").textContent=`Shell ${fmt(m.length)} × ${fmt(m.depth)} mm · ${fmt(m.thickness)} mm walls · ${fmt(m.height)} mm high · ${fmt(m.slab)} mm slab`;
+    $("dxf-shell-result").hidden=false;
+    shellReadout("Reviewed. No project has been created.");
+  }catch(error){if(current())shellReadout(error.message,true);}
+  finally{setBusy(false);}
+});
+$("dxf-shell-create").addEventListener("click",async()=>{
+  const r=dxfShellReviewed,d=shellDraft();
+  if(busy||!r||r.file!==dxfInspectionSource()||JSON.stringify(d)!==JSON.stringify(r.draft))return;
+  const serial=dxfShellEpoch;
+  $("pdf-file").disabled=true;
+  setBusy(true);shellReadout("Creating the reviewed shell…");
+  try{
+    const result=await send("/api/projects/from-dxf-shell-review",{
+      ...r.draft,dxf_base64:r.dxf_base64,review_token:r.review_token
+    });
+    sourceTitle=r.file.name.replace(/\.dxf$/i,"").replaceAll("_"," ")||"Reviewed DXF shell";
+    resetResolution();
+    await load(result);
+  }catch(error){
+    if(serial===dxfShellEpoch)shellReadout(error.message,true);else status(error.message,true);
+  }finally{$("pdf-file").disabled=false;setBusy(false);}
+});
 const dxfInspectionSource=()=>$("pdf-file").files[0];
 function clearDxfInspection(){
   inspectionSerial++;
+  clearDxfShell();
   $("inspect-dxf-panel").hidden=true;
   $("inspect-dxf-preview").hidden=true;
   $("inspect-dxf-preview").setAttribute("hidden","");
@@ -1373,7 +1489,7 @@ function renderDxfInspection(data){
     label.append(input,text);li.append(label);
     result.set(layer.name,{group,li,count,actual:0});
   }
-  for(const p of data.primitives){
+  for(const [i,p] of data.primitives.entries()){
     const r=result.get(p.layer);
     if(!r)throw Error("Drawing entity is missing its listed layer.");
     r.actual++;
@@ -1397,12 +1513,14 @@ function renderDxfInspection(data){
     if(!node)throw Error("Drawing entity could not be displayed safely.");
     node.setAttribute("vector-effect","non-scaling-stroke");
     node.setAttribute("stroke-width","2");
+    node.dataset.dxfEntity=String(i+1);
     r.group.append(node);
   }
   if([...result.values()].some(r=>r.actual!==r.count))throw Error("Drawing layer entity counts do not match.");
   svg.setAttribute("viewBox",[x-pad,-Y-pad,width+2*pad,height+2*pad].join(" "));
   svg.replaceChildren(...[...result.values()].map(r=>r.group));
   layers.replaceChildren(...[...result.values()].map(r=>r.li));
+  loadDxfShellOptions(data,box,size);
   svg.removeAttribute("hidden");
   $("inspect-dxf-size").textContent=`Overall linework: ${size(data.bounds_mm)}`;
   $("inspect-dxf-size").hidden=false;

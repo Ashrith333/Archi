@@ -58,6 +58,27 @@
           <p id="inspect-dxf-size" hidden></p>
           <ul id="inspect-dxf-layers" class="inspect-dxf-layers" aria-label="Drawing layers"></ul>
           <p id="inspect-dxf-detail" class="subtle" hidden>Preview colors identify layers, not CAD styles. Extents include all inspected layers.</p>
+          <details id="dxf-shell-controls" hidden>
+            <summary>Review shell from two contours</summary>
+            <p class="subtle">Choose the two wall-face outlines yourself. Outer is blue, inner is dashed orange. Only those outlines will be used. The new shell has solid walls and a slab, with no openings or inferred interior.</p>
+            <div class="dxf-shell-fields">
+              <label for="dxf-shell-outer">Outer wall face</label>
+              <select id="dxf-shell-outer"></select>
+              <label for="dxf-shell-inner">Inner wall face</label>
+              <select id="dxf-shell-inner"></select>
+              <label for="dxf-shell-height">Wall height (whole mm)</label>
+              <input id="dxf-shell-height" type="text" inputmode="numeric" maxlength="4">
+              <label for="dxf-shell-slab">Slab thickness (whole mm)</label>
+              <input id="dxf-shell-slab" type="text" inputmode="numeric" maxlength="3">
+            </div>
+            <button id="dxf-shell-review" type="button" disabled>Review selected shell</button>
+            <p id="dxf-shell-status" class="subtle" role="status" aria-live="polite"></p>
+            <div id="dxf-shell-result" class="instruction-preview" hidden>
+              <strong id="dxf-shell-dimensions"></strong>
+              <p class="subtle">These five concept solids will form a separate project. The exterior starts locked. No doors, windows or interior partitions will be created.</p>
+              <button id="dxf-shell-create" class="primary" type="button" disabled>Create reviewed shell</button>
+            </div>
+          </details>
         </section>
       </form>
       <section id="pdf-width-panel" class="entry-clarification pdf-width-panel" aria-labelledby="pdf-width-title" hidden>

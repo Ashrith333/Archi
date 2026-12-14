@@ -89,3 +89,42 @@ another CAD tool, keep the original and check which content was excluded.
 Programmatically, POST the raw file bytes as `application/dxf` to
 `/api/dxf-inspection`. The response is inspection evidence only; it has no
 project ID, revision or save token.
+
+### Create a simple shell from two chosen outlines
+
+For a supported ordinary DXF with at least two eligible outlines, **Inspect
+DXF → Review shell from two contours** offers native closed four-vertex
+rectangles that are exactly axis-aligned and convert to whole millimetres
+without snapping. Choose the **outer wall face** and **inner wall face**
+yourself, then enter the **wall height** and **slab thickness** in whole
+millimetres. The two selected contours are highlighted in the drawing.
+
+The inner face must be strictly inside the outer face, with identical
+40–1,000 mm offsets on all four sides and at least 500 mm clear inside each
+way. Duplicate boundaries, open or diagonal outlines, fractional
+millimetres, and unknown units do not qualify. The shell fits the existing
+1:50 drawing window. Wall height (1,800–6,500 mm) and slab thickness
+(40–600 mm) are explicit user inputs, not measurements from the drawing.
+
+**Review selected shell** computes the normalized footprint and preflights
+four solid walls and one slab without saving anything. **Create reviewed
+shell** creates a separate concept project starting at revision 1 with the
+exterior locked. File bytes and exact selections/inputs must match the
+signed review. Repeating the same valid create returns the same project.
+Changing the file, selections or heights, or restarting the service,
+requires a fresh review before creating. The original file is not kept; the committed record retains its
+fingerprint and selected boundary evidence. The source southwest point
+becomes the local model origin, with the finished floor at Z=0.
+
+Only the selected outlines are used. There are no inferred doors, windows,
+partitions, room names, roof, floor levels, georeferencing or structural
+claims. This is a limited native shell, not an editable recreation of
+arbitrary linework. You can add supported interior partitions afterward.
+Existing inspection and tagged DXF **Build model** remain separate.
+
+The JSON review endpoints are `POST /api/dxf-shell/preview` and
+`POST /api/projects/from-dxf-shell-review`. Send `dxf_base64`,
+`outer_index`, `inner_index`, `wall_height_mm`, and
+`slab_thickness_mm` from the exact inspected file and its
+`whole_mm_rectangles` list. Only the create request includes the returned
+`review_token`.
