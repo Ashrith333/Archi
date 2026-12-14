@@ -3,6 +3,10 @@ if __name__ == "__main__":
     from store_lease import preflight_existing_store
     preflight_existing_store()
 
+import v4_chain
+import v4_host_shift
+from intent import parse_v4_shift
+from project_library import verify_v4_shift
 import argparse, copy, hashlib, hmac, io, json, math, re, secrets, shutil, tempfile, threading, uuid
 from email import policy
 from email.parser import BytesParser
@@ -596,6 +600,9 @@ def commit(project,draft):
     with tempfile.TemporaryDirectory(prefix=".txn-",dir=project) as tmp:
         d=Path(tmp)/"build"; d.mkdir()
         draft["checks"]=export_all(draft["model"],d,n,design_context=draft.get("design_context"))
+        if draft["operation"]["type"]==v4_host_shift.TYPE:
+            base=v4_chain.verified_head(project.parent,project.name,n-1)
+            verify_v4_shift(base,draft)
         (d/"revision.json").write_text(json.dumps(draft,indent=2))
         d.rename(revdir(project,n))
         active=project/".current-next"; active.write_text(str(n)); active.replace(project/"current")
@@ -931,6 +938,30 @@ def chat_geometry_preview(base, candidate, operation, revision):
         result.update(meshes=meshes,changes=changes,
                       assemblies=[{**record,**info} for record,info in frames])
     return result
+
+
+def v4_shift_preview(base,proposal,n):
+    from revision_diff import compare_revisions
+    before,after=solids(base),solids(proposal["model"])
+    layers=proposal["layers"]
+    if len(layers)!=2 or set(before)!=set(after) or len(after)!=7 or not layers.keys()<=after.keys():
+        raise InputError("Unexpected partition layer set.")
+    delta=compare_revisions({k:before[k] for k in layers},{k:after[k] for k in layers},
+                            from_revision=n,to_revision=n)
+    changes={row["layer"]:dict(row,method=delta["method"]) for row in delta["layers"]}
+    if changes.keys()!=layers.keys():
+        raise InputError("The CAD comparison omitted a partition.")
+    for name,expected in layers.items():
+        row=changes[name]
+        if row["status"]!="modified" or any(not math.isclose(row[k],v,rel_tol=0,abs_tol=row["tolerance_mm3"])
+                                            for k,v in expected.items()):
+            raise InputError("The CAD comparison disagrees with the proposed divider shift.")
+    first=partition_layer_id(proposal["operation"]["partition_id"])
+    ordered=[first,*(k for k in layers if k!=first)]
+    meshes=mesh_data({k:after[k] for k in ordered})
+    return dict(base_revision=n,layer_id=first,units="mm",mesh=meshes[0],meshes=meshes,
+                change={k:v for k,v in changes[first].items() if k!="layer"},
+                changes=[changes[k] for k in ordered],assembly=proposal["assembly"])
 
 
 class Server(ThreadingHTTPServer):
@@ -1384,6 +1415,31 @@ class Handler(BaseHTTPRequestHandler):
         self.json({"kind":interior_options.KIND,"id":pid,"revision":revision,"committed":False,
                    "partition":template,"options":rows})
 
+    def v4_shift(self,pid,project,body,request,apply):
+        # Caller holds LOCK. Reconstruct from anchored history, never client geometry.
+        n=body["revision"]
+        prior=v4_chain.verified_head(self.server.data,pid,n)
+        try:
+            proposal=v4_host_shift.propose(prior["model"],request)
+        except ValueError as exc:
+            raise InputError(str(exc)) from exc
+        model=proposal["model"]
+        validate(model)
+        op=dict(proposal["operation"],origin="chat")
+        token=chat_token(pid,n,body["instruction"],op,review_models=[prior,proposal])
+        if apply:
+            supplied=body["proposal_token"]
+            if (type(supplied) is not str or not re.fullmatch(r"[0-9a-f]{64}",supplied)
+                    or not hmac.compare_digest(supplied,token)):
+                raise InputError("Review the same divider change on this project and revision before applying.")
+        preview=v4_shift_preview(prior["model"],proposal,n)
+        if not apply:
+            self.json(dict(id=pid,revision=n,operation=op,summary=operation_summary(op),
+                           proposal_token=token,committed=False,preview=preview))
+            return
+        result=commit(project,dict(prior,revision=n+1,model=model,operation=op))
+        self.json(capabilities(result),201)
+
     def chat_edit(self, pid, project, action):
         body=self.get_json(unique_keys=True)
         apply=action=="chat/apply"
@@ -1397,6 +1453,9 @@ class Handler(BaseHTTPRequestHandler):
             n=head["revision"]
             if target!=n:
                 self.json({"error":"Current revision has changed. Review a new proposal.","revision":n},409)
+                return
+            if shift:=parse_v4_shift(instruction):
+                self.v4_shift(pid,project,body,shift,apply)
                 return
             if compare_partition:=interior_options.request(instruction):
                 if apply:

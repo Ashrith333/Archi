@@ -1,6 +1,9 @@
 """Local-only project index over app-owned revision manifests, not source files."""
 from __future__ import annotations
 
+import math
+import v4_chain
+import v4_host_shift
 import json
 import os
 import re
@@ -394,6 +397,36 @@ def _operation(op,n):
     raise _BadRecord("Invalid revision operation.")
 
 
+def verify_v4_shift(base,doc):
+    """Canonical replay before publication and again for historical reads."""
+    op=doc["operation"]
+    request={k:op[k] for k in ("partition_id","opening","shift_axis","delta_mm")}
+    proposal=v4_host_shift.propose(base["model"],request)
+    volume=doc["checks"]["volume_mm3"]
+    if type(volume) is not float or not math.isclose(volume,v4_chain._volume(proposal["model"]),
+                                                    rel_tol=1e-12,abs_tol=1e-5):
+        raise InputError("Unexpected volume for the adjusted partition assembly.")
+    expected=dict(base,revision=base["revision"]+1,model=proposal["model"],
+                  operation=dict(proposal["operation"],origin="chat"),
+                  checks=dict(solids=7,volume_mm3=volume))
+    v4_chain._same(doc,expected)
+    return expected["operation"]
+
+
+def _v4_station_guard(project,n,model,operation):
+    """Do not let a relabelled host shift reopen as an unrelated legacy operation."""
+    restore=operation["type"]=="restore"
+    prior=operation["restored_from"] if restore else n-1
+    with _directory(f"revision-{prior}",project) as folder:
+        data,_=_read_regular(folder,"revision.json",_MAX_MANIFEST)
+    reference=json.loads(data.decode("utf-8"),object_pairs_hook=_pairs,parse_constant=_constant)["model"]
+    def stations(graph):
+        return {p["id"]:(p["axis"],p["centerline"],p["start"],p["end"])
+                for p in graph["partitions"] if p.get("topology") in ("spanning","branch")}
+    if stations(model)!=stations(reference) or (restore and reference!=model):
+        raise _BadRecord("A changed authored divider requires a verified host shift or exact restore.")
+
+
 def _manifest(project, pid, n, *, include_provenance=False, wrapped=None):
     with _directory(f"revision-{n}",project) as folder:
         data,mtime=_read_regular(folder,"revision.json",_MAX_MANIFEST)
@@ -457,7 +490,15 @@ def _manifest(project, pid, n, *, include_provenance=False, wrapped=None):
                         or set(proof["partition_global_ids"])!={parts[0]["id"]}
                         or set(proof["partition_opening_global_ids"])!={parts[0]["doorway"]["id"]}):
                     raise _BadRecord("Imported IFC partition source identities disagree with the first authored model.")
-        operation=_operation(doc["operation"],n)
+        if doc["operation"].get("type")==v4_host_shift.TYPE:
+            if wrapped is not None or not 2<=n<=5:
+                raise _BadRecord("Invalid authored divider history.")
+            base=v4_chain.verified_prefix(project,pid,n-1)
+            operation=verify_v4_shift(base,doc)
+        else:
+            operation=_operation(doc["operation"],n)
+            if not is_courtyard(model) and n>1 and topology==4:
+                _v4_station_guard(project,n,model,operation)
         if is_courtyard(model) and operation["type"] not in ("import","design_context_update","rules_update","layer_lock_update","courtyard_entry_relocate","courtyard_window_add","courtyard_window_width","courtyard_window_frame_apply","courtyard_window_group_move","courtyard_window_glaze","courtyard_room_roof_apply","courtyard_interior_screen_add","courtyard_interior_passage_move","courtyard_restore","courtyard_underlay_add",court_resize.TYPE,room_link.TYPE,atomic.TYPE):
             raise _BadRecord("This courtyard schema does not support the archived operation.")
         if operation["type"]==room_link.TYPE:

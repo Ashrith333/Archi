@@ -16,6 +16,21 @@ _UNIT = {word:Decimal(factor) for terms,factor in (
     (("m","meter","meters","metre","metres"),"1000"),
 ) for word in terms}
 
+def parse_v4_shift(instruction):
+    """No inferred host, opening, axis or distance; no generic doorway fallback."""
+    if not re.match(r"\s*move\s+partition\s+P[0-9]",instruction,re.ASCII|re.I):
+        return None
+    match=re.fullmatch(
+        r"Move partition (P[0-9]{1,4}) ([1-9][0-9]{0,4}) mm (north|south|east|west) "
+        r"and keep doorway (D[0-9]{1,4}) on it\.?",
+        instruction.strip(),re.ASCII|re.I)
+    if not match:
+        raise InputError("Name one spanning partition and its doorway, e.g. Move partition P26 250 mm north and keep doorway D65 on it.")
+    partition,amount,direction,door=match.groups()
+    axis,sign={"north":("y",1),"south":("y",-1),"east":("x",1),"west":("x",-1)}[direction.lower()]
+    return dict(partition_id=partition.upper(),opening=door.upper(),shift_axis=axis,delta_mm=sign*int(amount))
+
+
 def parse_move(instruction, model):
     """Return a single signed exact centerline delta, or reject ambiguity."""
     if not isinstance(instruction,str) or len(instruction)>200:
@@ -404,6 +419,12 @@ def operation_summary(operation):
         return f"Restored geometry from revision {operation['restored_from']}. Current project context and locks stay in place."
     if kind=="restore":
         return f"Restored revision {operation['restored_from']}."
+    if kind=="v4_spanning_shift":
+        delta=operation["delta_mm"]
+        direction={"x":("west","east"),"y":("south","north")}[operation["shift_axis"]][delta>0]
+        return (f"Move {operation['partition_id']} {abs(delta)} mm {direction} with doorway {operation['opening']}. "
+                f"Adjust the {operation['branch_endpoint']} of {operation['branch_id']} to meet it. "
+                f"{operation['branch_opening']} stays in place. Exterior locked.")
     if kind=="partition_add":
         return f"Added partition {operation['partition_id']}."
     if kind=="partition_remove":

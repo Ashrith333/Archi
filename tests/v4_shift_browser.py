@@ -1,0 +1,166 @@
+"""Synthetic V4 UI acceptance. Run: python -B tests/v4_shift_browser.py OUTPUT_NEW_DIR"""
+from pathlib import Path
+from copy import deepcopy
+import hashlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import ezdxf
+from playwright.sync_api import expect, sync_playwright
+
+ROOT=Path(__file__).resolve().parents[1]
+MOVE="Move partition P26 250 mm north and keep doorway D65 on it."
+DOORS=("Move doorway D65 180 mm east","Move doorway D65 75 mm west","Move doorway D66 150 mm north")
+TIMEOUT=300000
+
+def drawing():
+    # Independently authored centimetre DXF. Do not use a generated project or a user file.
+    d=ezdxf.new("R2010");d.units=5
+    m=d.modelspace()
+    def layer(name):
+        if not d.layers.has_entry(name):d.layers.new(name)
+        return {"layer":name}
+    m.add_lwpolyline([(0,0),(900,0),(900,650),(0,650)],close=True,dxfattribs=layer("ARCHI_OUTLINE"))
+    for name,a,b in [
+        ("OPENING_D41",(290,0),(390,0)),("OPENING_W21",(900,400),(900,510)),
+        ("PARTITION_P26",(20,300),(880,300)),("PARTITION_OPENING_D65",(310,300),(400,300)),
+        ("PARTITION_P27",(625,306),(625,630)),("PARTITION_OPENING_D66",(625,420),(625,500))]:
+        m.add_line(a,b,dxfattribs=layer("ARCHI_"+name))
+    for i,note in enumerate(("ARCHI ENVELOPE V4","FFL=0","WALL_THICKNESS=20","WALL_HEIGHT=310","SLAB_THICKNESS=18",
+            "OPENING D41 HOST=SOUTH HEIGHT=210 SILL=0","OPENING W21 HOST=EAST HEIGHT=110 SILL=90",
+            "PARTITION P26 THICKNESS=12 HEIGHT=280","SPANNING_PARTITION P26","INTERIOR_DOOR D65 HOST=P26 HEIGHT=210",
+            "PARTITION P27 THICKNESS=10 HEIGHT=260","BRANCH_PARTITION P27 HOST=P26","INTERIOR_DOOR D66 HOST=P27 HEIGHT=200")):
+        m.add_text(note,dxfattribs={**layer("ARCHI_NOTES"),"insert":(25,25+i*12),"height":3})
+    buf=io.StringIO();d.write(buf);return buf.getvalue().encode("ascii")
+
+def exercise(browser,url,out,width):
+    touch=width==390
+    ctx=browser.new_context(viewport={"width":width,"height":844 if touch else 950},is_mobile=touch,has_touch=touch)
+    page=ctx.new_page();page.set_default_timeout(TIMEOUT)
+    errors=[];posts=[];taps=[];captures=[]
+    if touch:
+        page.add_init_script("""
+          window.tapProof=[];
+          document.addEventListener("pointerdown",e=>window.tapProof.push({
+            trusted:e.isTrusted,type:e.pointerType,points:navigator.maxTouchPoints,
+            target:e.target.closest("button,input")?.id
+          }),true);
+        """)
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    page.on("request",lambda r:posts.append(r.url.rsplit("/",1)[-1]) if r.method=="POST" else None)
+    el=page.locator
+    def hit(selector):
+        if touch:
+            count,points=page.evaluate("()=>[window.tapProof.length,navigator.maxTouchPoints]")
+            assert points>0
+            el(selector).tap()
+            observed=page.evaluate("n=>window.tapProof.slice(n)",count)
+            assert len(observed)==1 and observed[0]==dict(trusted=True,type="touch",points=points,target=selector[1:]),(selector,observed)
+            taps.extend(observed)
+        else:el(selector).click()
+    def snap(stage):
+        assert page.evaluate("innerWidth")==width
+        assert not touch or page.evaluate("navigator.maxTouchPoints")>0
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+        # The full-page override in Chromium headless 151 can clear touch emulation.
+        if touch:el("#instruction-preview" if stage=="unsaved" else "#chat-status").scroll_into_view_if_needed()
+        page.screenshot(path=out/f"{stage}-{width}.png",full_page=not touch)
+        current=page.evaluate("()=>[innerWidth,navigator.maxTouchPoints]")
+        captures.append(dict(stage=stage,width=current[0],touchPoints=current[1]))
+        assert current[0]==width and (not touch or current[1]>0),captures
+    def revision(n):
+        expect(el("#revision")).to_have_attribute("data-revision",str(n))
+        current=ctx.request.get(at,timeout=TIMEOUT).json()
+        assert current["revision"]==n and current["policy"]["exterior_locked"] is True
+        return current["model"]
+    def plan(instruction,n):
+        el("#instruction").fill(instruction)
+        with page.expect_response(at+"/chat/propose") as ev:hit("#plan-edit")
+        assert ev.value.status==200,ev.value.status
+        result=ev.value.json()
+        assert result["committed"] is False and result["revision"]==n
+        expect(el("#chat-draft-heading")).to_contain_text(f"Not saved · Based on revision {n}")
+        expect(el("#chat-save")).to_be_enabled()
+        return result
+    def save(n):
+        with page.expect_response(at+"/chat/apply") as ev:hit("#chat-save")
+        assert ev.value.status==201 and ev.value.json()["revision"]==n
+        expect(el("#chat-status")).to_contain_text(f"Saved as revision {n}.")
+        expect(el("#instruction-preview")).to_be_hidden()
+        return revision(n)
+    def canvas():
+        return hashlib.sha256(el("#geometry").evaluate("c=>c.toDataURL()").encode()).hexdigest()
+    try:
+        page.goto(url+"/")
+        if not el("#upload-form").is_visible():hit("#mode-upload")
+        el("#pdf-file").set_input_files({"name":"locked-v4.dxf","mimeType":"application/dxf","buffer":drawing()})
+        if not el("#protect-import").is_checked():hit("#protect-import")
+        with page.expect_response(url+"/api/projects") as ev:hit("#upload-button")
+        assert ev.value.status==201,ev.value.status
+        at=url+"/api/projects/"+ev.value.json()["id"]
+        first=revision(1)
+        for n,phrase in enumerate(DOORS,1):
+            assert plan(phrase,n)["operation"]["type"]=="partition_doorway_move"
+            saved=save(n+1)
+        p={x["id"]:x for x in saved["partitions"]}
+        assert (p["P26"]["doorway"]["center"],p["P27"]["doorway"]["center"])==(3655,4750)
+        assert saved["openings"]==first["openings"]
+        preview=plan(MOVE,4)
+        assert preview["operation"]["type"]=="v4_spanning_shift"
+        expect(el("#instruction-preview-text")).to_have_text("Move P26 250 mm north with doorway D65.")
+        expect(el("#preview-change")).to_contain_text("P27 shortens by 250 mm")
+        expect(el("#preview-change")).to_contain_text("D66 stays in place")
+        expect(el("#preview-change")).to_contain_text("exterior stays locked and unchanged")
+        expect(el("#proposal-badge")).to_be_visible()
+        assert set(el("#geometry").get_attribute("data-preview-layers").split(","))=={"partition_p26","partition_p27"}
+        snap("unsaved")
+        proposed=canvas()
+        hit("#preview-toggle");expect(el("#proposal-badge")).to_be_hidden()
+        before=canvas();assert before!=proposed
+        hit("#preview-toggle");expect(el("#proposal-badge")).to_be_visible()
+        assert canvas()==proposed
+        hit("#chat-cancel")
+        expect(el("#instruction-preview")).to_be_hidden()
+        assert revision(4)==saved and posts.count("apply")==3
+        assert plan(MOVE,4)["operation"]==preview["operation"]
+        assert revision(4)==saved
+        expected=deepcopy(saved)
+        changed={x["id"]:x for x in expected["partitions"]}
+        assert changed["P26"]["centerline"]==3000 and changed["P27"]["start"]==3060
+        changed["P26"]["centerline"]=3250;changed["P27"]["start"]=3310
+        assert save(5)==expected
+        expect(el("#chat-compare-save")).to_have_text("Compare revisions 4 → 5")
+        snap("saved")
+        page.reload()
+        assert revision(5)==expected
+        expect(el("#chat-turns")).to_contain_text("P26")
+        assert ctx.request.get(at+"?revision=4",timeout=TIMEOUT).json()["model"]==saved
+        assert posts==["projects"]+["propose","apply"]*3+["propose","propose","apply"],posts
+        assert not errors,errors
+        (out/f"receipt-{width}.json").write_text(json.dumps(dict(width=width,trueTouchEmulation=touch,
+            posts=posts,taps=taps,captures=captures,previewCanvas=proposed,priorCanvas=before,hostCenter=3250,branchStart=3310,revision=5,errors=errors)))
+    except Exception:
+        page.screenshot(path=out/f"error-{width}.png",full_page=not touch,timeout=10000)
+        raise
+    finally:ctx.close()
+
+if __name__=="__main__":
+    assert __debug__
+    out=Path(sys.argv[1]).resolve();out.mkdir()
+    with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
+        store=Path(temp)/"projects";store.mkdir(mode=0o700)
+        server=subprocess.Popen([sys.executable,"-B",str(ROOT/"archi/app.py"),"--port","0","--data",str(store)],
+                                stdout=subprocess.PIPE,text=True)
+        try:
+            origin=server.stdout.readline().strip().split()[-1]
+            assert origin.startswith("http://127.0.0.1:")
+            expect.set_options(timeout=TIMEOUT)
+            browser=pw.chromium.launch(executable_path=os.environ.get("ARCHI_CHROMIUM","/usr/bin/chromium"),timeout=TIMEOUT,args=["--no-sandbox"])
+            for width in (1440,390):exercise(browser,origin,out,width)
+            browser.close()
+        finally:
+            server.terminate();server.wait(timeout=60)
+
