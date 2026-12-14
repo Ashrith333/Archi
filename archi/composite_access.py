@@ -33,7 +33,7 @@ class Access:
         if self.is_native(n):raise LineageError("Use the typed export for this revision.")
         return self.registry.asset(n,name)
 
-    def summary(self,n=None,*,derived_dxf=False,derived_a3=False,north_move=False):
+    def summary(self,n=None,*,derived_dxf=False,derived_a3=False,north_move=False,derived_ifc=False):
         n=self.latest if n is None else n
         if not self.is_native(n):return self.archived(n)[0]
         item=self.registry.read(n); prior=self.registry.read(n-1)
@@ -49,6 +49,8 @@ class Access:
             from composite_a3_plan import fits_a3
             if fits_a3(bodies,item):
                 formats.append("split-plan-a3")
+        if derived_ifc and self.can_export_ifc(n):
+            formats.append("split-ifc")
         return {"id":self.registry.pid,"title":base["title"],"revision":n,
                 "latest_revision":self.latest,"current_revision":self.latest,"lineage_read_only":True,
                 "profile":VIEW,"model":item["model"],"policy":item["policy"],"source":item["source"],
@@ -61,6 +63,12 @@ class Access:
     def can_derive(self,n):
         """Derived adapters understand only the original terminal split."""
         return not self.pending and self.is_native(n) and self.registry.read(n).get("format")==FORMAT
+
+    def can_export_ifc(self,n):
+        if type(n) is not int or n!=self.latest or not self.can_derive(n):
+            return False
+        with _root(self.registry.root) as store,_directory(self.registry.pid,store) as project:
+            return not exists(project,PENDING_PATH)
 
     def derived_dxf(self,n):
         if not self.can_derive(n):

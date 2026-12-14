@@ -34,65 +34,7 @@ def build_ifc(model, *, project_id=None):
         raise InputError("IFC export requires the optional IfcOpenShell package.")
     validate(model)
     courtyard=is_courtyard(model)
-    f = ifcopenshell.file(schema="IFC4")
-    f.header.file_description.description = (COURTYARD_FILE_DESCRIPTION if courtyard else "Archi IFC4 semantic envelope",)
-    f.header.file_name.originating_system = "Archi"
-    namespace = uuid5(NAMESPACE_URL, "archi-ifc-project:" + str(project_id)) if project_id is not None else uuid4()
-    e = f.create_entity
-
-    def root(kind, *, name, identity=None, **fields):
-        # Same project + semantic role yields the same ID on later revisions.
-        # Repeated standard display names (e.g. Pset_WallCommon) use a
-        # per-element identity without changing the IFC standard name.
-        key = name if identity is None else identity
-        guid = ifcopenshell.guid.compress(uuid5(namespace, f"{kind}:{key}").hex)
-        return e(kind, GlobalId=guid, Name=name, **fields)
-
-    def point(coords):
-        return e("IfcCartesianPoint", Coordinates=tuple(map(float, coords)))
-
-    def axis3(x=0, y=0, z=0):
-        return e("IfcAxis2Placement3D", Location=point((x, y, z)))
-
-    def place(parent=None, coords=(0, 0, 0)):
-        return e("IfcLocalPlacement", PlacementRelTo=parent, RelativePlacement=axis3(*coords))
-
-    context = e(
-        "IfcGeometricRepresentationContext", ContextType="Model",
-        CoordinateSpaceDimension=3, Precision=1e-5, WorldCoordinateSystem=axis3(),
-    )
-    body = e(
-        "IfcGeometricRepresentationSubContext", ContextIdentifier="Body", ContextType="Model",
-        ParentContext=context, TargetView="MODEL_VIEW",
-    )
-    unit_spec = e(
-        "IfcUnitAssignment",
-        Units=[e("IfcSIUnit", UnitType=kind, Prefix="MILLI", Name=name) for kind, name in (
-            ("LENGTHUNIT", "METRE"), ("AREAUNIT", "SQUARE_METRE"), ("VOLUMEUNIT", "CUBIC_METRE")
-        )],
-    )
-    project = root("IfcProject", name="Archi project", RepresentationContexts=[context], UnitsInContext=unit_spec)
-    site = root("IfcSite", name="Site", CompositionType="ELEMENT", ObjectPlacement=place())
-    building = root("IfcBuilding", name="Building", CompositionType="ELEMENT", ObjectPlacement=place(site.ObjectPlacement))
-    storey = root("IfcBuildingStorey", name="Ground", CompositionType="ELEMENT", ObjectPlacement=place(building.ObjectPlacement), Elevation=0.0)
-    for parent, child in ((project, site), (site, building), (building, storey)):
-        root("IfcRelAggregates", name=f"{parent.is_a()} contains {child.is_a()}", RelatingObject=parent, RelatedObjects=[child])
-
-    def representation(length, width, height):
-        # IFC rectangle profiles are centred on Position, so translate by half the extent
-        # to anchor the body at product-local southwest and use product-local +Z extrusion.
-        if not all(math.isfinite(v) and v > 0 for v in (length, width, height)):
-            raise InputError("Invalid rectangular solid dimensions")
-        at = e("IfcAxis2Placement2D", Location=point((length/2, width/2)))
-        profile = e("IfcRectangleProfileDef", ProfileType="AREA", Position=at, XDim=float(length), YDim=float(width))
-        solid = e(
-            "IfcExtrudedAreaSolid", SweptArea=profile, Position=axis3(),
-            ExtrudedDirection=e("IfcDirection", DirectionRatios=(0.0, 0.0, 1.0)), Depth=float(height),
-        )
-        shape = e("IfcShapeRepresentation", ContextOfItems=body, RepresentationIdentifier="Body",
-                  RepresentationType="SweptSolid", Items=[solid])
-        return e("IfcProductDefinitionShape", Representations=[shape])
-
+    f,e,root,place,representation,storey,body=_scene(project_id,courtyard)
     if courtyard:
         _courtyard_products(model,e,root,place,representation,storey,body)
         return f
@@ -338,7 +280,7 @@ def _courtyard_products(model,e,root,place,representation,storey,body):
              RelatedElements=list(products.values()),RelatingStructure=storey)
 
 
-def _check_courtyard_readback(model,f):
+def _check_courtyard_readback(model,f,*,verified_spaces=()):
     from ifcopenshell.util.placement import get_local_placement
     from ifcopenshell.util.unit import calculate_unit_scale
     from ifcopenshell.validate import json_logger, validate as check_schema
@@ -375,6 +317,7 @@ def _check_courtyard_readback(model,f):
         raise InputError("IFC courtyard readback has the wrong native product count or layer scope.")
     allowed_ids={item.id() for item in actual}|{item.id() for item in
                                                [*f.by_type("IfcSite"),*f.by_type("IfcBuilding"),*f.by_type("IfcBuildingStorey")]}
+    allowed_ids.update(item.id() for item in verified_spaces)
     if {item.id() for item in f.by_type("IfcProduct")}!=allowed_ids:
         raise InputError("IFC courtyard readback contains unsupported products.")
     fills=f.by_type("IfcRelFillsElement")
@@ -488,3 +431,66 @@ def write_ifc(model, path, *, project_id=None):
             raise
         except (AttributeError, IndexError, TypeError, RuntimeError, ValueError) as exc:
             raise InputError("Could not verify the written IFC courtyard artifact.") from exc
+
+
+def _scene(project_id,courtyard):
+    f = ifcopenshell.file(schema="IFC4")
+    f.header.file_description.description = (COURTYARD_FILE_DESCRIPTION if courtyard else "Archi IFC4 semantic envelope",)
+    f.header.file_name.originating_system = "Archi"
+    namespace = uuid5(NAMESPACE_URL, "archi-ifc-project:" + str(project_id)) if project_id is not None else uuid4()
+    e = f.create_entity
+
+    def root(kind, *, name, identity=None, **fields):
+        # Same project + semantic role yields the same ID on later revisions.
+        # Repeated standard display names (e.g. Pset_WallCommon) use a
+        # per-element identity without changing the IFC standard name.
+        key = name if identity is None else identity
+        guid = ifcopenshell.guid.compress(uuid5(namespace, f"{kind}:{key}").hex)
+        return e(kind, GlobalId=guid, Name=name, **fields)
+
+    def point(coords):
+        return e("IfcCartesianPoint", Coordinates=tuple(map(float, coords)))
+
+    def axis3(x=0, y=0, z=0):
+        return e("IfcAxis2Placement3D", Location=point((x, y, z)))
+
+    def place(parent=None, coords=(0, 0, 0)):
+        return e("IfcLocalPlacement", PlacementRelTo=parent, RelativePlacement=axis3(*coords))
+
+    context = e(
+        "IfcGeometricRepresentationContext", ContextType="Model",
+        CoordinateSpaceDimension=3, Precision=1e-5, WorldCoordinateSystem=axis3(),
+    )
+    body = e(
+        "IfcGeometricRepresentationSubContext", ContextIdentifier="Body", ContextType="Model",
+        ParentContext=context, TargetView="MODEL_VIEW",
+    )
+    unit_spec = e(
+        "IfcUnitAssignment",
+        Units=[e("IfcSIUnit", UnitType=kind, Prefix="MILLI", Name=name) for kind, name in (
+            ("LENGTHUNIT", "METRE"), ("AREAUNIT", "SQUARE_METRE"), ("VOLUMEUNIT", "CUBIC_METRE")
+        )],
+    )
+    project = root("IfcProject", name="Archi project", RepresentationContexts=[context], UnitsInContext=unit_spec)
+    site = root("IfcSite", name="Site", CompositionType="ELEMENT", ObjectPlacement=place())
+    building = root("IfcBuilding", name="Building", CompositionType="ELEMENT", ObjectPlacement=place(site.ObjectPlacement))
+    storey = root("IfcBuildingStorey", name="Ground", CompositionType="ELEMENT", ObjectPlacement=place(building.ObjectPlacement), Elevation=0.0)
+    for parent, child in ((project, site), (site, building), (building, storey)):
+        root("IfcRelAggregates", name=f"{parent.is_a()} contains {child.is_a()}", RelatingObject=parent, RelatedObjects=[child])
+
+    def representation(length, width, height):
+        # IFC rectangle profiles are centred on Position, so translate by half the extent
+        # to anchor the body at product-local southwest and use product-local +Z extrusion.
+        if not all(math.isfinite(v) and v > 0 for v in (length, width, height)):
+            raise InputError("Invalid rectangular solid dimensions")
+        at = e("IfcAxis2Placement2D", Location=point((length/2, width/2)))
+        profile = e("IfcRectangleProfileDef", ProfileType="AREA", Position=at, XDim=float(length), YDim=float(width))
+        solid = e(
+            "IfcExtrudedAreaSolid", SweptArea=profile, Position=axis3(),
+            ExtrudedDirection=e("IfcDirection", DirectionRatios=(0.0, 0.0, 1.0)), Depth=float(height),
+        )
+        shape = e("IfcShapeRepresentation", ContextOfItems=body, RepresentationIdentifier="Body",
+                  RepresentationType="SweptSolid", Items=[solid])
+        return e("IfcProductDefinitionShape", Representations=[shape])
+
+    return f,e,root,place,representation,storey,body

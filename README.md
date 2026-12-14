@@ -185,3 +185,5 @@ do not add tools to the ordinary Archi workspace and are not hosted demos.
   locked geometry with native STEP and optional bounded IFC4 export/recovery.
   The IFC workflow is for the verified measured profile, not arbitrary BIM
   import or a Revit migration.
+
+The optional [terminal six-room IFC4 handoff](docs/six-room-ifc.md) exports concept spaces and hosted unfilled openings, not door leaves or native Revit files.

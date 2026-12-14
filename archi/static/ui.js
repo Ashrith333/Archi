@@ -252,7 +252,7 @@ function updateExports(){
   const scoped=!split&&exportScope.value==="visible";
   refreshPresentation();
   const offered=project.export_formats||FORMAT_FALLBACK;
-  const available=savedSixRoom()?offered.filter(name=>["step","glb","split-plan","split-plan-dxf","split-plan-a3"].includes(name)):offered;
+  const available=savedSixRoom()?offered.filter(name=>["step","glb","split-plan","split-plan-dxf","split-plan-a3","split-ifc"].includes(name)):offered;
   const framed=hasFrames();
   exportScope.disabled=split||!layerData.length;
   const planAvailable=split&&(!savedSixRoom()||available.includes("split-plan"));
@@ -263,6 +263,16 @@ function updateExports(){
     plan.download=(savedSixRoom()?"archi-six-room-r":savedWestSplit()?"archi-west-split-r":"archi-five-room-r")+project.revision+".svg";
   }
   else $("export-split-plan").removeAttribute("href");
+  const sixIFC=$("export-split-ifc");
+  const hasSixIFC=savedSixRoom()&&available.includes("split-ifc");
+  sixIFC.hidden=!hasSixIFC;
+  if(hasSixIFC){
+    sixIFC.href=route("/export/split-ifc")+"?revision="+project.revision;
+    sixIFC.download="archi-six-room-r"+project.revision+"-concept.ifc";
+  }else{
+    sixIFC.removeAttribute("href");
+    sixIFC.removeAttribute("download");
+  }
   const splitDXF=$("export-split-plan-dxf");
   const hasDXF=split&&available.includes("split-plan-dxf");
   splitDXF.hidden=!hasDXF;
@@ -290,6 +300,7 @@ function updateExports(){
   }
   if(savedSixRoom()){
     $("export-details-text").textContent="STEP contains the saved solids. GLB is a viewer mesh. SVG is the saved native +1,000 mm plan."+
+      (hasSixIFC?" IFC4 includes six named spaces and unfilled wall openings. No door leaves or frames.":"")+
       (hasDXF?" DXF is a 1:1 cut in millimetres.":"")+
       (hasA3?" The A3 PDF is a single 1:50 concept plan. Print at actual size.":"");
     $("export-scope-note").textContent=hasA3?"Exports cover the saved revision. The A3 plan is not a construction drawing.":"Exports always include the entire six-room revision. No drawing sheets.";

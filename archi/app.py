@@ -78,6 +78,7 @@ NORTH_SIX_ENABLED=False
 SIX_SAVE_ENABLED=False
 SIX_DXF_ENABLED=False
 SIX_A3_ENABLED=False
+SIX_IFC_ENABLED=False
 NORTH_COMPOSER_ENABLED=False
 SIX_SUGGESTION_ENABLED=False
 SIX_SAVE_APPROVALS=six_authority.Leases()
@@ -110,6 +111,15 @@ EXPORTS={"step":("model.step","application/step"),"pdf":("sheets.pdf","applicati
 
 def ifc_supported():
     return ifc_export is not None and ifc_export.ifc_available()
+
+def six_ifc_ready():
+    if not SIX_IFC_ENABLED or not ifc_supported():
+        return False
+    try:
+        from ifcopenshell import geom, ifcopenshell_wrapper, validate
+        return hasattr(geom,"create_shape") and hasattr(ifcopenshell_wrapper,"SERIALIZED") and hasattr(validate,"validate")
+    except (ImportError,OSError):
+        return False
 
 def import_formats():
     return ["pdf", "dxf", "archi-snapshot", "courtyard-dxf"] + (["ifc"] if ifc_intake_available() else [])
@@ -1905,12 +1915,34 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
         with LOCK:
             composite=six_access.open_access(self.server.data,pid)
+        if action=="export/split-ifc":
+            if method!="GET":
+                raise InputError("Use GET with one explicit saved revision for IFC.")
+            self.no_get_body()
+            n=open_revision_query(u.query)
+            if n is None or composite is None or not composite.can_export_ifc(n):
+                raise InputError("Choose an original terminal six-room save and its explicit revision.")
+            if not SIX_IFC_ENABLED:
+                raise InputError("Six-room IFC export is disabled in this workspace.")
+            if not six_ifc_ready():
+                raise InputError("Six-room IFC4 requires the optional IfcOpenShell geometry and validation package.")
+            try:
+                from composite_ifc import derive_ifc
+                with LOCK:
+                    content=derive_ifc(self.server.data,pid,n)
+            except (ImportError,OSError) as exc:
+                raise InputError("The local IFC4 engine or export storage is unavailable.") from exc
+            except (ValueError,TypeError,KeyError,RuntimeError,AttributeError) as exc:
+                raise InputError("The IFC4 handoff did not pass the selected revision checks. No file exported.") from exc
+            name=f"archi-six-room-r{n}-concept.ifc"
+            self.send_bytes(content,"application/x-step",headers={"Content-Disposition":f'attachment; filename="{name}"'})
+            return
         family=(action or "").partition("/")[0]
         if method=="POST" and family in SIX_REVIEWS:
             enabled=SIX_SAVE_ENABLED if family=="six-room-save" else NORTH_SIX_ENABLED
@@ -1930,7 +1962,7 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     saved=six_access.open_access(self.server.data,pid)
                     if saved is None or not saved.is_native(n):raise six_authority.CommitOutcomeUnknown("Reopen the saved project to verify the new revision.")
-                    result=saved.summary(n,derived_dxf=SIX_DXF_ENABLED,derived_a3=SIX_A3_ENABLED,north_move=NORTH_SIX_ENABLED)
+                    result=saved.summary(n,derived_dxf=SIX_DXF_ENABLED,derived_a3=SIX_A3_ENABLED,north_move=NORTH_SIX_ENABLED,derived_ifc=six_ifc_ready())
             except (OSError,ValueError,KeyError,TypeError) as exc:
                 raise six_authority.CommitOutcomeUnknown("The save pointer advanced, but the new view could not be confirmed. Reopen this project.") from exc
             self.json(result,201);return
@@ -2047,7 +2079,7 @@ class Handler(BaseHTTPRequestHandler):
                 n=split.latest if requested is None else requested
                 if local is not None and local.is_native(n):
                     if composite is not None:
-                        with LOCK: result=composite.summary(n,derived_dxf=SIX_DXF_ENABLED,derived_a3=SIX_A3_ENABLED,north_move=NORTH_SIX_ENABLED)
+                        with LOCK: result=composite.summary(n,derived_dxf=SIX_DXF_ENABLED,derived_a3=SIX_A3_ENABLED,north_move=NORTH_SIX_ENABLED,derived_ifc=six_ifc_ready())
                     else:
                         result=local.summary(n)
                     self.json(result);return
@@ -2411,13 +2443,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self): self.handle_request("POST")
 
 def main():
-    global NORTH_SIX_ENABLED,SIX_SAVE_ENABLED,NORTH_COMPOSER_ENABLED,SIX_SUGGESTION_ENABLED,SIX_DXF_ENABLED,SIX_A3_ENABLED
+    global NORTH_SIX_ENABLED,SIX_SAVE_ENABLED,NORTH_COMPOSER_ENABLED,SIX_SUGGESTION_ENABLED,SIX_DXF_ENABLED,SIX_A3_ENABLED,SIX_IFC_ENABLED
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--host",choices=["127.0.0.1","localhost"],default="127.0.0.1")
     p.add_argument("--port",type=int,default=8765)
     p.add_argument("--data",type=Path,default=APP/"data")
     p.add_argument("--enable-measured-composite-save",action="store_true",
                    help="Enable the private measured six-room Save; loopback only.")
+    p.add_argument("--enable-six-room-ifc",action="store_true",
+                   help="Enable IFC4 concept export only for original terminal six-room saves (requires IfcOpenShell).")
     p.add_argument("--enable-six-room-plan-a3",action="store_true",
                    help="Opt in to one native measured 1:50 A3 plan for eligible saved six-room revisions.")
     p.add_argument("--enable-six-room-plan-dxf",action="store_true",
@@ -2431,6 +2465,7 @@ def main():
     args=p.parse_args()
     NORTH_SIX_ENABLED=args.enable_six_room_north_move
     SIX_SAVE_ENABLED=args.enable_measured_composite_save
+    SIX_IFC_ENABLED=args.enable_six_room_ifc
     SIX_A3_ENABLED=args.enable_six_room_plan_a3
     SIX_DXF_ENABLED=args.enable_six_room_plan_dxf
     SIX_SUGGESTION_ENABLED=args.enable_balanced_six_room_suggestion
