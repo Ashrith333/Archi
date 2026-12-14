@@ -31,8 +31,9 @@
 <title id="plan-title">Exact U shell: the open exterior notch is outside both outlines</title>
 <path id="patio-slab" fill="#edf1fa"></path>
 <path id="plan-outline" fill-rule="evenodd"></path>
+<path id="plan-partition" fill="#d59b43" stroke="#815319" vector-effect="non-scaling-stroke"></path>
 </svg>
-<p id="extent-summary"></p>
+<p id="extent-summary"></p><p id="wall-summary" hidden></p>
 <p>Blue: wall band. Shaded U: modeled slab. The open exterior notch has neither slab nor wall. Model +Y is up, not compass north.</p>
 </div>
 <div id="confirm" hidden>
@@ -42,8 +43,33 @@
 </div>
 <div id="downloads" hidden>
 <p><a id="step">Download pinned U STEP</a></p>
-<p><a id="dxf">Download pinned U plan DXF</a> <small>1:1 mm, two closed contours</small></p>
+<p id="dxf-row"><a id="dxf">Download pinned U plan DXF</a> <small>1:1 mm, two closed contours</small></p>
 </div>
-<p>Concept geometry only. This profile has no layout inference, source upload, edits, IFC, construction sheets or survey/structural review.</p>
+<details id="history" hidden>
+<summary>U History</summary><p>Older revisions are read-only.</p>
+<div class="view-modes" role="group" aria-label="Saved U revisions">
+<button type="button" id="show-r1" aria-pressed="false">Revision 1</button>
+<button type="button" id="show-r2" aria-pressed="false" hidden>Revision 2</button>
+</div>
+</details>
+<form id="wall-form" hidden>
+<h3>One freestanding partition</h3>
+<p>Enter exact local millimetres. Keep the entire wall clear of walls and the open notch.</p>
+<label>Axis <select id="wall-axis"><option value="x">X</option><option value="y">Y</option></select></label>
+<div class="sizes">
+<label>Start (mm)<input id="wall-start" type="number" min="1" max="100000" required></label>
+<label>End (mm)<input id="wall-end" type="number" min="1" max="100000" required></label>
+<label>Centerline (mm)<input id="wall-center" type="number" min="1" max="100000" required></label>
+<label>Thickness (mm)<input id="wall-thickness" type="number" min="40" max="600" required></label>
+<label>Height (mm)<input id="wall-height" type="number" min="1000" max="30000" required></label>
+</div>
+<button id="review-wall" type="submit">Review U partition</button>
+</form>
+<div id="confirm-wall" hidden>
+<p>Amber shows the proposed solid. Only Save creates a separate locked revision 2.</p>
+<button type="button" id="save-wall">Save U partition as revision 2</button>
+<button type="button" id="cancel-wall">Cancel U partition review</button>
+</div>
+<p>Concept geometry only. No room or opening inference, source upload, IFC, construction sheets or survey/structural review.</p>
 </section>
 </main></body></html>

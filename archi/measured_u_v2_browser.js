@@ -28,7 +28,8 @@ function read(){
     thickness:Number(el("thickness").value),height:Number(el("height").value),slab:Number(el("slab").value)};
 }
 function draw(record){
-  if(record.schema!=="measured_orthogonal_u_patio_v1"||record.revision!==1||!record.exterior_locked)
+  if((record.revision===1?record.schema!=="measured_orthogonal_u_patio_v1":
+      record.revision!==2||record.schema!=="measured_orthogonal_u_patio_partition_v1")||!record.exterior_locked)
     throw Error("Not a saved or reviewed measured U patio.");
   const m=record.measurements, xs=m.outer.map(p=>p[0]),ys=m.outer.map(p=>p[1]);
   const x=Math.min(...xs), y=Math.max(...ys), w=Math.max(...xs)-x, d=y-Math.min(...ys);
@@ -42,6 +43,14 @@ function draw(record){
   el("plan-outline").setAttribute("d",outer+" "+path(m.inner));
   const fmt=new Intl.NumberFormat("en-US");
   el("extent-summary").textContent=`Overall: ${fmt.format(w)} × ${fmt.format(d)} mm · Walls: ${fmt.format(m.thickness)} mm thick, ${fmt.format(m.height)} mm tall · Slab: ${fmt.format(m.slab)} mm thick`;
+  const part=record.partition;
+  if(part){
+    const [a,b,zz,c,d]=record.change.bounds_mm;
+    el("plan-partition").setAttribute("d",path([[a+x,b+Math.min(...ys)],[c+x,b+Math.min(...ys)],
+      [c+x,d+Math.min(...ys)],[a+x,d+Math.min(...ys)]]));
+    el("wall-summary").textContent=`Partition: ${part.axis.toUpperCase()} · center ${part.centerline_mm} mm · ${part.thickness_mm} mm thick`;
+  }else el("plan-partition").removeAttribute("d");
+  el("wall-summary").hidden=!part;
   el("plan-panel").hidden=false;
 }
 function clearPlan(){
@@ -93,20 +102,94 @@ el("create").onclick=async ()=>{
     location.assign(root+"/p/"+r.id);
   }catch(e){status(e.message);busy=false;controls();}
 };
+let savedU=null, headU=0, wallDraft=null, projectU=null, wallBusy=false;
+const wallFields=["wall-axis","wall-start","wall-end","wall-center","wall-thickness","wall-height"];
+function partitionControls(){
+  el("wall-form").hidden=!savedU||savedU.revision!==1||headU!==1||Boolean(wallDraft);
+  el("confirm-wall").hidden=!wallDraft;
+  el("history").hidden=!savedU;
+  el("show-r2").hidden=headU!==2;
+  for(const id of [...wallFields,"review-wall","save-wall","cancel-wall","show-r1","show-r2"])
+    el(id).disabled=wallBusy||((id==="show-r1"||id==="show-r2")&&Boolean(wallDraft));
+  el("show-r1").setAttribute("aria-pressed",String(savedU?.revision===1));
+  el("show-r2").setAttribute("aria-pressed",String(savedU?.revision===2));
+}
+async function selectU(n){
+  const log=await call(projectU+"/history");
+  if(log.id!==projectU.slice(3)||![1,2].includes(log.current_revision))throw Error("Unexpected U archive history.");
+  headU=log.current_revision;
+  const rev=n??headU;
+  const route=projectU+"/r/"+rev;
+  const record=await call(route+"/model");
+  if(record.id!==log.id||record.revision!==rev||!record.capabilities.step)throw Error("Saved U revision unavailable.");
+  draw(record);
+  savedU=record;
+  el("step").href=base+route+"/step";
+  el("step").textContent=rev===1?"Download pinned U STEP":"Download pinned U revision 2 STEP";
+  el("dxf-row").hidden=rev!==1;
+  if(rev===1) el("dxf").href=base+route+"/plan-dxf";
+  else el("dxf").removeAttribute("href");
+  el("downloads").hidden=false;
+  status(rev===1&&headU===1?"U patio · Revision 1 · Locked and read-only":
+    `U patio · Revision ${rev} · Exterior locked · ${rev===headU?"Latest":"Archived, read-only"}`);
+  partitionControls();
+}
+async function wallRun(fn){
+  if(wallBusy)return;
+  wallBusy=true;partitionControls();
+  try{await fn();}
+  catch(error){status(error.message);}
+  finally{wallBusy=false;partitionControls();}
+}
+for(const n of [1,2]){
+  el("show-r"+n).onclick=()=>{
+    if(!wallDraft)wallRun(()=>selectU(n));
+  };
+}
+el("wall-form").onsubmit=event=>{
+  event.preventDefault();
+  if(headU!==1||savedU?.revision!==1||wallDraft)return;
+  wallRun(async()=>{
+    const partition={axis:el("wall-axis").value,start_mm:Number(el("wall-start").value),
+      end_mm:Number(el("wall-end").value),centerline_mm:Number(el("wall-center").value),
+      thickness_mm:Number(el("wall-thickness").value),height_mm:Number(el("wall-height").value)};
+    const response=await call(projectU+"/interior/propose",{revision:1,partition});
+    if(response.id!==savedU.id||response.committed!==false)throw Error("Unexpected U partition review.");
+    draw(response.review);
+    wallDraft={revision:1,partition,ticket:response.ticket};
+    status("Partition review only. Nothing is saved.");
+  });
+};
+el("cancel-wall").onclick=()=>wallRun(async()=>{
+  if(!wallDraft)return;
+  await call(projectU+"/interior/cancel",wallDraft);
+  wallDraft=null;
+  await selectU(1);
+  status("U partition review cancelled. Nothing was saved.");
+});
+el("save-wall").onclick=()=>wallRun(async()=>{
+  if(!wallDraft)return;
+  const saved=await call(projectU+"/interior/apply",wallDraft);
+  if(saved.id!==savedU.id||saved.revision!==2)throw Error("Unexpected saved U partition revision.");
+  wallDraft=null;
+  await selectU(2);
+});
+el("back-l").addEventListener("click",async event=>{
+  if(!wallDraft&&!wallBusy)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  if(wallBusy||!window.confirm("Cancel this unsaved U partition review and return to the L workspace?"))return;
+  await wallRun(async()=>{
+    await call(projectU+"/interior/cancel",wallDraft);
+    wallDraft=null;
+    location.assign(el("back-l").href);
+  });
+},true);
 async function reopen(){
   const match=location.pathname.match(/^\/measured-l-v2\/patio\/workspace\/p\/([a-f0-9]{32})$/);
   if(!match)return;
   el("inputs").hidden=true;
-  status("Opening saved U revision 1…");
-  try{
-    const r1="/p/"+match[1]+"/r/1";
-    const record=await call(r1+"/model");
-    if(record.id!==match[1]||!record.capabilities.step||!record.capabilities.plan_dxf)throw Error("Saved U handoff is unavailable.");
-    draw(record);
-    el("step").href=base+r1+"/step";
-    el("dxf").href=base+r1+"/plan-dxf";
-    el("downloads").hidden=false;
-    status("U patio · Revision 1 · Locked and read-only");
-  }catch(e){status(e.message);}
+  status("Opening the saved U patio…");
+  projectU="/p/"+match[1];
+  await wallRun(()=>selectU(null));
 }
 reopen();

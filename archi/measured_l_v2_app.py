@@ -322,6 +322,7 @@ def main():
             server.l_reviews={}
             server.l_edit_reviews={}
             server.l_u_reviews={}
+            server.l_u_partition_reviews={}
             server.l_lock=threading.Lock()
             print(f"http://127.0.0.1:{server.server_port}",flush=True)
             server.serve_forever()

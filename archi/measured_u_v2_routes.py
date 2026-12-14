@@ -11,7 +11,8 @@ import ezdxf
 from measured_l_app import encoded, digest, InputError, mesh_data
 from measured_l_geometry import Refusal as StepRefusal
 from measured_l_v2_step_seal import sealed_step
-from measured_l_v2_store import bundle, unpack
+from measured_l_v2_store import bundle, unpack, hash_bytes
+import measured_u_partition_v2_routes as partition
 from measured_u_patio_geometry import Refusal, shell, ortho_loop
 
 SCHEMA="measured_orthogonal_u_patio_v1"
@@ -44,8 +45,9 @@ def plan(record):
     out=StringIO();d.write(out)
     return out.getvalue().encode("ascii")
 
-def read_u(h,pid):
-    record,artifacts=unpack(h.archive_read(pid+".r1.json"),{"step","plan-dxf"})
+def read_u(h,pid,*,raw=None):
+    if raw is None: raw=h.archive_read(pid+".r1.json")
+    record,artifacts=unpack(raw,{"step","plan-dxf"})
     if record.get("schema")!=SCHEMA: raise FileNotFoundError
     expected,shapes=record_for(record.get("measurements"),pid)
     if record!=expected:
@@ -115,14 +117,27 @@ def dispatch_u(h,method,path):
                 if earlier!=record: raise InputError("Saved U-patio revision does not match review.")
             h.server.l_u_reviews[nonce]=(l[0],True)
             return h.json(record,201 if new else 200)
-    m=re.fullmatch(r"/p/([0-9a-f]{32})/r/1/(model|mesh|step|plan-dxf)",path)
+    if method=="POST" and (p:=re.fullmatch(r"/p/([0-9a-f]{32})/interior/(propose|apply|cancel)",path)):
+        return partition.edit(h,*p.groups(),read_u)
+    if method=="GET" and (p:=re.fullmatch(r"/p/([0-9a-f]{32})/history",path)):
+        h.no_get_body()
+        pid=p.group(1)
+        raw=h.archive_read(pid+".r1.json")
+        base,_,_=read_u(h,pid,raw=raw)
+        has_r2=partition.r2_exists(h,pid)
+        if has_r2: partition.read_r2(h,pid,base,hash_bytes(raw))
+        return h.json({"id":pid,"revisions":[1,2] if has_r2 else [1],"current_revision":2 if has_r2 else 1})
+    m=re.fullmatch(r"/p/([0-9a-f]{32})/r/([12])/(model|mesh|step|plan-dxf)",path)
     if method=="GET" and m:
         h.no_get_body()
-        pid,kind=m.groups()
-        rec,shapes,assets=read_u(h,pid)
+        pid,rev,kind=m.groups()
+        raw=h.archive_read(pid+".r1.json")
+        rec,shapes,assets=read_u(h,pid,raw=raw)
+        if rev=="2": rec,shapes,assets=partition.read_r2(h,pid,rec,hash_bytes(raw))
         if kind=="model": return h.json(rec)
         if kind=="mesh": return h.json(mesh_data(shapes))
+        if kind not in assets: raise FileNotFoundError
         mime,suffix=("application/step","step") if kind=="step" else ("application/dxf","plan.dxf")
         return h.send_bytes(assets[kind],mime,headers={"Content-Disposition":
-             f'attachment; filename="measured-u-patio-r1.{suffix}"'})
+             f'attachment; filename="measured-u-patio-r{rev}.{suffix}"'})
     raise FileNotFoundError
