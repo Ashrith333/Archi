@@ -424,6 +424,7 @@ function setBusy(v){
   $("workspace-plan").hidden=!courtyardReview&&!snapshotReview&&!courtyard;
   $("workspace-sheets").hidden=(courtyard&&!courtyardHasSheets())||Boolean(courtyardReview||snapshotReview);
   for(const id of ["instruction","plan-edit"])$(id).disabled=v||!project||historical||separatePreview||(courtyard&&!courtyardCanEdit());
+  syncOpeningPicker();
   for(const id of ["opening","delta","apply-edit"])$(id).disabled=v||!project||historical||separatePreview||Boolean(project?.policy?.exterior_locked);
   for(const id of ["restore-revision","restore"]) $(id).disabled=v||!project||separatePreview;
   $("return-latest").disabled=v||!project;
@@ -1103,6 +1104,7 @@ async function load(data){
   }
   refreshChat(data);
   $("instruction").value="";$("delta").value="";$("exact-edit-panel").open=false;
+  loadOpeningPicker(data);
   if(reset){
     $("project-title").textContent=sourceTitle||"Drawing project";
     azimuth=INITIAL_AZIMUTH;elevation=INITIAL_ELEVATION;manualCamera();$("view-iso").setAttribute("aria-pressed","true");
@@ -1930,6 +1932,109 @@ function clearChatProposal(){
   $("preview-members").replaceChildren();
   showGeometryProposal(false);
 }
+const openingPicker=$("opening-picker"), pickerTarget=$("opening-picker-target");
+const pickerDistance=$("opening-picker-distance"), pickerDirection=$("opening-picker-direction");
+const pickerInsert=$("opening-picker-insert"), pickerInfo=$("opening-picker-target-info");
+const pickerMessage=$("opening-picker-status");
+const pickerMM=new Intl.NumberFormat(undefined,{maximumFractionDigits:6});
+const pickerDirections={x:["east","west"],y:["north","south"]};
+const markPattern=/^[DW][0-9]{1,4}$/;
+const pickerTitle=s=>s[0].toUpperCase()+s.slice(1);
+let openingPickerSource=null;
+
+function openingPickerSay(text){
+  pickerMessage.textContent=text;pickerMessage.hidden=!text;
+}
+
+function getOpeningChoices(view){
+  if(!view?.model||courtyardGraph(view)||!Array.isArray(view.model.openings))return [];
+  const doors=[];
+  for(const o of view.model.openings){
+    if(typeof o?.id!=="string"||!markPattern.test(o.id)||!WALLS.includes(o.wall)||
+      !Number.isFinite(o.center)||!Number.isFinite(o.width))continue;
+    doors.push({id:o.id,noun:o.id.startsWith("D")?"door":"window",host:pickerTitle(o.wall)+" wall",
+      axis:["south","north"].includes(o.wall)?"x":"y",center:o.center,width:o.width,exterior:true});
+  }
+  for(const p of (Array.isArray(view.model.partitions)?view.model.partitions:[])){
+    const d=p?.doorway;
+    if(typeof p?.id!=="string"||!/^P[0-9]{1,4}$/.test(p.id)||!["x","y"].includes(p.axis)||
+      typeof d?.id!=="string"||!/^D[0-9]{1,4}$/.test(d.id)||!Number.isFinite(d.center)||
+      !Number.isFinite(d.width))continue;
+    doors.push({id:d.id,noun:"doorway",host:"Interior · partition "+p.id,axis:p.axis,center:d.center,
+      width:d.width,exterior:false});
+  }
+  const byMark=new Map();
+  // A mark is usable only when it unambiguously identifies one opening.
+  for(const row of doors)byMark.set(row.id,byMark.has(row.id)?null:row);
+  return [...byMark.values()].filter(Boolean).sort((a,b)=>Number(b.exterior)-Number(a.exterior)||
+    a.host.localeCompare(b.host)||a.center-b.center||a.id.localeCompare(b.id));
+}
+
+function loadOpeningPicker(view){
+  const choices=getOpeningChoices(view);
+  openingPickerSource={pid:view.id,revision:view.revision,rows:new Map(choices.map(row=>[row.id,row]))};
+  openingPicker.hidden=!choices.length;
+  openingPicker.open=false;
+  pickerTarget.replaceChildren(new Option("Choose a door or window",""),...choices.map(row=>{
+    const option=new Option(`${row.host} · ${row.noun} · ${pickerMM.format(row.center)} mm ${pickerDirections[row.axis][0]} · ${row.id}`,row.id);
+    option.disabled=row.exterior&&view.policy?.exterior_locked===true;
+    return option;
+  }));
+  pickerTarget.value="";
+  pickerDirection.replaceChildren(new Option("Choose a direction",""));
+  pickerDistance.value="";
+  openingPickerSay("");
+  syncOpeningPicker();
+}
+
+function samePickerSource(){
+  return !!openingPickerSource&&openingPickerSource.pid===project?.id&&openingPickerSource.revision===project?.revision;
+}
+function pickerRow(){return samePickerSource()?openingPickerSource.rows.get(pickerTarget.value):null;}
+function pickerOpenForUse(){return samePickerSource()&&!busy&&!snapshotReview&&!isHistorical(project)&&!courtyardGraph();}
+function pickerEditable(row){return !!row&&(!row.exterior||project.policy?.exterior_locked!==true);}
+function pickerAmount(){
+  const value=pickerDistance.value.trim();
+  return /^[0-9]{1,6}(?:\.[0-9]{1,6})?$/.test(value)&&Number(value)>0?value:null;
+}
+function syncOpeningPicker(){
+  const editable=pickerOpenForUse(), selected=pickerRow();
+  const rows=samePickerSource()?[...openingPickerSource.rows.values()]:[];
+  const any=rows.some(pickerEditable);
+  for(const item of pickerTarget.options)item.disabled=Boolean(item.value&&!pickerEditable(openingPickerSource?.rows.get(item.value)));
+  pickerTarget.disabled=!editable||!any;
+  pickerDirection.disabled=pickerDistance.disabled=!editable||!pickerEditable(selected);
+  const canInsert=editable&&pickerEditable(selected)&&pickerAmount()&&pickerDirections[selected.axis].includes(pickerDirection.value);
+  pickerInsert.disabled=!canInsert;
+  pickerInsert.textContent=$("instruction").value.trim()?"Replace draft in chat":"Put instruction in chat";
+  pickerInfo.textContent=!samePickerSource()?"":isHistorical(project)?"Archived revision. Return to latest to draft an edit.":
+    !any&&rows.length?"Exterior openings are locked. There are no available interior doorways.":
+    selected&&pickerEditable(selected)?
+      `${pickerTitle(selected.noun)} ${selected.id} · ${selected.host} · width ${pickerMM.format(selected.width)} mm. Center measured from the exterior southwest corner.`:
+      project?.policy?.exterior_locked?"Exterior openings are locked. Choose an interior doorway.":"";
+}
+pickerTarget.addEventListener("change",()=>{
+  const selected=pickerRow();
+  const choices=selected&&pickerEditable(selected)?pickerDirections[selected.axis]:[];
+  pickerDirection.replaceChildren(new Option("Choose a direction",""),...choices.map(d=>new Option(pickerTitle(d),d)));
+  pickerDistance.value="";
+  openingPickerSay("");
+  syncOpeningPicker();
+});
+for(const field of [pickerDirection,pickerDistance])field.addEventListener("input",syncOpeningPicker);
+$("opening-picker-form").addEventListener("submit",event=>{
+  event.preventDefault();
+  const row=pickerRow(), amount=pickerAmount(), direction=pickerDirection.value;
+  if(!pickerOpenForUse()||!pickerEditable(row)||!amount||!pickerDirections[row.axis].includes(direction))return;
+  // Text only. No submit/preview, token, API request, or geometry mutation.
+  const instruction=$("instruction");
+  instruction.value=`Move the ${row.noun} ${row.id} ${amount} mm ${direction}`;
+  instruction.dispatchEvent(new Event("input",{bubbles:true}));
+  openingPicker.open=false;
+  openingPickerSay("Draft added. Check it in chat, then choose Preview. Nothing has changed.");
+  instruction.focus();
+});
+
 function chatSay(message,error=false){
   const box=$("chat-status");
   const file=$("chat-drawing-set");
@@ -2690,7 +2795,10 @@ $("rule-lock-action").addEventListener("click",async()=>{
 $("preview-toggle").addEventListener("click",()=>{if(!busy&&reviewedChat)showGeometryProposal(!showProposedGeometry);});
 $("chat-latest").addEventListener("click",()=>{if(project)openSavedProject(project.id);});
 $("chat-cancel").addEventListener("click",()=>{clearChatProposal();chatSay("Not saved.");});
-for(const field of ["instruction","opening","delta"])$(field).addEventListener("input",()=>{clearChatProposal();chatSay("");});
+for(const field of ["instruction","opening","delta"])$(field).addEventListener("input",()=>{
+  clearChatProposal();chatSay("");
+  if(field==="instruction"){openingPickerSay("");syncOpeningPicker();}
+});
 action("restore-form","Restoring the selected revision…",()=>send(route("/restore"),{revision:Number($("restore-revision").value)}));
 const partitionMode=$("partition-mode"), partitionChoice=$("partition-choice"), partitionAxis=$("partition-axis");
 const partitionForm=$("partition-add"), partitionChange=$("partition-change");

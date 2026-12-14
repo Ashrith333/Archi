@@ -205,3 +205,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #compare-cut-svg [data-kind=added]{fill:#077960;stroke:#005241;stroke-width:1.15px}
 #compare-cut-svg [data-kind=removed]{fill:#ac3d61;stroke:#791f41;stroke-width:1.15px}
 #compare-cut-zoom{margin-top:.5rem}
+
+.opening-picker form{display:grid;gap:.35rem}
+.opening-picker p{margin:0;overflow-wrap:anywhere}
+.opening-picker p:empty{display:none}
+.opening-picker select,.opening-picker input{width:100%;min-width:0}
+.opening-picker button{justify-self:start}
+.opening-picker .edit-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}

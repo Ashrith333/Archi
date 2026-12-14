@@ -25,6 +25,15 @@ For example, **Move D01 east a little** asks for a distance and unit;
 **Move D01 150 east** asks for a unit. Send the complete instruction to
 preview the move. Asking does not save a chat turn or a model revision.
 
+On rectangular projects, choose **Pick an opening** beside chat to find a
+door, window, or interior doorway by its host and center location. Choose an
+available direction along that host, enter the shift in millimetres, and
+put the instruction in chat. The draft is editable and isn't submitted for
+preview automatically. **Preview** and **Save to this project** remain
+separate choices. Locked exterior openings are unavailable, and an
+archived revision can't draft an edit. The picker doesn't infer broad
+changes or support courtyard-profile projects.
+
 Chat currently supports one exact, along-wall door or window move at a time
 with a dimension and direction, including doorways in supported interior
 partitions. It is deterministic, not a general design assistant. It does not

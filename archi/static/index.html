@@ -129,6 +129,21 @@
         <textarea id="instruction" rows="3" maxlength="200" placeholder="Ask to make a change…" required disabled></textarea>
         <div class="composer-tools"><small id="composer-example">Try “Move D01 300 mm east” or “Apply timber grid to W01”</small><button class="primary" id="plan-edit" type="submit" aria-label="Preview instruction" disabled>Preview</button></div>
       </form>
+      <details id="opening-picker" class="exact-edit-panel opening-picker" hidden>
+        <summary>Pick an opening</summary>
+        <form id="opening-picker-form">
+          <p id="opening-picker-help" class="subtle">Find a door or window by its wall and center. This writes a draft in chat, not a model change.</p>
+          <label for="opening-picker-target">Opening in this revision</label>
+          <select id="opening-picker-target" required disabled aria-describedby="opening-picker-help opening-picker-target-info"></select>
+          <p id="opening-picker-target-info" class="subtle" aria-live="polite"></p>
+          <div class="edit-fields">
+            <div><label for="opening-picker-distance">Distance (mm)</label><input type="text" id="opening-picker-distance" inputmode="decimal" autocomplete="off" pattern="[0-9]{1,6}([.][0-9]{1,6})?" maxlength="13" required disabled></div>
+            <div><label for="opening-picker-direction">Direction</label><select id="opening-picker-direction" required disabled></select></div>
+          </div>
+          <button id="opening-picker-insert" type="submit" disabled>Put instruction in chat</button>
+        </form>
+      </details>
+      <p id="opening-picker-status" class="subtle chat-context" role="status" aria-live="polite" hidden></p>
       <p id="chat-status" class="subtle chat-context" role="status" aria-live="polite" hidden></p>
       <section id="chat-compare-answer" class="entry-clarification chat-compare-answer" aria-labelledby="chat-compare-title" hidden>
         <strong id="chat-compare-title"></strong>
