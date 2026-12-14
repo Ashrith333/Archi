@@ -82,12 +82,20 @@ See [exact section viewing](docs/sections.md), [workspace design and handoff](do
 [verification and build choices](docs/engineering-baseline.md), [written brief](docs/written-brief.md), [exact measurements](docs/measurements.md), [saved projects and history](docs/project-history.md), [revision comparison](docs/revision-comparison.md), and
 [public release gates](docs/release-gates.md).
 
-### Optional measured-shell experiments
+### Optional local measured workspaces
 
-These start separately on loopback with their own data folders. They do not
-add edit modes to the main Archi workspace.
+These are opt-in loopback launchers with their own private data folders. They
+do not add tools to the ordinary Archi workspace and are not hosted demos.
 
-- [Measured L-shaped shell](docs/measured_l_experimental.md): manual inputs or
-  two explicitly selected DXF contours, with native STEP and 1:1 plan DXF.
-- [Measured two-level rectangular shell](docs/measured_two_level_experimental.md):
-  exact registered elevations, a locked revision, and native STEP.
+- [Measured L, original read-only workspace](docs/measured_l_experimental.md):
+  manual coordinates or two explicitly selected DXF contours, with STEP and
+  editable 1:1 plan DXF. Existing projects aren't migrated.
+- [Measured L/U archive workspace](docs/measured-l-v2-experimental.md): new
+  measured projects with pinned downloads and signed, scope-limited interior
+  edits. See [U patio input](docs/measured_u_patio_experimental.md),
+  [U interior revisions](docs/measured_u_partition_experimental.md), and
+  [editable plans from L revisions](docs/measured_l_v2_derived_plan.md).
+- [Measured two-level rectangular workspace](docs/measured_two_level_experimental.md):
+  locked geometry with native STEP and optional bounded IFC4 export/recovery.
+  The IFC workflow is for the verified measured profile, not arbitrary BIM
+  import or a Revit migration.

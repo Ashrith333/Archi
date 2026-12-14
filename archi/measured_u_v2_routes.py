@@ -14,12 +14,13 @@ from measured_l_v2_step_seal import sealed_step
 from measured_l_v2_store import bundle, unpack, hash_bytes
 import measured_u_partition_v2_routes as partition
 from measured_u_patio_geometry import Refusal, shell, ortho_loop
+import u_dxf_picker as picker
 
 SCHEMA="measured_orthogonal_u_patio_v1"
 PROFILE="measured-v2-explicit-u-patio"
 MEASURES={"units","outer","inner","outer_closed","inner_closed","thickness","height","slab"}
 
-def record_for(measures,pid=None):
+def record_for(measures,pid=None,source=None):
     if not isinstance(measures,dict) or set(measures)!=MEASURES or measures["units"]!="mm":
         raise InputError("Supply the two explicitly closed eight-edge U contours and exact millimetre dimensions.")
     try:
@@ -31,6 +32,7 @@ def record_for(measures,pid=None):
         "source_origin_mm":list(origin),"revision":1,"exterior_locked":True,
         "layers":["wall_band","slab"],"capabilities":{"view_3d":True,"step":True,
         "plan_dxf":True,"write_geometry":False,"ifc":False,"history":False,"drawing_sheets":False}}
+    if source is not None: record["dxf_source"]=picker.validate_provenance(source)
     if pid is not None: record["id"]=pid
     return record,shapes
 
@@ -49,7 +51,7 @@ def read_u(h,pid,*,raw=None):
     if raw is None: raw=h.archive_read(pid+".r1.json")
     record,artifacts=unpack(raw,{"step","plan-dxf"})
     if record.get("schema")!=SCHEMA: raise FileNotFoundError
-    expected,shapes=record_for(record.get("measurements"),pid)
+    expected,shapes=record_for(record.get("measurements"),pid,record.get("dxf_source"))
     if record!=expected:
         raise InputError("Invalid U-patio R1 record.")
     return record,shapes,artifacts
@@ -68,12 +70,17 @@ def dispatch_u(h,method,path):
             "measured_u_v2_browser.html","text/html; charset=utf-8")
         return h.send_bytes(Path(__file__).with_name(name).read_bytes(),mime,headers={"Referrer-Policy":"no-referrer"})
 
-    if method=="POST" and path in ("/review","/create","/cancel"):
+    if method=="POST" and path in ("/inspect-dxf","/review","/review-dxf","/create","/cancel"):
         h.guard_post()
-        body=h.get_json(unique_keys=True,limit=8192)
-        if path=="/review":
-            raw=body
-            record,shapes=record_for(raw)
+        body=h.get_json(unique_keys=True,limit=8192 if path=="/review" else picker.MAX_BODY)
+        source=None
+        if path=="/inspect-dxf":
+            if set(body)!={"dxf_base64"}: raise InputError("Choose one ASCII DXF.")
+            return h.json(picker.inspect_drawing(picker._bytes(body["dxf_base64"])))
+        if path in ("/review","/review-dxf"):
+            if path=="/review-dxf": raw,source=picker.recover(body)
+            else: raw=body
+            record,shapes=record_for(raw,source=source)
             nonce=secrets.token_hex(16)
             with h.server.l_lock:
                 now=time.monotonic()
@@ -83,10 +90,13 @@ def dispatch_u(h,method,path):
                 leases[nonce]=(now+900,False)
             return h.json({"committed":False,"review":record,"mesh":mesh_data(shapes),
                 "ticket":{"nonce":nonce,"signature":token(h,nonce,record,raw)}})
-        if set(body)!={"measurements","ticket"} or not isinstance(body["ticket"],dict) or set(body["ticket"])!={"nonce","signature"}:
+        if set(body) not in ({"measurements","ticket"},{"dxf","ticket"}) or not isinstance(body["ticket"],dict) or set(body["ticket"])!={"nonce","signature"}:
             raise InputError("Review these exact U measurements first.")
-        raw=body["measurements"]
-        record,shapes=record_for(raw)
+        if "dxf" in body: raw,source=picker.recover(body["dxf"])
+        else:
+            raw=body["measurements"]
+            if int(h.headers["Content-Length"])>8192: raise InputError("The measured U recipe is too large.")
+        record,shapes=record_for(raw,source=source)
         nonce,sig=body["ticket"]["nonce"],body["ticket"]["signature"]
         if (not isinstance(nonce,str) or not re.fullmatch("[0-9a-f]{32}",nonce)
             or not isinstance(sig,str) or not re.fullmatch("[0-9a-f]{64}",sig)

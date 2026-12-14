@@ -10,6 +10,19 @@
 <section id="inputs">
 <h1>Review a measured U patio</h1>
 <p>Enter two measured U loops in boundary order, with eight corners each. A U here has one rectangular notch open to the exterior. Do not repeat the first point.</p>
+<details id="source-picker">
+<summary>Pick U contours from an ASCII DXF</summary>
+<p>Select two visible, exact closed eight-edge U loops from one bounded model-space drawing with explicit length units. The whole drawing is not imported.</p>
+<label>DXF drawing<input id="dxf-source" type="file" accept=".dxf"></label>
+<button type="button" id="inspect-dxf">Inspect drawing</button>
+<p id="dxf-status" role="status"></p>
+<div id="dxf-choices" hidden>
+<label>Outer contour<select id="dxf-outer"></select></label>
+<label>Inner contour<select id="dxf-inner"></select></label>
+<label>Wall height (mm)<input id="dxf-height" type="number" step="1" min="1" max="30000"></label>
+<label>Slab thickness (mm)<input id="dxf-slab" type="number" step="1" min="1" max="10000"></label>
+<button type="button" id="review-dxf">Review selected U contours</button>
+</div></details>
 <form id="patio-form">
 <label>Outer contour (eight x,y pairs in whole mm)<textarea id="outer" rows="8" required spellcheck="false"></textarea></label>
 <label>Inner contour (eight x,y pairs in whole mm)<textarea id="inner" rows="8" required spellcheck="false"></textarea></label>
@@ -34,6 +47,8 @@
 <path id="plan-partition" fill="#d59b43" stroke="#815319" vector-effect="non-scaling-stroke"></path>
 </svg>
 <p id="extent-summary"></p><p id="wall-summary" hidden></p>
+<p id="source-readback" hidden></p>
+<details id="source-vertices" hidden><summary>Exact reviewed coordinates (mm)</summary><p id="vertex-values"></p></details>
 <p>Blue: wall band. Shaded U: modeled slab. The open exterior notch has neither slab nor wall. Model +Y is up, not compass north.</p>
 </div>
 <div id="confirm" hidden>
@@ -70,6 +85,6 @@
 <button type="button" id="save-wall">Save U partition as revision 2</button>
 <button type="button" id="cancel-wall">Cancel U partition review</button>
 </div>
-<p>Concept geometry only. No room or opening inference, source upload, IFC, construction sheets or survey/structural review.</p>
+<p>Concept geometry only. No room or opening inference, full DXF import, IFC, construction sheets or survey/structural review.</p>
 </section>
 </main></body></html>

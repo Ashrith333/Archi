@@ -5,6 +5,7 @@ const fields=["outer","inner","closed","thickness","height","slab","sample","rev
 let pending=null, busy=false;
 function status(s){ el("status").textContent=s; }
 function controls(){
+  dxfControls();
   for(const x of fields) el(x).disabled=busy||Boolean(pending);
   for(const x of ["create","cancel"])el(x).disabled=busy;
   el("confirm").hidden=!pending;
@@ -51,13 +52,82 @@ function draw(record){
     el("wall-summary").textContent=`Partition: ${part.axis.toUpperCase()} · center ${part.centerline_mm} mm · ${part.thickness_mm} mm thick`;
   }else el("plan-partition").removeAttribute("d");
   el("wall-summary").hidden=!part;
+  showDxfSource(record);
   el("plan-panel").hidden=false;
 }
 function clearPlan(){
+  showDxfSource({});
   el("plan-panel").hidden=true;
   for(const id of ["patio-slab","plan-outline"])el(id).removeAttribute("d");
   el("extent-summary").textContent="";
 }
+let dxfPrepared=null;
+const dxfIds=["dxf-source","inspect-dxf","dxf-outer","dxf-inner","dxf-height","dxf-slab","review-dxf"];
+function dxfControls(){
+  for(const id of dxfIds)el(id).disabled=busy||Boolean(pending);
+}
+function clearDxf(){
+  dxfPrepared=null;
+  el("dxf-choices").hidden=true;
+  el("dxf-status").textContent="";
+  for(const id of ["dxf-outer","dxf-inner"])el(id).replaceChildren();
+}
+function showDxfSource(record){
+  const p=record.dxf_source;
+  el("source-readback").hidden=!p;
+  el("source-vertices").hidden=!p;
+  if(!p){
+    el("source-readback").textContent="";
+    el("vertex-values").textContent="";
+    return;
+  }
+  el("source-readback").textContent=`Original DXF units: ${p.source_length_unit}. Outer #${p.outer.index} (${p.outer.layer}); inner #${p.inner.index} (${p.inner.layer}). No source drawing stored.`;
+  const describe=p=>p.map(([x,y])=>`(${x}, ${y})`).join(" · ");
+  el("vertex-values").textContent=`Outer: ${describe(record.measurements.outer)}\nInner: ${describe(record.measurements.inner)}`;
+}
+el("dxf-source").onchange=clearDxf;
+function contourOption(c){
+  const x=c.points_mm.map(p=>p[0]), y=c.points_mm.map(p=>p[1]);
+  return new Option(`#${c.index} · ${c.layer} · ${Math.max(...x)-Math.min(...x)} × ${Math.max(...y)-Math.min(...y)} mm`,String(c.index));
+}
+el("inspect-dxf").onclick=async ()=>{
+  if(busy||pending)return;
+  const file=el("dxf-source").files[0];
+  if(!file||!file.size||file.size>1048576){el("dxf-status").textContent="Choose an ASCII DXF up to 1 MiB.";return;}
+  clearDxf();busy=true;controls();
+  try{
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    let plain="";
+    for(let i=0;i<bytes.length;i+=8192)plain+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    const dxf_base64=btoa(plain);
+    const reply=await call("/inspect-dxf",{dxf_base64});
+    el("dxf-status").textContent=`${reply.dxf_version} · Source units: ${reply.source_length_unit} · ${reply.contours.length} eligible U contours`+
+      (reply.ambiguous_contours?` · ${reply.ambiguous_contours} duplicate contours excluded`:"");
+    if(reply.contours.length<2)return;
+    for(const id of ["dxf-outer","dxf-inner"]){
+      const choice=el(id);
+      choice.append(new Option("Choose explicitly",""));
+      for(const candidate of reply.contours)choice.append(contourOption(candidate));
+    }
+    dxfPrepared=dxf_base64;
+    el("dxf-choices").hidden=false;
+  }catch(e){el("dxf-status").textContent=e.message;}
+  finally{busy=false;controls();}
+};
+el("review-dxf").onclick=async ()=>{
+  if(busy||pending||!dxfPrepared)return;
+  busy=true;controls();status("Checking the exact selected U contours…");
+  try{
+    const dxf={dxf_base64:dxfPrepared,outer_index:Number(el("dxf-outer").value),inner_index:Number(el("dxf-inner").value),
+      height:Number(el("dxf-height").value),slab:Number(el("dxf-slab").value)};
+    const result=await call("/review-dxf",dxf);
+    draw(result.review);
+    pending={dxf,ticket:result.ticket};
+    status("Review only. Nothing is saved.");
+  }catch(e){clearPlan();status(e.message);}
+  finally{busy=false;controls();}
+};
+
 el("sample").onclick=()=>{
   el("outer").value="365,-780\n14425,-780\n14425,8680\n9115,8680\n9115,3970\n3775,3970\n3775,8680\n365,8680";
   el("inner").value="580,-565\n14210,-565\n14210,8465\n9330,8465\n9330,3755\n3560,3755\n3560,8465\n580,8465";
