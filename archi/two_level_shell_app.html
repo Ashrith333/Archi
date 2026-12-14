@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Measured two-level shell | Archi</title><link rel="stylesheet" href="/two-level-shell/style.css"><script defer src="/two-level-shell/app.js"></script></head><body><main>
+<p>ARCHI / LOCAL MEASURED EXPERIMENT</p><h1>Two-level shell</h1>
+<p>A locked, registered rectangular envelope. Enter explicit millimetres. Both floors must share the same footprint. No stairs, rooms, roof, IFC or inferred construction.</p>
+<form><fieldset id="input"><legend>Measured dimensions</legend>
+<label>Length (mm)<input name="length" type="number" min="1800" max="30000" step="1" required></label>
+<label>Depth (mm)<input name="depth" type="number" min="1800" max="30000" step="1" required></label>
+<label>Wall thickness (mm)<input name="wall" type="number" min="80" max="500" step="1" required></label>
+<label>Lower slab (mm)<input name="slab0" type="number" min="80" max="600" step="1" required></label>
+<label>Lower wall height (mm)<input name="wall0" type="number" min="2100" max="4000" step="1" required></label>
+<label>Upper finished floor (mm)<input name="ffl1" type="number" min="1" max="6000" step="1" required></label>
+<label>Upper slab (mm)<input name="slab1" type="number" min="80" max="600" step="1" required></label>
+<label>Upper wall height (mm)<input name="wall1" type="number" min="2100" max="4000" step="1" required></label>
+</fieldset>
+<button type="submit">Review measurements</button><button id="example" type="button">Try synthetic example</button></form>
+<p id="status" role="status"></p>
+<section id="preview" hidden><h2>Level elevation preview</h2><p id="footprint"></p>
+<figure class="level-preview">
+  <svg id="elevation" viewBox="0 0 520 288" role="img" aria-labelledby="elevation-title">
+    <title id="elevation-title">Front elevation preview with lower and upper walls and slabs</title>
+    <g id="elevation-geometry"></g>
+  </svg>
+  <figcaption>Front elevation preview. Walls are blue; slabs are gray. Not a construction drawing.</figcaption>
+</figure>
+<table><thead><tr><th>Solid group</th><th>From (mm)</th><th>To (mm)</th></tr></thead><tbody></tbody></table><p id="saved">Review does not save a project.</p><button id="create" type="button">Create locked project</button><button id="cancel" type="button">Cancel review</button><a id="export" hidden>Download native STEP</a></section>
+</main></body></html>

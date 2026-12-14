@@ -204,6 +204,7 @@ async function reopen(){
     if(record.schema!=="measured_orthogonal_l_shell_v1"||record.revision!==1)throw Error("Unsupported saved model.");
     describe(record);showSource(record);mesh=triangles;planFrom(record.measurements);render();
     if(record.capabilities.step){el("step").href=prefix+path[1]+"/step";el("step").hidden=false;}
+    el("plan-dxf").href=prefix+path[1]+"/plan-dxf";el("plan-dxf-download").hidden=false;
     status("Revision 1 · Exterior locked · Read-only");
   }catch(error){status(error.message);}
 }

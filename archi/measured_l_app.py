@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 from measured_l_geometry import Refusal, shell, save_step
 import l_dxf_picker as picker
+from measured_l_plan_dxf import export_plan
 
 HERE=Path(__file__).resolve().parent
 from app import Handler as ArchiHandler, Server, InputError, mesh_data
@@ -139,11 +140,16 @@ class MeasuredHandler(ArchiHandler):
                     self.server.l_reviews[nonce]=(state[0],True)
                     return self.json(record,201 if is_new else 200)
             raise InputError("L-shell editing, restore and other operations are unsupported.")
-        match=re.fullmatch(r"/p/([0-9a-f]{32})/(model|mesh|step)",path)
+        match=re.fullmatch(r"/p/([0-9a-f]{32})/(model|mesh|step|plan-dxf)",path)
         if method=="GET" and match:
             pid,surface=match.groups()
             shapes,record=self.read_record(pid)
             if surface=="model": return self.json(record)
+            if surface=="plan-dxf":
+                try: art=export_plan(record)
+                except (ValueError,Refusal) as exc: raise InputError(str(exc)) from None
+                return self.send_bytes(art,"application/dxf",headers={
+                    "Content-Disposition":'attachment; filename="measured-l-shell-r1-plan.dxf"'})
             if surface=="mesh": return self.json(mesh_data(shapes))
             try:
                 step=save_step(shapes)
