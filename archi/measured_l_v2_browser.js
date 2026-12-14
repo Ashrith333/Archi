@@ -126,9 +126,10 @@ async function view(revision){
   el("state").dataset.revision=String(n);
   el("step").href=api+project+"/r/"+n+"/step";
   el("step").textContent="Download pinned revision "+n+" STEP";
-  el("dxf-row").hidden=n!==1;
-  el("dxf").href=api+project+"/r/1/plan-dxf";
-  el("dxf").textContent="Download pinned revision 1 plan DXF";
+  el("dxf-row").hidden=false;
+  el("dxf").href=api+project+"/r/"+n+(n===1?"/plan-dxf":"/derived-plan-dxf");
+  el("dxf").textContent=n===1?"Download pinned revision 1 plan DXF":
+    "Download plan DXF derived from revision "+n;
 }
 for(const [id,n] of [["show-r1",1],["show-r2",2],["show-r3",3],["show-latest",null]])el(id).onclick=()=>{
   if(draftPartition)return;

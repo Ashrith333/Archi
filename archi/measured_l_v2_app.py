@@ -15,6 +15,7 @@ from measured_l_app import MeasuredHandler, Server, PREFIX, encoded, reviewed, I
 from measured_l_geometry import Refusal
 from measured_l_v2_step_seal import sealed_step
 from measured_l_plan_dxf import export_plan
+from measured_l_v2_derived_plan import export_derived_plan
 from measured_l_interior_candidate import build, LAYER
 from measured_l_v2_store import Archive, bundle, unpack, hash_bytes
 import measured_u_v2_routes as patio
@@ -240,6 +241,16 @@ class V2Handler(MeasuredHandler):
             return super().dispatch(method)
         if method=="POST" and (m:=re.fullmatch(r"/p/([0-9a-f]{32})/interior/(propose|apply|cancel)",path)):
             return self.edit(*m.groups())
+        if method=="GET" and (derived:=re.fullmatch(r"/p/([0-9a-f]{32})/r/([23])/derived-plan-dxf",path)):
+            self.no_get_body()
+            pid,rev=derived.groups()
+            base,_,_,parent=self.read_r1(pid)
+            record,_,_,r2_hash=self.read_r2(pid,base,parent)
+            if rev=="3": record,_,_=self.read_r3(pid,base,record,r2_hash)
+            try: native=export_derived_plan(record)
+            except (ValueError,Refusal) as e: raise InputError(str(e)) from None
+            return self.send_bytes(native,"application/dxf",headers={
+                "Content-Disposition":f'attachment; filename="measured-l-v2-r{rev}-derived-plan.dxf"'})
         if method=="GET" and (m:=re.fullmatch(r"/p/([0-9a-f]{32})/(?:r/([123])/)?(model|mesh|step|plan-dxf|history)",path)):
             self.no_get_body()
             pid,revision,surface=m.groups()
