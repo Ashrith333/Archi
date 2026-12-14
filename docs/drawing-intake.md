@@ -128,3 +128,23 @@ The JSON review endpoints are `POST /api/dxf-shell/preview` and
 `slab_thickness_mm` from the exact inspected file and its
 `whole_mm_rectangles` list. Only the create request includes the returned
 `review_token`.
+
+### Renovating an existing shell
+
+Select **Lock exterior from the first revision** before Build model. For a
+supported rectangular shell, check the overall dimensions and exterior
+opening count against the drawing. Edit supported interior partitions only
+after checking the model. The lock is an editable Project rule, not a
+certification that all features in the source were reconstructed.
+
+The ordinary upload accepts multipart `lock_exterior=true`; omit the field
+to retain the source's normal policy. This option cannot turn off mandatory
+locks. In the two-page PDF width review, keep the same flag on preview and
+creation: the signed choice also binds protection. DXF inspection by itself
+still creates no project. A missing opening position or unitless tagged DXF
+is not permission to infer measurements.
+
+`tests/test_villa_protection.py` exercises synthetic PDF and DXF shells,
+including refusal of an exterior change, addition of an interior partition,
+and a fresh read of the saved geometry. It does not test arbitrary real
+villa plans, structural suitability or airflow.

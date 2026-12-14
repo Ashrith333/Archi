@@ -250,8 +250,9 @@ function updateExports(){
   const visible=shownLayers();
   const split=savedSplitView();
   const scoped=!split&&exportScope.value==="visible";
+  refreshPresentation();
   const offered=project.export_formats||FORMAT_FALLBACK;
-  const available=savedSixRoom()?offered.filter(name=>["step","glb","split-plan","split-plan-dxf"].includes(name)):offered;
+  const available=savedSixRoom()?offered.filter(name=>["step","glb","split-plan","split-plan-dxf","split-plan-a3"].includes(name)):offered;
   const framed=hasFrames();
   exportScope.disabled=split||!layerData.length;
   const planAvailable=split&&(!savedSixRoom()||available.includes("split-plan"));
@@ -274,7 +275,7 @@ function updateExports(){
   splitA3.hidden=!hasA3;
   if(hasA3){
     splitA3.href=route("/export/split-plan-a3")+"?revision="+project.revision;
-    splitA3.download="archi-five-room-r"+project.revision+"-a3-1-50-measured-plan.pdf";
+    splitA3.download=(savedSixRoom()?"archi-six-room-r":"archi-five-room-r")+project.revision+"-a3-1-50-measured-plan.pdf";
   }else splitA3.removeAttribute("href");
   for(const format of ["step","3dm","glb","ifc","dxf","dxf-model","pdf","drawing-set","archi-snapshot"]){
     const fullOnly=["pdf","drawing-set","ifc","dxf","dxf-model","archi-snapshot"].includes(format);
@@ -288,8 +289,10 @@ function updateExports(){
     link.href=href;
   }
   if(savedSixRoom()){
-    $("export-details-text").textContent="STEP contains the saved solids. GLB is a viewer mesh. SVG is the saved native +1,000 mm plan.";
-    $("export-scope-note").textContent="Exports always include the entire six-room revision. No drawing sheets.";
+    $("export-details-text").textContent="STEP contains the saved solids. GLB is a viewer mesh. SVG is the saved native +1,000 mm plan."+
+      (hasDXF?" DXF is a 1:1 cut in millimetres.":"")+
+      (hasA3?" The A3 PDF is a single 1:50 concept plan. Print at actual size.":"");
+    $("export-scope-note").textContent=hasA3?"Exports cover the saved revision. The A3 plan is not a construction drawing.":"Exports always include the entire six-room revision. No drawing sheets.";
     return;
   }
   if(split){
@@ -437,6 +440,7 @@ function loadWorkspaceChrome(reset){
 function status(message,error=false){$("status").textContent=message;$("status").dataset.error=error;$("status").dataset.idle="false";}
 function setBusy(v){
   busy=v;$("upload-button").disabled=v;
+  $("protect-import").disabled=v||Boolean(pdfWidthReview);
   for(const button of document.querySelectorAll("[data-open-revision]"))button.disabled=v;
   $("return-latest").disabled=v;
   syncNorthSplit();
@@ -1156,6 +1160,7 @@ async function load(data){
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
   if(reset)orthogonalProject=null;
   project=data;
+  resetNorthMove();
   resetPickedInterior();
   clearUnderlayReview(false);
   $("underlay-file").value="";
@@ -1182,7 +1187,7 @@ async function load(data){
   const groupTip=canMoveCourtyardGroup(data)?"Move both windows on one wall together. ":"";
   const roofTip=canApplyRoomRoof(data)?"Add a concept roof over the rooms. ":"";
   const screenTip=canAddCourtScreen(data)?"Add one interior screen inside a named room. ":data.model.interior_screen?.passage?"Move the named screen passage. ":"";
-  $("edit-capability").textContent=savedSixRoom(data)?"Saved six-room revision. View or export the plan and 3D model. No further editing, restore, or drawing sheets.":split?"Five-room revision. Open Plan or 3D, or choose an earlier revision in History.":lineage?"Archived four-room revision. Plan, 3D and drawing sheets belong to this revision.":courtyard?(courtyardCanEdit(data)?(data.policy?.exterior_locked?
+  $("edit-capability").textContent=canMoveSixNorth(data)?"You opted into one North divider move. Preview it below.":savedSixRoom(data)?"Saved six-room revision. View or export the plan and 3D model. No further editing or restore.":split?"Five-room revision. Open Plan or 3D, or choose an earlier revision in History.":lineage?"Archived four-room revision. Plan, 3D and drawing sheets belong to this revision.":courtyard?(courtyardCanEdit(data)?(data.policy?.exterior_locked?
     screenTip+"Exterior stays locked. Review interior changes before saving. ":
     apertureTip+frameTip+glazingTip+groupTip+roofTip+screenTip+"You can also move the entrance. Review before saving. "):"")+
     (courtyardHasSheets(data)?"Ask for the drawing set to download sheets for the saved revision.":"Printable sheets aren’t available for this concept."):
@@ -1255,6 +1260,7 @@ async function load(data){
   const d=modelDimensions(data.model);
   $("dimensions").textContent=`${d.length} × ${d.depth} mm exterior · ${data.checks.solids} valid solids · ${(data.checks.volume_mm3/1e9).toFixed(4)} m³`;
   meshes=nextMeshes;
+  presentationSource={id:data.id,revision:data.revision,parts:meshes};
   canvas.dataset.ready=true;
   canvas.dataset.parts=meshes.length;
   $("empty-view").hidden=true;
@@ -1269,7 +1275,7 @@ async function load(data){
     else if(reset||viewerMode!=="model")switchViewer("plan");
   }else if(viewerMode==="plan")switchViewer("model");
   else if(viewerMode==="sheets")loadSheets(data);
-  status(savedSixRoom(data)?"Saved six-room revision · exterior and open court unchanged. View or export only.":split?(isHistorical(data)?`Viewing five-room revision ${data.revision} (read-only). Return to the latest revision to check supported edits.`:"Saved five-room revision · exterior and open court unchanged."):isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${editMmFormat.format(op.from_mm)} → ${editMmFormat.format(op.to_mm)} mm. Revision validated.`:
+  status(canMoveSixNorth(data)?"Six rooms saved · one North divider move available.":savedSixRoom(data)?"Saved six-room revision · exterior and open court unchanged. View or export only.":split?(isHistorical(data)?`Viewing five-room revision ${data.revision} (read-only). Return to the latest revision to check supported edits.`:"Saved five-room revision · exterior and open court unchanged."):isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${editMmFormat.format(op.from_mm)} → ${editMmFormat.format(op.to_mm)} mm. Revision validated.`:
     op.type==="door_aperture_add"?`Saved concept door opening ${op.aperture.id}. Only the ${op.aperture.wall} wall changed.`:
     op.type==="window_aperture_add"?`Saved unfilled window opening ${op.aperture.id}. Only the ${op.aperture.wall} wall changed.`:
     op.type==="courtyard_entry_relocate"?`Entrance moved from ${op.from_side} to ${op.to_side}. Rooms and canopy unchanged.`:
@@ -1294,6 +1300,8 @@ async function load(data){
     op.type==="design_context_update"?"Project brief saved. Geometry unchanged.":
     ["partition_add","partition_doorway_move","partition_remove"].includes(op.type)?
       "Interior change validated. Exterior unchanged.":
+    op.type==="import"&&data.policy?.exterior_locked&&["pdf","dxf","ifc"].includes(data.source?.kind)&&Number.isFinite(data.model.length)&&Number.isFinite(data.model.depth)&&Array.isArray(data.model.openings)?
+      `Exterior locked · ${briefFormat.format(data.model.length)} × ${briefFormat.format(data.model.depth)} mm · ${data.model.openings.length} exterior openings. Check the shell before editing interiors.`:
     `Model built and validated. ${data.planner}.`);
 }
 function action(form,message,fn){
@@ -1344,6 +1352,7 @@ function pdfWidthSay(message,error=false){
 function syncPdfWidthControls(){
   const r=pdfWidthReview;
   $("upload-button").disabled=busy||Boolean(r);
+  $("protect-import").disabled=busy||Boolean(r);
   $("pdf-width-discover").hidden=Boolean(r?.choices);
   $("pdf-width-discover").disabled=busy||!r;
   $("pdf-width-choices").hidden=!r?.choices;
@@ -1369,6 +1378,7 @@ function pdfWidthState(r,epoch){
 function pdfWidthForm(r,{page=false,apply=false}={}){
   const body=new FormData();
   body.set("pdf",r.file);
+  if($("protect-import").checked)body.set("lock_exterior","true");
   if(page)body.set("pdf_width_page",String(r.page));
   if(apply)body.set("review_token",r.preview.review_token);
   return body;
@@ -1674,7 +1684,11 @@ $("inspect-dxf-button").addEventListener("click",async()=>{
   }finally{setBusy(false);}
 });
 $("pdf-file").addEventListener("change",resetResolution);
+$("protect-import").addEventListener("change",()=>{
+  $("protect-import-note").hidden=!$("protect-import").checked;
+});
 action("upload-form","Reading drawings and building solids…",body=>{
+  if($("protect-import").checked)body.set("lock_exterior","true");
   const file=body.get("pdf");
   const ext=file?.name?.match(/\.(dxf|ifc)$/i)?.[1].toLowerCase();
   sourceTitle=file?.name?.replace(/\.(?:pdf|dxf|ifc)$/i,"").replaceAll("_"," ")||"Drawing project";
@@ -2564,9 +2578,13 @@ const sixSave=$("six-room-save-controls"), sixPrepare=$("six-room-prepare"), six
   sixAck=$("six-room-ack"), sixApply=$("six-room-apply"), sixCancel=$("six-room-cancel");
 let sixSerial=0,sixPending=false,sixPreview=null,sixApproval=null,sixAttempt=null;
 const sixApprovalPattern=/^[a-f0-9]{112}$/;
-const sixSaveURL=(id,action)=>`/api/projects/${id}/six-room-save/${action}`;
+const northDemo=new URLSearchParams(globalThis.location?.search||"").get("sixNorth")==="1";
+const enrollNorth=$("six-north-enroll"), originalScope=$("six-room-scope").textContent;
+$("six-north-enroll-label").hidden=!northDemo;
+enrollNorth.checked=false;
+const sixSaveURL=(id,action,opt)=>`/api/projects/${id}/${opt?"six-room-opt-in":"six-room-save"}/${action}`;
 function revokeSixApproval(record){
-  return send(sixSaveURL(record.id,"cancel"),{approval:record.approval});
+  return send(sixSaveURL(record.id,"cancel",record.opt),{approval:record.approval});
 }
 function sixSaveEligible(){
   return Boolean(sixPreview&&sixPreview.active===project&&sixAllowed()&&sixPanel.open&&
@@ -2597,6 +2615,10 @@ function syncSix(){
   sixClear.hidden=sixResult.hidden;
   sixClear.disabled=busy||Boolean(sixAttempt);
   sixSave.hidden=!sixSaveEligible();
+  $("six-north-enroll-label").hidden=!northDemo||!project?.project_features?.six_room_opt_in;
+  enrollNorth.disabled=Boolean(sixAttempt||sixApproval||busy);
+  $("six-room-scope").textContent=sixApproval?.opt?
+    "Save this exact plan with one future North divider move. That move needs a new preview and confirmation. No other edits or restore.":originalScope;
   sixConfirm.hidden=!sixApproval;
   sixPrepare.hidden=Boolean(sixApproval);
   sixPrepare.disabled=sixSave.hidden||busy||Boolean(sixAttempt);
@@ -2605,6 +2627,7 @@ function syncSix(){
   sixCancel.disabled=sixAck.disabled||!sixApproval;
 }
 function resetSixResult(){
+  enrollNorth.checked=false;
   const oldApproval=sixApproval;
   sixSerial++;sixPending=false;sixPreview=null;sixApproval=null;sixAttempt=null;sixAck.checked=false;
   if(oldApproval&&!oldApproval.applying) revokeSixApproval(oldApproval).catch(()=>{});
@@ -2682,14 +2705,14 @@ sixClear.addEventListener("click",()=>{resetSixResult();syncSix();sixSay("Previe
 sixAck.addEventListener("change",syncSix);
 sixPrepare.addEventListener("click",async()=>{
   if(!sixSaveEligible()||busy||sixAttempt||sixApproval)return;
-  const record={preview:sixPreview,serial:sixSerial,id:project.id};
+  const record={preview:sixPreview,serial:sixSerial,id:project.id,opt:northDemo&&project.project_features?.six_room_opt_in===true&&enrollNorth.checked};
   const draft=structuredClone({north:sixPreview.north.draft,west:sixPreview.west.draft});
   sixAttempt=record;syncSix();sixSay("Preparing a separate Save review…");
   try{
-    const offer=await send(sixSaveURL(record.id,"prepare"),draft);
+    const offer=await send(sixSaveURL(record.id,"prepare",record.opt),draft);
     const approval=typeof offer.approval==="string"&&sixApprovalPattern.test(offer.approval)?offer.approval:null;
     const valid=approval&&offer.kind==="six_room_signed_review"&&offer.committed===false&&offer.project_id===record.id&&
-      offer.base_revision===record.preview.active.revision&&offer.scope==="terminal_view_export_only"&&
+      offer.base_revision===record.preview.active.revision&&offer.scope===(record.opt?"one_reviewed_north_move_available":"terminal_view_export_only")&&
       Array.isArray(offer.rooms)&&offer.rooms.length===6&&record.preview.rooms.every((room,i)=>
         room.id===offer.rooms[i]?.id&&room.name===offer.rooms[i]?.name);
     if(!valid||!sixStillActive(record)){
@@ -2718,8 +2741,8 @@ sixApply.addEventListener("click",async()=>{
   record.applying=true;sixAttempt=record;
   setBusy(true);syncSix();sixSay("Saving this reviewed six-room revision…");
   try{
-    const next=await send(sixSaveURL(record.id,"apply"),{
-      draft:record.draft,approval:record.approval,acknowledge_composite_view_export_only:true
+    const next=await send(sixSaveURL(record.id,"apply",record.opt),{
+      draft:record.draft,approval:record.approval,[record.opt?"approve_six_room_with_one_north_edit":"acknowledge_composite_view_export_only"]:true
     });
     if(!savedSixRoom(next)||next.id!==record.id||next.revision!==record.preview.active.revision+1)
       throw Error("The saved revision could not be verified.");
@@ -2730,6 +2753,83 @@ sixApply.addEventListener("click",async()=>{
     }
   }finally{if(sixAttempt===record)sixAttempt=null;setBusy(false);syncSix();}
 });
+
+// Private static overlay. Requires explicit demo URL and both local server flags.
+// The browser never decides whether the saved project can actually be edited.
+const moveSixPanel=$("six-north-panel"),moveSixInput=$("six-north-mm"),moveSixPreview=$("six-north-preview"),
+  moveSixCommit=$("six-north-commit"),moveSixDiscard=$("six-north-discard"),moveSixText=$("six-north-change");
+let reviewedNorth=null,northRun=0;
+function canMoveSixNorth(view){
+  return northDemo&&view?.project_features?.six_room_north_move===true&&savedSixRoom(view)&&!isHistorical(view)&&view.revision===view.latest_revision&&
+    view.model?.schema==="courtyard-six-one-north-eligible.v1"&&view.operation?.type==="consent_one_north_move";
+}
+const northEndpoint=(view,action)=>`/api/projects/${view.id}/six-room-north/${action}`;
+function discardMoveSix(){
+  const old=reviewedNorth;
+  reviewedNorth=null;northRun++;
+  moveSixText.textContent="";
+  moveSixDiscard.hidden=moveSixCommit.hidden=true;
+  if(old)send(northEndpoint(old.view,"cancel"),{approval:old.approval}).catch(()=>{});
+}
+function resetNorthMove(){
+  discardMoveSix();
+  moveSixPanel.hidden=!canMoveSixNorth(project);
+  moveSixPanel.open=false;
+  moveSixInput.value="";
+  moveSixPreview.disabled=moveSixInput.disabled=false;
+}
+moveSixInput.addEventListener("input",discardMoveSix);
+moveSixDiscard.onclick=()=>{discardMoveSix();moveSixInput.focus();};
+moveSixPanel.ontoggle=()=>{if(!moveSixPanel.open&&!moveSixInput.disabled)discardMoveSix();};
+moveSixPreview.onclick=async()=>{
+  if(busy||!canMoveSixNorth(project)||moveSixPreview.disabled)return;
+  discardMoveSix();
+  const dx=moveSixInput.valueAsNumber;
+  if(!Number.isInteger(dx)||!dx||!moveSixInput.checkValidity()){
+    moveSixText.textContent="Enter a nonzero whole number in millimetres.";moveSixInput.focus();return;
+  }
+  const view=project,run=northRun;
+  const draft={base_revision:view.revision,divider:"room_divider_north_split",delta_x_mm:dx};
+  moveSixPreview.disabled=moveSixInput.disabled=true;
+  moveSixText.textContent="Checking room widths and fixed openings…";
+  try{
+    const result=await send(northEndpoint(view,"prepare"),draft);
+    const {approval,receipt:r}=result;
+    if(run!==northRun||view!==project||!moveSixPanel.open){
+      if(sixApprovalPattern.test(approval))send(northEndpoint(view,"cancel"),{approval}).catch(()=>{});
+      return;
+    }
+    if(result.kind!=="six_room_signed_review"||result.scope!=="final_north_move_view_export_only"||
+       result.committed!==false||result.project_id!==view.id||result.base_revision!==view.revision||
+       !sixApprovalPattern.test(approval)||r?.divider!==draft.divider||r.delta_x_mm!==dx||
+       r.unchanged_native_bodies!==21||Object.keys(r.door_access).length!==4||
+       r.after_mm[0]-r.before_mm[0]!==dx)throw Error("The preview did not match this move.");
+    const areas=result.rooms.filter(x=>["room_north_west","room_north_east"].includes(x.id))
+      .map(x=>x.name+": "+(x.area_mm2/1e6).toFixed(2)+" m²");
+    if(areas.length!==2)throw Error("Missing measured North rooms.");
+    moveSixText.textContent=`R${view.revision} · ${Math.abs(dx)} mm ${dx>0?"east":"west"}. North divider left edge: ${r.before_mm[0]} → ${r.after_mm[0]} mm. ${areas.join(" · ")}. Four openings retained. Saving ends editing.`;
+    reviewedNorth={view,draft,approval};
+    moveSixDiscard.hidden=moveSixCommit.hidden=false;
+    moveSixCommit.focus();
+  }catch(error){if(run===northRun)moveSixText.textContent=error.message;}
+  finally{if(run===northRun)moveSixPreview.disabled=moveSixInput.disabled=false;}
+};
+moveSixCommit.onclick=async()=>{
+  const review=reviewedNorth;
+  if(!review||busy||review.view!==project||!canMoveSixNorth(project)||
+     review.draft.delta_x_mm!==moveSixInput.valueAsNumber)return;
+  const {view,draft,approval}=review;
+  reviewedNorth=null;
+  discardMoveSix();setBusy(true);moveSixPreview.disabled=moveSixInput.disabled=true;
+  moveSixText.textContent="Saving the reviewed move…";
+  try{
+    const next=await send(northEndpoint(view,"apply"),{draft,approval,approve_exact_north_move:true});
+    if(next.id!==view.id||next.revision!==view.revision+1||next.model?.schema!=="courtyard-six-one-north-complete.v1")
+      throw Error("The save result could not be verified.");
+    if(project===view)await load(next);
+  }catch(error){if(project===view)moveSixText.textContent=error.message+" Reopen the project before retrying.";}
+  finally{setBusy(false);}
+};
 
 const northSplit=$("north-split"), northSplitForm=$("north-split-form");
 const northSplitStatus=$("north-split-status"), northSplitResult=$("north-split-result");
@@ -4379,7 +4479,58 @@ function contextSay(message,error=false){
   const node=$("context-feedback");
   node.hidden=!message;node.textContent=message;node.dataset.error=String(error);
 }
+const factScopes=["plot","footprint"];
+function showFactSize(scope){
+  const prefix="fact-"+scope;
+  const active=Boolean($(prefix).value);
+  $(prefix+"-fields").hidden=!active;
+  for(const key of ["width","depth","unit"]){
+    const input=$(prefix+"-"+key);
+    input.disabled=!active;
+    input.required=active;
+  }
+}
+for(const scope of factScopes){
+  $("fact-"+scope).addEventListener("change",()=>showFactSize(scope));
+}
+const factSentence=$("fact-sentence"), factFeedback=$("fact-feedback");
+function factMessage(message){
+  factFeedback.hidden=!message;
+  factFeedback.textContent=message;
+}
+factSentence.addEventListener("keydown",event=>{
+  if(event.key==="Enter"&&!event.isComposing){event.preventDefault();$("fact-check").click();}
+});
+factSentence.addEventListener("input",()=>factMessage(""));
+$("fact-check").addEventListener("click",async()=>{
+  if(busy||!project||isHistorical(project))return;
+  const brief=factSentence.value.trim().replace(/[.]$/,""), active=project;
+  if(!brief){factMessage("Try “Plot about 80 by 70 ft”.");return;}
+  setBusy(true);
+  try{
+    const review=await send("/api/brief/intake",{brief});
+    if(project!==active)return;
+    const row=review.facts?.[0], size=row?.value, dims=size?.dimensions;
+    if(review.committed!==false||review.facts?.length!==1||!factScopes.includes(row.kind)||
+       row.provenance?.text!==brief||review.conflicts.length||Object.keys(review.ambiguities).length||
+       dims?.length!==2||dims[0].unit!==dims[1].unit){
+      factMessage("Use one plot or footprint size, in a single unit. Nothing filled or saved.");
+      return;
+    }
+    const prefix="fact-"+row.kind;
+    $(prefix).value=size.approximate?"approximate":"stated";
+    $(prefix+"-width").value=dims[0].number;
+    $(prefix+"-depth").value=dims[1].number;
+    $(prefix+"-unit").value=dims[0].unit;
+    showFactSize(row.kind);
+    factSentence.value="";
+    factMessage("Check the "+row.kind+" fields below. Nothing saved yet.");
+  }catch(error){if(project===active)factMessage(error.message);}
+  finally{setBusy(false);}
+});
 function updateContext(){
+  factSentence.value="";
+  factMessage("");
   $("saved-snapshot-note").hidden=project?.snapshot_provenance?.basis!=="transferred_unverified";
   $("saved-snapshot-note").textContent="Imported from an Archi copy. Transferred design context is unverified; confirm it before relying on it.";
   const measured=project?.authoring_provenance;
@@ -4390,6 +4541,16 @@ function updateContext(){
   savedReview.hidden=!Array.isArray(review?.choices);
   showShortSummary(savedReview,review);
   const data=project?.design_context||{};
+  for(const scope of factScopes){
+    const size=data[scope],prefix="fact-"+scope;
+    $(prefix).value=size?(size.approximate?"approximate":"stated"):"";
+    for(const key of ["width","depth","unit"])$(prefix+"-"+key).value=size?.[key]??"";
+    showFactSize(scope);
+  }
+  $("fact-sizes").querySelector("summary").textContent=factScopes.map(scope=>{
+    const size=data[scope];
+    return scope[0].toUpperCase()+scope.slice(1)+(size?` ${size.approximate?"≈ ":""}${size.width} × ${size.depth} ${size.unit}`:"");
+  }).join(" · ");
   $("context-approach").value=data.approach_side||"";
   $("context-basis").value=data.approach_basis||"unknown";
   $("context-occupants").value=data.occupants??"";
@@ -4413,10 +4574,22 @@ $("context-basis").addEventListener("change",()=>{
 });
 $("context-form").addEventListener("submit",async e=>{
   e.preventDefault();if(busy||!project||isHistorical(project))return;
+  if(factSentence.value.trim()){
+    $("fact-sizes").open=true;
+    factMessage("Check or clear this sentence before saving.");
+    factSentence.focus();
+    return;
+  }
   const people=$("context-occupants").value;
   const context={approach_side:$("context-approach").value||null,approach_basis:$("context-basis").value,
     occupants:people===""?null:Number(people),measurement_basis:$("context-measurements").value};
   clearChatProposal();
+  for(const scope of factScopes){
+    const prefix="fact-"+scope,status=$(prefix).value;
+    if(status)context[scope]={approximate:status==="approximate",width:$(prefix+"-width").value.trim(),
+      depth:$(prefix+"-depth").value.trim(),unit:$(prefix+"-unit").value};
+    else if(project.design_context?.[scope])context[scope]=null;
+  }
   setBusy(true);contextSay("Saving the project brief…");
   try{
     await load(await send(route("/context"),{revision:project.revision,context}));
@@ -5312,3 +5485,118 @@ ncForm.addEventListener("submit",async event=>{
   }catch(e){if(ncCurrent(active,serial))ncSay(e.message);}
   finally{if(ncCurrent(active,serial)){ncPending=false;syncNorthChat();}}
 });
+
+// Presentation raster: only the selected revision's saved triangle mesh, never the viewport.
+function presentationParts(source,active,current,filter){
+  if(!source||source.id!==active?.id||source.revision!==active.revision||source.parts!==current)
+    throw Error("Select a saved revision before exporting.");
+  const parts=filter?current.filter(p=>filter.has(layerId(p))):current;
+  if(!parts.length)throw Error("Show a layer or choose Entire model.");
+  return parts;
+}
+function rasterPresentation(parts,angle,tone,w,h){
+  const yaw=({se:-1,sw:1,ne:-3,nw:3,above:0})[angle]*Math.PI/4;
+  const c=Math.cos(yaw),s=Math.sin(yaw),pitch=angle==="above"?Math.PI/2:.62;
+  const v=Math.cos(pitch),t=Math.sin(pitch);
+  let left=Infinity,right=-Infinity,low=Infinity,high=-Infinity;
+  const projected=parts.map(part=>part.vertices.map(([x,y,z])=>{
+    const flat=x*s+y*c,px=x*c-y*s,py=-z*v-flat*t;
+    left=Math.min(left,px);right=Math.max(right,px);
+    low=Math.min(low,py);high=Math.max(high,py);
+    return [px,py,flat*v-z*t];
+  }));
+  const scale=.86*Math.min(w/(right-left),h/(high-low));
+  if(!Number.isFinite(scale)||scale<=0)throw Error("Unable to frame saved geometry.");
+  for(const vertices of projected)for(const p of vertices){
+    p[0]=(p[0]-(left+right)/2)*scale+w/2;
+    p[1]=(p[1]-(low+high)/2)*scale+h/2;
+  }
+  const pixels=new Uint8ClampedArray(w*h*4),depth=new Float64Array(w*h).fill(Infinity);
+  const warm=tone==="warm",paper=warm?[250,246,237]:[244,246,247];
+  for(let i=0;i<w*h;i++){
+    pixels[i*4]=paper[0];pixels[i*4+1]=paper[1];pixels[i*4+2]=paper[2];pixels[i*4+3]=255;
+  }
+  let painted=false;
+  parts.forEach((part,k)=>{
+    const id=layerId(part),verts=projected[k];
+    const material=isGlazingLayer(id)?[115,159,170]:isFrameLayer(id)?[136,94,66]:
+      isRoomRoofLayer(id)||id.includes("canopy")?(warm?[197,132,95]:[139,157,165]):
+      id.includes("slab")?(warm?[190,172,150]:[167,178,182]):warm?[242,212,172]:[231,233,234];
+    for(const tri of part.triangles){
+      const [a,b,d]=tri.map(j=>verts[j]);
+      const bx=b[0]-a[0],by=b[1]-a[1],dx=d[0]-a[0],dy=d[1]-a[1],det=bx*dy-by*dx;
+      if(Math.abs(det)<1e-9)continue;
+      const [A,B,C]=tri.map(j=>part.vertices[j]);
+      const u=B.map((n,j)=>n-A[j]),r=C.map((n,j)=>n-A[j]);
+      const nx=u[1]*r[2]-u[2]*r[1],ny=u[2]*r[0]-u[0]*r[2],nz=u[0]*r[1]-u[1]*r[0];
+      const factor=.59+.41*Math.abs(.48*nx-.23*ny+.84*nz)/Math.hypot(nx,ny,nz);
+      const color=material.map(n=>Math.round(n*factor));
+      const x0=Math.floor(Math.min(a[0],b[0],d[0])),x1=Math.ceil(Math.max(a[0],b[0],d[0]));
+      const y0=Math.floor(Math.min(a[1],b[1],d[1])),y1=Math.ceil(Math.max(a[1],b[1],d[1]));
+      for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+        const X=x+.5-a[0],Y=y+.5-a[1],m=(X*dy-Y*dx)/det,n=(Y*bx-X*by)/det;
+        if(m< -1e-8||n< -1e-8||m+n>1.00000001)continue;
+        const z=a[2]+m*(b[2]-a[2])+n*(d[2]-a[2]),i=y*w+x;
+        if(z>=depth[i])continue;
+        depth[i]=z;painted=true;
+        pixels[i*4]=color[0];pixels[i*4+1]=color[1];pixels[i*4+2]=color[2];
+      }
+    }
+  });
+  if(!painted)throw Error("Try a different view for these layers.");
+  return pixels;
+}
+// End presentation raster
+let presentationSource=null,presentationStamp=null;
+const presentation=$("presentation"),presentationPreview=$("presentation-preview");
+const presentationAngle=$("presentation-angle"),presentationTone=$("presentation-tone");
+const presentationSave=$("presentation-save"),presentationNote=$("presentation-note");
+const presentationBound=Boolean(presentation&&presentationPreview&&presentationAngle&&presentationTone&&presentationSave&&presentationNote);
+function presentationSettings(){
+  const scoped=!savedSplitView()&&exportScope.value==="visible";
+  const filter=scoped?new Set(shownLayers()):null;
+  const parts=presentationParts(presentationSource,project,meshes,filter);
+  const angle=presentationAngle.value,tone=presentationTone.value;
+  const stamp=JSON.stringify([project.id,project.revision,angle,tone,filter?[...filter]:null]);
+  return {stamp,angle,tone,parts,scoped};
+}
+function refreshPresentation(){
+  if(!presentationBound)return;
+  presentation.hidden=!presentationSource;
+  presentationSave.disabled=true;
+  presentationPreview.hidden=true;
+  presentationStamp=null;
+  if(!presentation.open||!presentationSource)return;
+  try{
+    const {stamp,angle,tone,parts,scoped}=presentationSettings();
+    if(typeof presentationPreview.getContext!=="function"||typeof presentationPreview.toDataURL!=="function"||
+       typeof ImageData!=="function"||!presentationPreview.getContext("2d"))
+      throw Error("PNG preview unavailable here. Use the saved geometry exports instead.");
+    const w=1920,h=1200;
+    const pixels=rasterPresentation(parts,angle,tone,w,h);
+    presentationPreview.width=w;presentationPreview.height=h;
+    presentationPreview.getContext("2d").putImageData(new ImageData(pixels,w,h),0,0);
+    presentationPreview.hidden=false;
+    presentationNote.textContent="Revision "+project.revision+" · "+(scoped?"Visible layers":"Entire model");
+    presentationStamp=stamp;presentationSave.disabled=false;
+  }catch(err){presentationNote.textContent=err.message;}
+}
+if(presentationBound){
+  presentation.addEventListener("toggle",refreshPresentation);
+  presentationAngle.addEventListener("change",refreshPresentation);
+  presentationTone.addEventListener("change",refreshPresentation);
+  presentationSave.addEventListener("click",()=>{
+    try{
+      const {stamp,angle,tone,scoped}=presentationSettings();
+      if(!presentation.open||stamp!==presentationStamp||busy){
+        presentationNote.textContent="Wait for the revision to load and reopen the preview.";return;
+      }
+      const link=document.createElement("a");
+      link.download="archi-"+String(project.id).replace(/[^A-Za-z0-9_-]/g,"_")+"-r"+project.revision+
+        "-"+angle+"-"+tone+(scoped?"-visible":"-all")+".png";
+      link.href=presentationPreview.toDataURL("image/png");
+      if(!link.href.startsWith("data:image/png;base64,"))throw Error("PNG export unavailable.");
+      link.click();
+    }catch(err){presentationNote.textContent=err.message;}
+  });
+}

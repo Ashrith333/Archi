@@ -19,13 +19,32 @@ from north_split_save import fsync_dir, write_sync
 from north_split_store import ASSETS, digest, parsed, raw
 from project_library import _MAX_ENTRIES, _ASSET_LIMITS, _current, _directory, _read_regular, _root
 from six_room_preview import audit, compose
-from stage_assets import artifacts
+from stage_assets import artifacts, reopen_checked
+from six_north_move import move
 
 FORMAT="archi-north-west-composite-save:v1"
 PROFILE="courtyard-north-west-six-room.v1"
 OP="courtyard_north_west_composite_save"
 DOMAIN="archi-approval:north-west-composite-save:view-export-only:v1"
 ACK="acknowledge_composite_view_export_only"
+OPT="archi-six-consent-one-north:v1"
+MOVED="archi-six-completed-one-north:v1"
+SCHEMAS={FORMAT:PROFILE,OPT:"courtyard-six-one-north-eligible.v1",MOVED:"courtyard-six-one-north-complete.v1"}
+OPS={FORMAT:OP,OPT:"consent_one_north_move",MOVED:"translate_six_north_divider"}
+ACKS={FORMAT:ACK,OPT:"approve_six_room_with_one_north_edit",MOVED:"approve_exact_north_move"}
+SCOPES={FORMAT:"terminal_view_export_only",OPT:"one_reviewed_north_move_available",MOVED:"final_north_move_view_export_only"}
+
+def derive(base,prior,request,fmt):
+    if fmt!=MOVED:
+        graph,bodies,previous=preflight(base,request)
+        return graph,bodies,previous,None
+    try:
+        graph,bodies,previous,receipt=move(base,*preflight(base,prior["request"]),request,prior["revision"])
+        graph["base"]={"revision":prior["revision"],"sha256":digest(json_bytes(prior))}
+        return graph,bodies,previous,receipt
+    except (ValueError,TypeError,KeyError,RuntimeError) as exc:
+        raise InputError(str(exc)) from exc
+
 KEYS={"format","id","revision","previous","operation","request","model","source","policy","assets"}
 ASSET_NAMES={**ASSETS}
 REVIEW_PATTERN=re.compile(r"[0-9a-f]{112}")
@@ -50,8 +69,8 @@ def preflight(parent,request):
         raise InputError("The independently measured wings do not combine on this source.") from e
     return graph,bodies,prior
 
-def sealed_model(graph):
-    return {**graph,"schema":PROFILE}
+def sealed_model(graph,fmt=FORMAT):
+    return {**graph,"schema":SCHEMAS[fmt]}
 
 class CompositeRegistry(Registry):
     """Strict V1 prefix followed by at most one terminal composite."""
@@ -59,30 +78,36 @@ class CompositeRegistry(Registry):
     def _entry(self,project,n):
         blob,_=raw(project,n)
         record=parsed(blob)
-        if self.saved is not None:
+        fmt=record.get("format")
+        if self.saved is not None and fmt!=MOVED:
             raise LineageError("A composite revision is terminal; successors are not supported.")
         if "format" not in record:
             old=super()._entry(project,n)
             if old.stage!="legacy":raise LineageError("Unexpected composite predecessor.")
             return old
-        if (record.get("format")!=FORMAT or set(record)!=KEYS or record["id"]!=self.pid
+        if (type(fmt) is not str or fmt not in SCHEMAS or set(record)!=KEYS or record["id"]!=self.pid
             or not strict_int(record["revision"],n) or n<2 or len(self._entries)!=n-1):
             raise LineageError("Invalid terminal composite record.")
         prior=self._entries[-1]
-        if (prior.stage!="legacy" or not matching_ref(record["previous"],n-1,prior.raw)
+        if fmt==MOVED:
+            if n<3 or prior.doc.get("format")!=OPT:raise LineageError("No opted-in North source.")
+            installed(project,n-1,prior.doc)
+        elif prior.stage!="legacy":raise LineageError("Expected locked four-room source.")
+        if (not matching_ref(record["previous"],n-1,prior.raw)
             or record["policy"]!={"exterior_locked":True} or record["policy"]!=prior.doc["policy"]
             or record["source"]!=prior.doc["source"]
-            or record["operation"]!={"type":OP,"base_revision":n-1}):
+            or record["operation"]!={"type":OPS[fmt],"base_revision":n-1}):
             raise LineageError("Composite lineage does not match its locked predecessor.")
         seals(record,ASSET_NAMES)
         try:
-            graph,_,_=preflight(prior.doc,record["request"])
+            base=self._entries[-2].doc if fmt==MOVED else prior.doc
+            graph,_,_,_=derive(base,prior.doc,record["request"],fmt)
         except (InputError,TypeError,ValueError,KeyError) as e:
             raise LineageError("Cannot derive the exact saved composite.") from e
-        if json_bytes(sealed_model(graph))!=json_bytes(record["model"]):
+        if json_bytes(sealed_model(graph,fmt))!=json_bytes(record["model"]):
             raise LineageError("Saved composite graph differs from the checked measurements.")
         self.saved=n
-        return Entry(blob,PROFILE,"composite",record,record["assets"])
+        return Entry(blob,SCHEMAS[fmt],"composite",record,record["assets"])
 
     def asset(self,n,name):
         item=self._at(n); limits=ASSET_NAMES if item.stage=="composite" else _ASSET_LIMITS
@@ -115,10 +140,11 @@ class Record:
 
 class Leases:
     """Ephemeral and bounded. All callers use the same application lock."""
-    def __init__(self):
+    def __init__(self,fmt=FORMAT):
+        self.fmt=fmt
         self.key=secrets.token_bytes(32); self.rows={}
     def mac(self,nonce,r):
-        return hmac.digest(self.key,json_bytes([DOMAIN,nonce,r.pid,r.before,r.packet.hex(),r.shape]),"sha256").hex()
+        return hmac.digest(self.key,json_bytes([DOMAIN,self.fmt,nonce,r.pid,r.before,r.packet.hex(),r.shape]),"sha256").hex()
     def open(self,pid,before,request,model):
         now=monotonic()
         for k in tuple(self.rows):
@@ -147,16 +173,38 @@ class Leases:
             raise InputError("Composite approval no longer matches this source or draft.")
         return record
 
+def eligible(root,pid,fmt):
+    if fmt!=MOVED:
+        r=legacy_source(root,pid)
+        if fmt==OPT and r.latest+2>_MAX_ENTRIES:raise InputError("Insufficient revision capacity.")
+        return r
+    r=exact_registry(root,pid)
+    if r.read().get("format")!=OPT or r.latest>=_MAX_ENTRIES:
+        raise InputError("Only a newly opted-in six-room revision permits one North move.")
+    with _root(root) as store,_directory(pid,store) as project:
+        if exists(project,PENDING_PATH):raise InputError("Reopen after recovery.")
+        installed(project,r.latest,r.read())
+    return r
+
+def measured(r,safe,fmt):
+    head=r.read()
+    base=r.read(r.latest-1) if fmt==MOVED else head
+    if fmt==MOVED:
+        _,bodies,_=preflight(base,head["request"])
+        reopen_checked(r.asset(r.latest,"model.step"),bodies)
+    graph,bodies,previous,receipt=derive(base,head,safe,fmt)
+    return base,graph,bodies,previous,receipt or audit(graph,bodies,previous,base["model"])
+
 def prepare(root,pid,request,lock,leases):
     safe=deepcopy(request)
+    fmt=leases.fmt
     with lock:
-        current=legacy_source(root,pid)
-        head=current.read(); graph,bodies,previous=preflight(head,safe)
-        receipt=audit(graph,bodies,previous,head["model"])
-        if legacy_source(root,pid).head_ref!=current.head_ref:raise InputError("Current source changed.")
-        token=leases.open(pid,current.head_ref,safe,sealed_model(graph))
+        current=eligible(root,pid,fmt)
+        _,graph,_,_,receipt=measured(current,safe,fmt)
+        if eligible(root,pid,fmt).head_ref!=current.head_ref:raise InputError("Current source changed.")
+        token=leases.open(pid,current.head_ref,safe,sealed_model(graph,fmt))
     return {"kind":"six_room_signed_review","committed":False,"project_id":pid,"base_revision":current.latest,
-            "rooms":graph["rooms"],"approval":token,"receipt":receipt,"scope":"terminal_view_export_only"}
+            "rooms":graph["rooms"],"approval":token,"receipt":receipt,"scope":SCOPES[fmt]}
 
 def cancel(pid,token,lock,leases):
     with lock: leases.cancel(token,pid)
@@ -173,22 +221,24 @@ def installed(project,n,record):
 
 def apply(root,pid,body,lock,leases,*,interrupt=None):
     """Contract: only the single app-owned writable store service may call this."""
-    if type(body) is not dict or set(body)!={"draft","approval",ACK} or body[ACK] is not True:
-        raise InputError("Explicitly approve this composite view/export-only revision.")
+    fmt=leases.fmt
+    ack=ACKS[fmt]
+    if type(body) is not dict or set(body)!={"draft","approval",ack} or body[ack] is not True:
+        raise InputError("Explicitly approve the exact reviewed revision and scope.")
     safe=deepcopy(body["draft"]); token=body["approval"]
     with lock:
         lease=leases.lookup(token,pid)
-        source=legacy_source(root,pid)
+        source=eligible(root,pid,fmt)
         if lease.before!=source.head_ref or lease.packet!=json_bytes(safe):
             raise InputError("Composite approval is stale or its draft changed.")
         n=source.latest+1; head=source.read()
-        graph,bodies,prior=preflight(head,safe)
-        model=sealed_model(graph)
+        head,graph,bodies,prior,_=measured(source,safe,fmt)
+        model=sealed_model(graph,fmt)
         leases.validate(token,pid,source.head_ref,safe,model)
         files,hashed,_=artifacts(graph,bodies,prior,head["model"],n)
-    record={"format":FORMAT,"id":pid,"revision":n,"previous":source.head_ref,"assets":hashed,
+    record={"format":fmt,"id":pid,"revision":n,"previous":source.head_ref,"assets":hashed,
             "policy":{"exterior_locked":True},"source":head["source"],"request":safe,"model":model,
-            "operation":{"type":OP,"base_revision":source.latest}}
+            "operation":{"type":OPS[fmt],"base_revision":source.latest}}
     data=json_bytes(record); after=ref(n,data)
     def cut(point):
         if point==interrupt:raise Interrupted(point)
@@ -200,7 +250,7 @@ def apply(root,pid,body,lock,leases,*,interrupt=None):
         fsync_dir(work)
         with lock,writer(root,pid) as project:
             recover_locked(project,pid,read=source_ref)
-            latest=legacy_source(root,pid)
+            latest=eligible(root,pid,fmt)
             if latest.head_ref!=source.head_ref or exists(project,f"revision-{n}"):
                 raise InputError("Composite source changed or is no longer eligible.")
             leases.validate(token,pid,latest.head_ref,safe,model)

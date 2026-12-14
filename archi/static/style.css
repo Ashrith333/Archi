@@ -273,3 +273,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #six-room-suggestion .six-suggest-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:6px}
 #six-suggest-measures{overflow-wrap:anywhere}
 #six-suggest-result button{margin-block:4px}
+
+#upload-form .protect-import{display:flex;align-items:center;gap:8px;cursor:pointer}
+#protect-import{width:16px;height:16px;margin:0;flex:none}
+
+#fact-sizes{margin:12px 0;font-size:12px}
+#fact-sizes summary{cursor:pointer;font-weight:600}
+.fact-size:not([hidden]){display:grid;grid-template-columns:1fr 1fr minmax(66px,.8fr);gap:5px}
+.fact-size>*{min-width:0;width:100%}
+
+#presentation{margin:10px 0;padding:10px;border:1px solid #d7dedb;border-radius:8px}
+#presentation summary{cursor:pointer;font-size:13px;font-weight:600}
+#presentation label{display:block;margin-top:8px}
+#presentation select,#presentation-save,#presentation-preview{width:100%;max-width:100%}
+#presentation-preview{height:auto;margin-top:10px;border-radius:4px}

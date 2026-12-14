@@ -36,7 +36,8 @@ def recorded_changes(first,second):
     first_brief,second_brief=map(context_for,(first,second))
     return {"exterior_locked":None if ext[0]==ext[1] else {"from":ext[0],"to":ext[1]},
             "added_locks":rows(new-old),"removed_locks":rows(old-new),
-            "brief_fields":sorted(key for key,value in first_brief.items() if second_brief[key]!=value)}
+            "brief_fields":sorted(key for key in first_brief.keys() | second_brief.keys()
+                                   if first_brief.get(key)!=second_brief.get(key))}
 
 
 def answer(pid,latest,first,second,native):

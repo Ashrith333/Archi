@@ -23,7 +23,7 @@ import rect_window_aperture
 from intent import incomplete_chat_move, is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, is_unspecified_courtyard_entry, is_courtyard_roof_request, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
 from partition import partition_layer_id, partition_profile, valid_partition_mark, valid_partition_door_mark
 from drawing_set import gallery, render_sheet_png, sheet_index
-from design_context import assumption_summary, context_for, open_checks, validate_context
+from design_context import assumption_summary, context_for, open_checks, edited_context
 from window_assembly import PROFILE as FRAME_PROFILE, PRESET as FRAME_PRESET, layer_id as frame_layer_id, validated_window_assemblies
 import courtyard_interior as interior
 import courtyard_underlay as underlay
@@ -74,11 +74,16 @@ LOCK=threading.RLock()
 # Stable striped per-project serialization includes ordinary legacy routes and
 # any new composite publication. No external process shares the writable store.
 PROJECT_REQUEST_LOCKS=tuple(threading.RLock() for _ in range(64))
+NORTH_SIX_ENABLED=False
 SIX_SAVE_ENABLED=False
 SIX_DXF_ENABLED=False
+SIX_A3_ENABLED=False
 NORTH_COMPOSER_ENABLED=False
 SIX_SUGGESTION_ENABLED=False
 SIX_SAVE_APPROVALS=six_authority.Leases()
+SIX_REVIEWS={"six-room-save":SIX_SAVE_APPROVALS,
+             "six-room-opt-in":six_authority.Leases(six_authority.OPT),
+             "six-room-north":six_authority.Leases(six_authority.MOVED)}
 # An uncommitted proposal lasts for this service process only. Committed
 # context is independent of this secret and survives an app restart.
 CHAT_SIGNING_KEY=secrets.token_bytes(32)
@@ -236,6 +241,7 @@ def capabilities(revision):
             response["project_features"]["west_split_review"]=west
         if split and west and model["input"].get("entry_side")=="south" and not revision.get("lineage_read_only"):
             if SIX_SAVE_ENABLED:response["project_features"]["six_room_save"]=True
+            if NORTH_SIX_ENABLED and SIX_SAVE_ENABLED:response["project_features"]["six_room_opt_in"]=True
             if SIX_SUGGESTION_ENABLED:response["project_features"]["six_room_suggestion"]=True
         from oriented_wing_review import capability as wing_review_capability
         wing_review=wing_review_capability(revision)
@@ -932,7 +938,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeError, RecursionError, OverflowError): raise InputError("Expected valid JSON.") from None
         if not isinstance(d,dict): raise InputError("Expected a JSON object.")
         return d
-    def create_project(self, model, warnings, planner, source, *, reviewed_id=None, reviewed_data=None):
+    def create_project(self, model, warnings, planner, source, *, reviewed_id=None, reviewed_data=None, lock_exterior=False):
         pid=reviewed_id or uuid.uuid4().hex
         project=self.server.data/pid
         with LOCK:
@@ -950,7 +956,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 draft={"id":pid,"revision":1,"model":model,"warnings":warnings,"planner":planner,
                        "source":source,"operation":{"type":"import"}}
-                if (source.get("kind")=="dxf" and ("dxf_shell_review" in source or
+                if (lock_exterior or source.get("kind")=="dxf" and ("dxf_shell_review" in source or
                         source.get("dxf",{}).get("profile") in ("ARCHI ENVELOPE V3","ARCHI ENVELOPE V4"))
                         or source.get("kind")=="ifc" and IFC_PARTITION_MAP_KEYS<=source.get("ifc",{}).keys()):
                     draft["policy"]={"exterior_locked":True}
@@ -973,12 +979,15 @@ class Handler(BaseHTTPRequestHandler):
         for part in field.iter_parts():
             name=part.get_param("name",header="content-disposition")
             if (part.defects or part.is_multipart() or part.get_content_disposition()!="form-data"
-                    or name not in ("pdf","pdf_width_page","review_token") or name in parts):
+                    or name not in ("pdf","pdf_width_page","review_token","lock_exterior") or name in parts):
                 raise InputError("Supply each width-review field exactly once.")
             payload=part.get_payload(decode=True)
             if part.defects or not payload:
                 raise InputError("Empty or malformed width-review field.")
             parts[name]=payload
+        lock=parts.pop("lock_exterior",None)
+        if lock not in (None,b"true"):
+            raise InputError("Supply lock_exterior=true or omit this field.")
         valid=({"pdf","pdf_width_page","review_token"},) if apply else ({"pdf"},{"pdf","pdf_width_page"})
         if set(parts) not in valid:
             raise InputError("Supply the PDF, an optional reviewed page, and a review token only when creating.")
@@ -1000,10 +1009,13 @@ class Handler(BaseHTTPRequestHandler):
         model=models[page]
         record=vector_width.provenance({**evidence,"selected_page":page},model)
         digest=hashlib.sha256(data).hexdigest()
-        proof=chat_token(pid,1,digest,{"type":"pdf_width_review_v1","evidence":record},
+        claim={"type":"pdf_width_review_v1","evidence":record}
+        if lock:
+            claim["lock_exterior"]=True
+        proof=chat_token(pid,1,digest,claim,
                          review_models=model)
         if apply and not hmac.compare_digest(proof,claimed):
-            raise InputError("The reviewed PDF bytes or selected page changed; review again before saving.")
+            raise InputError("The reviewed PDF bytes, selected page or protection changed; review again before saving.")
         with LOCK:
             # Independently prove the same graph can produce native CAD; nothing
             # is written on preview, including when model validation refuses.
@@ -1014,7 +1026,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             result=self.create_project(model,list(vector_width.WARNINGS),vector_width.PLANNER,
                                        {"kind":"pdf","sha256":digest,"pdf_width_review":record},
-                                       reviewed_id=pid)
+                                       reviewed_id=pid,lock_exterior=bool(lock))
             self.json(capabilities(result),201)
 
     def reviewed_dxf_shell(self,apply):
@@ -1386,7 +1398,7 @@ class Handler(BaseHTTPRequestHandler):
                 if apply:
                     raise InputError("An assumptions answer is read-only and cannot be applied.")
                 self.json({"kind":"context_answer","id":pid,"revision":n,
-                           "summary":assumption_summary(context_for(head)),"committed":False})
+                           "summary":assumption_summary(context_for(head), policy_for(head)),"committed":False})
                 return
             if is_courtyard(head["model"]) and is_unspecified_courtyard_entry(instruction):
                 require_exterior_editable(policy_for(head))
@@ -1769,17 +1781,18 @@ class Handler(BaseHTTPRequestHandler):
         if body.keys()!={"revision","context"}:
             raise InputError("Supply the current revision and structured design context.")
         target=integer(body["revision"],"revision")
-        try:
-            design=validate_context(body["context"])
-        except ValueError as exc:
-            raise InputError(str(exc)) from exc
         with LOCK:
             head=read_project_revision(self.server.data,pid)
             n=head["revision"]
             if target!=n:
                 self.json({"error":"Current revision has changed. Reload before editing context.","revision":n},409)
                 return
-            if design==context_for(head):
+            current=context_for(head)
+            try:
+                design=edited_context(current,body["context"])
+            except ValueError as exc:
+                raise InputError(str(exc)) from exc
+            if design==current:
                 raise InputError("Design context is already set to these values.")
             old=read_rev(project,n)
             result=commit(project,{**old,"model":head["model"],"revision":n+1,"design_context":design,
@@ -1799,6 +1812,9 @@ class Handler(BaseHTTPRequestHandler):
         kind,part=drawing[0]
         data=part.get_payload(decode=True)
         if not data: raise InputError("Drawing file is empty.")
+        locks=[p.get_payload(decode=True) for name,p in parts if name=="lock_exterior"]
+        if locks and locks!=[b"true"]:
+            raise InputError("Supply lock_exterior=true once or omit this field.")
         resolution=[p.get_payload(decode=True) for name,p in parts if name=="door_width_source"]
         if len(resolution)>1 or resolution and resolution[0] not in (b"",b"A101",b"A201"):
             raise InputError("door_width_source must be A101 or A201.")
@@ -1827,7 +1843,7 @@ class Handler(BaseHTTPRequestHandler):
             try: model,warnings,planner=parse(data,source)
             except InputError: raise
             except RuntimeError: raise InputError("The PDF could not be read.") from None
-        return self.create_project(model,warnings,planner,source_info)
+        return self.create_project(model,warnings,planner,source_info,lock_exterior=bool(locks))
     def dispatch(self,method):
         u=urlsplit(self.path)
         if method=="GET" and u.path in ("/","/ui.js","/style.css"):
@@ -1889,28 +1905,32 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|six-room-preview|six-room-suggestion|six-room-save/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
         with LOCK:
             composite=six_access.open_access(self.server.data,pid)
-        if method=="POST" and action and action.startswith("six-room-save/"):
-            if not SIX_SAVE_ENABLED:raise FileNotFoundError("Composite Save is disabled.")
-            if composite is not None:raise InputError("That project is read-only. Reopen the latest committed revision.")
+        family=(action or "").partition("/")[0]
+        if method=="POST" and family in SIX_REVIEWS:
+            enabled=SIX_SAVE_ENABLED if family=="six-room-save" else NORTH_SIX_ENABLED
+            if not enabled:raise FileNotFoundError("Composite workflow is disabled.")
+            leases=SIX_REVIEWS[family]
+            if (composite is not None)!=(family=="six-room-north"):
+                raise InputError("That source is ineligible for the selected review.")
             if u.query:raise InputError("Submit only the reviewed six-room JSON approval.")
             body=self.get_json(unique_keys=True,limit=8192)
             if action.endswith("/prepare"):
-                self.json(six_authority.prepare(self.server.data,pid,body,LOCK,SIX_SAVE_APPROVALS));return
+                self.json(six_authority.prepare(self.server.data,pid,body,LOCK,leases));return
             if action.endswith("/cancel"):
                 if type(body) is not dict or set(body)!={"approval"}:raise InputError("Choose the exact pending review to cancel.")
-                self.json(six_authority.cancel(pid,body["approval"],LOCK,SIX_SAVE_APPROVALS));return
-            n=six_authority.apply(self.server.data,pid,body,LOCK,SIX_SAVE_APPROVALS)
+                self.json(six_authority.cancel(pid,body["approval"],LOCK,leases));return
+            n=six_authority.apply(self.server.data,pid,body,LOCK,leases)
             try:
                 with LOCK:
                     saved=six_access.open_access(self.server.data,pid)
                     if saved is None or not saved.is_native(n):raise six_authority.CommitOutcomeUnknown("Reopen the saved project to verify the new revision.")
-                    result=saved.summary(n,derived_dxf=SIX_DXF_ENABLED)
+                    result=saved.summary(n,derived_dxf=SIX_DXF_ENABLED,derived_a3=SIX_A3_ENABLED,north_move=NORTH_SIX_ENABLED)
             except (OSError,ValueError,KeyError,TypeError) as exc:
                 raise six_authority.CommitOutcomeUnknown("The save pointer advanced, but the new view could not be confirmed. Reopen this project.") from exc
             self.json(result,201);return
@@ -1968,10 +1988,20 @@ class Handler(BaseHTTPRequestHandler):
             self.json(saved.summary(n),201);return
         local=composite or west or five_room_followon_store.project(self.server.data,pid)
         split=local or north_split_store.split_project(self.server.data,pid)
+        if method=="GET" and action=="export/split-plan-a3" and composite is not None and SIX_A3_ENABLED:
+            self.no_get_body()
+            n=open_revision_query(u.query)
+            if n is None or not composite.can_derive(n):
+                raise InputError("Choose the explicit saved native six-room revision for this A3 plan.")
+            with LOCK:
+                content=composite.derived_a3(n)
+            name=f"archi-six-room-r{n}-a3-1-50-measured-plan.pdf"
+            self.send_bytes(content,"application/pdf",headers={"Content-Disposition":f'attachment; filename="{name}"'})
+            return
         if method=="GET" and action=="export/split-plan-dxf" and composite is not None and SIX_DXF_ENABLED:
             self.no_get_body()
             n=open_revision_query(u.query)
-            if n is None or not composite.is_native(n):
+            if n is None or not composite.can_derive(n):
                 raise InputError("Choose the explicit saved native six-room revision for this DXF.")
             with LOCK:
                 content=composite.derived_dxf(n)
@@ -2017,7 +2047,7 @@ class Handler(BaseHTTPRequestHandler):
                 n=split.latest if requested is None else requested
                 if local is not None and local.is_native(n):
                     if composite is not None:
-                        with LOCK: result=composite.summary(n,derived_dxf=SIX_DXF_ENABLED)
+                        with LOCK: result=composite.summary(n,derived_dxf=SIX_DXF_ENABLED,derived_a3=SIX_A3_ENABLED,north_move=NORTH_SIX_ENABLED)
                     else:
                         result=local.summary(n)
                     self.json(result);return
@@ -2381,21 +2411,27 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self): self.handle_request("POST")
 
 def main():
-    global SIX_SAVE_ENABLED,NORTH_COMPOSER_ENABLED,SIX_SUGGESTION_ENABLED,SIX_DXF_ENABLED
+    global NORTH_SIX_ENABLED,SIX_SAVE_ENABLED,NORTH_COMPOSER_ENABLED,SIX_SUGGESTION_ENABLED,SIX_DXF_ENABLED,SIX_A3_ENABLED
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--host",choices=["127.0.0.1","localhost"],default="127.0.0.1")
     p.add_argument("--port",type=int,default=8765)
     p.add_argument("--data",type=Path,default=APP/"data")
     p.add_argument("--enable-measured-composite-save",action="store_true",
                    help="Enable the private measured six-room Save; loopback only.")
+    p.add_argument("--enable-six-room-plan-a3",action="store_true",
+                   help="Opt in to one native measured 1:50 A3 plan for eligible saved six-room revisions.")
     p.add_argument("--enable-six-room-plan-dxf",action="store_true",
                    help="Opt in to the measured six-room derived DXF on local saved revisions.")
     p.add_argument("--enable-north-room-composer",action="store_true",
                    help="Enable private exact-sentence previews for eligible saved North rooms.")
     p.add_argument("--enable-balanced-six-room-suggestion",action="store_true",
                    help="Enable private, reviewed measured North+West draft prefills.")
+    p.add_argument("--enable-six-room-north-move",action="store_true",
+                   help="Separate local six-room consent and single North divider movement.")
     args=p.parse_args()
+    NORTH_SIX_ENABLED=args.enable_six_room_north_move
     SIX_SAVE_ENABLED=args.enable_measured_composite_save
+    SIX_A3_ENABLED=args.enable_six_room_plan_a3
     SIX_DXF_ENABLED=args.enable_six_room_plan_dxf
     SIX_SUGGESTION_ENABLED=args.enable_balanced_six_room_suggestion
     NORTH_COMPOSER_ENABLED=args.enable_north_room_composer

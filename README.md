@@ -166,7 +166,7 @@ See [exact section viewing](docs/sections.md), [workspace design and handoff](do
 [verification and build choices](docs/engineering-baseline.md), [written brief](docs/written-brief.md), [exact measurements](docs/measurements.md), [saved projects and history](docs/project-history.md), [revision comparison](docs/revision-comparison.md), and
 [public release gates](docs/release-gates.md).
 
-For a local walkthrough, see [the simpler workspace acceptance scenarios](docs/simpler_workspace_acceptance.md).
+For a local walkthrough, see [the simpler workspace acceptance scenarios](docs/simpler_workspace_acceptance.md). See also [working on a measured villa](docs/integrated_villa_workflow.md).
 
 ### Optional local measured workspaces
 

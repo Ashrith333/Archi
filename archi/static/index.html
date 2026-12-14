@@ -44,6 +44,8 @@
         <label for="pdf-file">Drawing file</label>
         <p class="subtle source-form-note">Build from dimensioned PDF, Archi Envelope DXF, or supported IFC4. Inspect supported DXF linework without building.</p>
         <input type="file" id="pdf-file" name="pdf" accept=".pdf,.dxf,.ifc,application/pdf,application/dxf,application/x-dxf" required>
+        <label class="protect-import"><input type="checkbox" id="protect-import"> Lock exterior from the first revision</label>
+        <p class="subtle" id="protect-import-note" hidden>For renovations. Only supported geometry is rebuilt. Check the measured shell and openings before adding partitions. Unlock later in Project rules.</p>
         <div id="conflict-resolution" hidden>
           <label for="door-width-source">Resolve door width conflict</label>
           <select id="door-width-source" name="door_width_source"><option value="">Choose drawing authority</option><option value="A101">A101 plan width</option><option value="A201">A201 schedule width</option></select>
@@ -159,6 +161,16 @@
     <section class="sidebar-section assistant-section" aria-label="Instruction and exact edit">
       <div class="section-title"><h2>Chat with this model</h2></div>
       <p id="edit-capability">Move an opening or add a timber grid. Review before saving.</p>
+      <details id="six-north-panel" class="exact-edit-panel" hidden>
+        <summary>Adjust North divider once</summary>
+        <p id="six-north-help" class="subtle">Only the divider between the two North rooms moves. Enter a whole number: 100 east or −100 west. The exterior, court and four openings stay fixed.</p>
+        <label for="six-north-mm">Shift east / west (mm)</label>
+        <input type="number" id="six-north-mm" aria-describedby="six-north-help" min="-30000" max="30000" step="1" required>
+        <button type="button" id="six-north-preview">Preview move</button>
+        <p role="status" aria-live="polite" id="six-north-change"></p>
+        <button type="button" id="six-north-commit" hidden>Confirm move and save final revision</button>
+        <button type="button" id="six-north-discard" hidden>Cancel preview</button>
+      </details>
       <p id="court-resize-help" class="subtle" hidden></p>
       <p id="court-room-link-help" class="subtle" hidden></p>
       <details id="project-rules" class="project-rules">
@@ -269,9 +281,10 @@
         <p id="six-room-status" class="subtle" role="status" aria-live="polite" hidden></p>
         <div id="six-room-result" hidden></div>
         <div id="six-room-save-controls" hidden>
+          <label id="six-north-enroll-label" hidden><input id="six-north-enroll" type="checkbox" autocomplete="off"> Allow one later North divider move on this new plan. Off by default.</label>
           <button id="six-room-prepare" type="button">Prepare six-room Save</button>
           <div id="six-room-confirm" hidden>
-            <p>This creates one new revision. The six-room revision is for viewing and exporting only. No further editing, restore, or drawing sheets.</p>
+            <p id="six-room-scope">This creates one new revision. The six-room revision is for viewing and exporting only. No further editing, restore, or drawing sheets.</p>
             <label for="six-room-ack"><input id="six-room-ack" type="checkbox"> I understand these limits and want to save this exact six-room plan.</label>
             <button id="six-room-apply" type="button" disabled>Save six-room revision</button>
             <button id="six-room-cancel" type="button">Cancel Save review</button>
@@ -661,6 +674,28 @@
           <input id="context-occupants" type="number" min="1" max="50" step="1" placeholder="Not specified">
           <label for="context-measurements">Measurement source</label>
           <select id="context-measurements"><option value="concept">Concept dimensions</option><option value="user_reference">Your reference dimensions</option></select>
+          <details id="fact-sizes">
+            <summary>Plot &amp; house dimensions</summary>
+            <p class="subtle">For reference only. These won’t resize the model. Choose Not declared to remove a saved size.</p>
+            <label for="fact-sentence">Check one size, or fill in below</label>
+            <input id="fact-sentence" maxlength="140" autocomplete="off" placeholder="Plot about 80 by 70 ft">
+            <button id="fact-check" type="button">Check size</button>
+            <p id="fact-feedback" class="subtle" role="status" hidden></p>
+            <label for="fact-plot">Plot size</label>
+            <select id="fact-plot"><option value="">Not declared</option><option value="approximate">Approximate</option><option value="stated">As stated</option></select>
+            <div id="fact-plot-fields" class="fact-size" hidden>
+              <input id="fact-plot-width" aria-label="Plot width" placeholder="Width" inputmode="decimal" maxlength="12">
+              <input id="fact-plot-depth" aria-label="Plot depth" placeholder="Depth" inputmode="decimal" maxlength="12">
+              <select id="fact-plot-unit" aria-label="Plot units"><option value="">Unit</option><option>ft</option><option>m</option><option>cm</option><option>mm</option></select>
+            </div>
+            <label for="fact-footprint">Footprint size</label>
+            <select id="fact-footprint"><option value="">Not declared</option><option value="approximate">Approximate</option><option value="stated">As stated</option></select>
+            <div id="fact-footprint-fields" class="fact-size" hidden>
+              <input id="fact-footprint-width" aria-label="Footprint width" placeholder="Width" inputmode="decimal" maxlength="12">
+              <input id="fact-footprint-depth" aria-label="Footprint depth" placeholder="Depth" inputmode="decimal" maxlength="12">
+              <select id="fact-footprint-unit" aria-label="Footprint units"><option value="">Unit</option><option>ft</option><option>m</option><option>cm</option><option>mm</option></select>
+            </div>
+          </details>
           <button id="context-save" class="primary" type="submit">Save brief</button>
         </fieldset>
       </form>
@@ -731,6 +766,17 @@
       <label for="export-scope">Geometry export scope</label>
       <select id="export-scope" disabled><option value="all">Entire model</option><option value="visible">Visible layers</option></select>
       <p id="export-scope-note" class="subtle" aria-live="polite">Build a model to export geometry.</p>
+      <details id="presentation" hidden>
+        <summary>Presentation image · PNG</summary>
+        <p class="subtle">Saved geometry only. Technical illustration, not a photo. Glass appears solid; no proposed edits or annotations.</p>
+        <label for="presentation-angle">View from</label>
+        <select id="presentation-angle"><option value="se">South-east</option><option value="sw">South-west</option><option value="ne">North-east</option><option value="nw">North-west</option><option value="above">Directly above</option></select>
+        <label for="presentation-tone">Finish</label>
+        <select id="presentation-tone"><option value="neutral">Neutral clay</option><option value="warm">Warm sandstone</option></select>
+        <canvas id="presentation-preview" width="1" height="1" hidden aria-label="Selected revision illustration"></canvas>
+        <p class="subtle" id="presentation-note" role="status"></p>
+        <button type="button" id="presentation-save" disabled>Download PNG · 1920 × 1200</button>
+      </details>
       <nav class="export-list" aria-label="Artifact downloads">
         <a id="export-split-plan" hidden><span><b>Plan (SVG)</b><small>Native cut at +1,000 mm</small></span><span aria-hidden="true">↓</span></a>
         <a id="export-split-plan-dxf" hidden><span><b>Derived plan (DXF)</b><small>Editable +1,000 mm cut · 1:1 mm</small></span><span aria-hidden="true">↓</span></a>

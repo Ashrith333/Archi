@@ -30,18 +30,21 @@ def text_ink(text,point,size=FONT_SIZE):
     return fitz.Rect(x,y-FONT.ascender*size,x+width,y-FONT.descender*size)
 
 def annotate(base_pdf,cut,selected):
+    return annotate_regions(base_pdf,cut,selected,GRAPH,IDS)
+
+def annotate_regions(base_pdf,cut,selected,schema,ids):
     """Literal glyph coverage + safe centered placement, or one printed omission note."""
     n=cut["source_revision"]
-    if selected["revision"]!=n or selected["model"]["schema"]!=GRAPH:
-        raise ValueError("Labels require the exact selected North five-room graph matching this cut.")
+    if selected["revision"]!=n or selected["model"]["schema"]!=schema:
+        raise ValueError("Labels require the exact selected room graph matching this cut.")
     doc=fitz.open(stream=base_pdf,filetype="pdf")
     page=doc[0]
     if page.get_text().count(f"REVISION {n} ")!=1 or len(doc)!=1:
         raise ValueError("The print page is not stamped with the selected native revision.")
     m=selected["model"]
     rooms=m["rooms"]
-    if len(rooms)!=5 or {r["id"] for r in rooms}!=IDS:
-        raise ValueError("The selected saved graph is not the expected North five-room profile.")
+    if len(rooms)!=len(ids) or {r["id"] for r in rooms}!=ids:
+        raise ValueError("The selected saved graph is not the expected room profile.")
     (x0,y0,_,_),_=measured(cut)
     def paper(p):
         x,y=p

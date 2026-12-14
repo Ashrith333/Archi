@@ -26,14 +26,20 @@ def measured(cut):
     x,y,X,Y=xy
     if X-x<1 or Y-y<1 or ANCHOR[0]+(X-x)/SCALE>397 or ANCHOR[1]+(Y-y)/SCALE>275:
         raise InputError("This exact 1:50 A3 proof is only for geometry that fits without scaling.")
+    doors=opening_spans(rows,"walk_wall_north",0)
+    if any(ANCHOR[1]+(dy-y)/SCALE-7.2<22 for _,_,dy,_ in doors):
+        raise InputError("A doorway cannot be dimensioned inside the fixed sheet margins.")
+    return xy,doors
+
+def opening_spans(rows,layer,axis):
     host=[]
     for r in rows:
-        if r["layer"]!="walk_wall_north": continue
+        if r["layer"]!=layer: continue
         xy2=r["points_mm"][:-1]
         a,b,c,d=(f(v[k] for v in xy2) for f in (min,max) for k in (0,1))
         if len(xy2)!=4 or set(map(tuple,xy2))!={(a,b),(a,d),(c,b),(c,d)}:
             raise InputError("Do not infer a doorway from ambiguous host geometry.")
-        host.append((a,c,b,d))
+        host.append((a,c,b,d) if axis==0 else (b,d,a,c))
     host.sort()
     if len(host)!=3 or len({r[2:] for r in host})!=1:
         raise InputError("Need exactly three collinear native wall regions framing two openings.")
@@ -45,16 +51,15 @@ def measured(cut):
     for a,b,dy,unused in doors:
         if (b-a)/SCALE*mm<stringWidth(f"{dimension(b-a)} clear","Helvetica-Bold",8.5)+2*mm:
             raise InputError("A clear-door label cannot fit the measured opening at 1:50 on A3.")
-        if ANCHOR[1]+(dy-y)/SCALE-7.2<22:
-            raise InputError("A doorway cannot be dimensioned inside the fixed sheet margins.")
-    return xy,doors
+    return doors
 
-def render(cut):
+def render(cut,*,west_doors=None):
+    count="Five" if west_doors is None else "Six"
     (x,y,X,Y),doors=measured(cut)
     blob=BytesIO()
     c=canvas.Canvas(blob,pagesize=(W*mm,H*mm),pageCompression=1,invariant=1)
     n=cut["source_revision"]
-    c.setTitle(f"Five-room measured plan - revision {n} - A3 1:50")
+    c.setTitle(f"{count}-room measured plan - revision {n} - A3 1:50")
     c.setSubject("Derived from saved STEP, model Z +1000 mm, print at actual size")
     def world(p):
         a,b=p;return ANCHOR[0]+(a-x)/SCALE,ANCHOR[1]+(b-y)/SCALE
@@ -62,14 +67,14 @@ def render(cut):
     def line(a,b):c.line(a[0]*mm,a[1]*mm,b[0]*mm,b[1]*mm)
     c.setFont("Helvetica-Bold",17)
     c.setFillColorRGB(*GEO)
-    c.drawString(15*mm,286*mm,"Five-room courtyard | measured plan")
+    c.drawString(15*mm,286*mm,f"{count}-room courtyard | measured plan")
     c.setFont("Helvetica-Bold",12)
     c.drawRightString(405*mm,286*mm,f"REVISION {n}   |   A3   |   1:50")
     c.setFont("Helvetica",8.5)
     c.drawRightString(405*mm,281*mm,"World cut Z +1,000 mm  |  Model X/Y  |  Dimensions in mm")
     c.drawString(15*mm,8*mm,"Concept geometry only. Not a construction or survey drawing. Print at actual size (100%).")
     for r in cut["paths"]:
-        color=DIV if r["layer"]=="room_divider_north_split" else GEO
+        color=DIV if r["layer"] in ("room_divider_north_split","room_divider_west_split") else GEO
         c.setStrokeColorRGB(*color)
         c.setLineWidth((.35 if color==DIV else .22)*mm)
         p=c.beginPath()
@@ -100,6 +105,17 @@ def render(cut):
     for a,b,Y0,_ in doors:
         xa,dy=world((a,Y0)); xb,_=world((b,Y0))
         hdimension(xa,xb,dy,dy-7.2,f"{dimension(b-a)} clear")
+    for a,b,_,X1 in west_doors or []:
+        datum,ya=world((X1,a)); _,yb=world((X1,b))
+        dx=datum+7.2
+        line((dx,ya),(dx,yb))
+        for v in (ya,yb):
+            line((datum+.7,v),(dx+1.3,v));tick(dx,v)
+        c.saveState()
+        c.translate((dx-1.5)*mm,(ya+yb)/2*mm)
+        c.rotate(90)
+        c.drawCentredString(0,0,f"{dimension(b-a)} clear")
+        c.restoreState()
     # 2 m true scale check mark, readable independently from the 1:50 claim.
     bar=(343,9);end=(383,9)
     line(bar,end)

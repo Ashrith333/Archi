@@ -16,10 +16,9 @@ Z=1000
 DIVIDERS={"room_divider_north_split","room_divider_west_split"}
 HOSTS={"walk_wall_north","walk_wall_west"}
 
-def export(raw,expected,native_revision):
+def select_native_parts(raw,expected):
     if (type(raw) is not bytes or not 0<len(raw)<=4*1024*1024 or
-        type(expected) is not dict or len(expected)!=22 or not (DIVIDERS|HOSTS) <= expected.keys() or
-        type(native_revision) is not int or native_revision<2):
+        type(expected) is not dict or len(expected)!=22 or not (DIVIDERS|HOSTS) <= expected.keys()):
         raise InputError("Select the sealed native six-room STEP at its saved revision.")
     try:
         reader=STEPControl_Reader()
@@ -35,6 +34,16 @@ def export(raw,expected,native_revision):
             if solid is None or not solid.isValid() or solid.Volume()<=0 or not match(solid,want):
                 raise InputError("The sealed STEP material differs from the named six-room revision.")
             actual[label]=solid
+        return actual
+    except (RuntimeError,ValueError,KeyError,TypeError) as exc:
+        if isinstance(exc,InputError):raise
+        raise InputError("The six-room STEP could not be verified.") from exc
+
+def export(raw,expected,native_revision):
+    if type(native_revision) is not int or native_revision<2:
+        raise InputError("Select the sealed native six-room STEP at its saved revision.")
+    actual=select_native_parts(raw,expected)
+    try:
         cut=cut_section(actual,axis="z",coordinate_mm=Z,revision=native_revision)
         ids={r["layer"] for r in cut["paths"]}
         if not (DIVIDERS|HOSTS)<=ids or any(r["role"]!="outer" for r in cut["paths"]):
