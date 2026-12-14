@@ -617,24 +617,86 @@ function layoutCard(row,number,model){
   card.append(label,svg);
   return card;
 }
+function layoutData(saved){
+  const data={revision:saved.revision,fingerprint:saved.project_features.locked_layout_preview.fingerprint};
+  for(const [k,v] of new FormData(layoutForm))data[k]=["first","second","entry"].includes(k)?v:Number(v);
+  return data;
+}
+function layoutOrders(result,data){
+  const rows=[...result.options,...result.refused],pairs=new Set();
+  for(const {entry_order:pair} of rows){
+    if(!Array.isArray(pair)||pair.length!==2||data.first===data.second||
+      !(pair[0]===data.first&&pair[1]===data.second||pair[0]===data.second&&pair[1]===data.first))return false;
+    pairs.add(pair[0]);
+  }
+  return rows.length===2&&pairs.size===2;
+}
+function layoutStepButtons(area,saved,token,data,options){
+  const projectId=saved.id,captured=JSON.stringify(data),buttons=[];
+  const current=()=>token===lockedLayoutEpoch&&project===saved&&project.id===projectId&&!busy&&!isHistorical(saved)&&
+    saved.project_features?.locked_layout_preview&&captured===JSON.stringify(layoutData(saved));
+  let pending=false;
+  options.forEach((row,i)=>{
+    const card=area.children[i],button=document.createElement("button");
+    const payload=JSON.stringify({...data,entry_order:row.entry_order});
+    button.type="button";
+    button.textContent="Download preview STEP";
+    button.setAttribute("aria-label",button.textContent+" · Option "+(i+1)+" · "+row.entry_order.join(" then "));
+    buttons.push(button);
+    card.append(button);
+    button.addEventListener("click",async()=>{
+      if(pending||!button.isConnected||!current())return;
+      pending=true;
+      for(const b of buttons)b.disabled=true;
+      const msg=$("layout-status"),label="Option "+(i+1)+" · Base revision "+data.revision+" · ";
+      msg.textContent=label+"Checking preview STEP… No changes saved.";
+      try{
+        const response=await fetch(route("/locked-layout-preview/step"),{
+          method:"POST",headers:{"Content-Type":"application/json"},body:payload,redirect:"error"
+        });
+        if(!current()||!button.isConnected)return;
+        const filename="archi-locked-layout-r"+data.revision+"-preview";
+        if(response.status!==200||response.headers.get("Content-Type")?.split(";")[0].trim()!=="application/step"||
+           response.headers.get("Content-Disposition")!=='attachment; filename="'+filename+'.step"')throw Error();
+        const file=await response.blob();
+        if(!current()||!button.isConnected)return;
+        if(!file.size)throw Error();
+        const link=document.createElement("a"),url=URL.createObjectURL(file);
+        try{
+          link.href=url;link.download=filename+"-option-"+(i+1)+".step";document.body.append(link);link.click();
+        }finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+        msg.textContent=label+"Preview STEP download requested. No changes saved.";
+      }catch{
+        if(!current()||!button.isConnected)return;
+        discardLayout();
+        msg.textContent="Preview STEP unavailable. Load the latest revision and compare again. No changes saved.";
+      }finally{
+        pending=false;
+        if(current())for(const b of buttons)b.disabled=false;
+      }
+    });
+  });
+}
 layoutForm.addEventListener("input",()=>{discardLayout();describeLayout();});
 layoutForm.addEventListener("submit",async event=>{
   event.preventDefault();
   const saved=project,cap=saved?.project_features?.locked_layout_preview;
   if(!cap||busy||isHistorical(saved))return;
   discardLayout();
-  const token=lockedLayoutEpoch, data={revision:saved.revision,fingerprint:cap.fingerprint};
-  for(const [k,v] of new FormData(layoutForm))data[k]=["first","second","entry"].includes(k)?v:Number(v);
+  const token=lockedLayoutEpoch,data=layoutData(saved);
   const msg=$("layout-status"),area=$("layout-options");
   msg.textContent="Checking both orders against the saved shell…";
   $("layout-run").disabled=true;
   try{
     const result=await send(route("/locked-layout-preview"),data);
     if(token!==lockedLayoutEpoch||saved!==project)return;
-    if(result.id!==saved.id||result.revision!==saved.revision||result.fingerprint!==cap.fingerprint||
+    if(result.id!==saved.id||result.revision!==saved.revision||result.fingerprint!==data.fingerprint||
+       result.kind!=="locked-two-room-preview"||result.cut_z_mm!==1000||!layoutOrders(result,data)||
+       JSON.stringify(layoutData(saved))!==JSON.stringify(data)||
        result.committed!==false||result.native_verified!==true||result.entry!==data.entry)throw Error("Reopen the current revision.");
     msg.textContent="Preview only · revision "+saved.revision+" · cut at 1,000 mm. Green: "+data.path_width+" × "+data.path_height+" mm clear route from "+data.entry+" through D9001. No changes saved.";
     result.options.forEach((row,i)=>area.append(layoutCard(row,i+1,saved.model)));
+    layoutStepButtons(area,saved,token,data,result.options);
     for(const blocked of result.refused){
       const note=document.createElement("p");
       note.textContent=blocked.entry_order.join(" → ")+": "+blocked.reason+".";

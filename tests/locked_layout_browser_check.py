@@ -46,7 +46,7 @@ def check_browser(pw,root,pid):
         expect.set_options(timeout=TIME)
         for width in (1440,390):
             mobile=width==390
-            page=browser.new_page(viewport=dict(width=width,height=844 if mobile else 900),is_mobile=mobile,has_touch=mobile)
+            page=browser.new_page(viewport=dict(width=width,height=844 if mobile else 900),is_mobile=mobile,has_touch=mobile,accept_downloads=True)
             page.set_default_timeout(TIME)
             errors=[]
             page.on("pageerror",lambda e:errors.append(str(e)))
@@ -66,7 +66,23 @@ def check_browser(pw,root,pid):
                 expect(target.locator("svg")).to_be_visible()
                 expect(target).to_contain_text("Studio")
                 expect(page.locator("#layout-status")).to_contain_text("No changes saved.")
-                expect(page.locator("#locked-layout button")).to_have_count(1)
+                expect(page.locator("#locked-layout-form button")).to_have_count(1)
+                expect(target.locator("button")).to_have_count(1)
+                expect(target.locator("figure button")).to_have_text("Download preview STEP")
+                def download(option,order,request):
+                    with page.expect_download() as file, page.expect_response(lambda r:r.url.endswith("/locked-layout-preview/step")) as step:
+                        press(f"#layout-options figure:nth-of-type({option}) button")
+                    assert step.value.status==200
+                    assert step.value.request.post_data_json==dict(request,entry_order=order)
+                    name=f"archi-locked-layout-r2-preview-option-{option}.step"
+                    assert file.value.suggested_filename==name
+                    path=OUT/f"{width}-{name}"
+                    file.value.save_as(path)
+                    contents=path.read_bytes().strip()
+                    assert contents.startswith(b"ISO-10303-21;") and contents.endswith(b"END-ISO-10303-21;")
+                    expect(page.locator("#layout-status")).to_contain_text("No changes saved.")
+                    assert page.request.get(root+"/api/projects/"+pid).json()["revision"]==2
+                download(1,["Studio","Living"],event.value.request.post_data_json)
                 assert page.evaluate("innerWidth")==width
                 assert target.locator("svg polygon").count()==len(event.value.json()["options"][0]["outlines"])
                 expect(target).to_contain_text("divider intersects")
@@ -74,9 +90,13 @@ def check_browser(pw,root,pid):
                 target.screenshot(path=OUT/f"option-{width}.png")
                 page.locator('#locked-layout-form [name="first_depth"]').fill("2600")
                 expect(target.locator("svg")).to_have_count(0)
+                expect(target.locator("button")).to_have_count(0)
                 page.locator('#locked-layout-form [name="second_depth"]').fill("4250")
-                press("#layout-run")
+                with page.expect_response(lambda r:r.url.endswith("/locked-layout-preview")) as both:
+                    press("#layout-run")
                 expect(target.locator("svg")).to_have_count(2)
+                expect(target.locator("figure button")).to_have_count(2)
+                download(2,both.value.json()["options"][1]["entry_order"],both.value.request.post_data_json)
                 target.screenshot(path=OUT/f"both-{width}.png")
                 press("#open-history")
                 press('[data-open-revision="1"]')

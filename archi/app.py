@@ -1947,7 +1947,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview(?:/step)?|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -1959,6 +1959,16 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 result=corridor_review(self.server.data,pid,body)
             self.json(result);return
+        if action=="locked-layout-preview/step":
+            if not LOCKED_LAYOUT_ENABLED or method!="POST":raise FileNotFoundError
+            if u.query:raise InputError("Send only the layout measurements and selected room order.")
+            from locked_layout_step import download
+            body=self.get_json(unique_keys=True,limit=4096)
+            with LOCK:
+                data=download(self.server.data,pid,body)
+            self.send_bytes(data,"application/step",headers={
+                "Content-Disposition":'attachment; filename="archi-locked-layout-r2-preview.step"'})
+            return
         if action=="locked-layout-preview":
             if not LOCKED_LAYOUT_ENABLED or method!="POST":raise FileNotFoundError
             if u.query:raise InputError("Send only the explicit layout measurements.")
@@ -2524,7 +2534,7 @@ def main():
     p.add_argument("--enable-locked-corridor-preview",action="store_true",
                    help="Preview one precisely measured three-room corridor in an eligible locked shell.")
     p.add_argument("--enable-locked-layout-preview",action="store_true",
-                   help="Preview a measured two-room divider on a newly locked rectangular brief.")
+                   help="Preview and download an unsaved two-room STEP on a newly locked rectangular brief.")
     p.add_argument("--enable-six-room-plan-a3",action="store_true",
                    help="Opt in to one native measured 1:50 A3 plan for eligible saved six-room revisions.")
     p.add_argument("--enable-six-room-plan-dxf",action="store_true",
