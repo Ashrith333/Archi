@@ -7,3 +7,5 @@
 .level-datum{stroke:#5d7075;stroke-width:.75;stroke-dasharray:3 3}
 .level-preview text{fill:#203238;font:13px system-ui,sans-serif}
 .level-preview figcaption{color:#3b4b52;font-size:.88em}
+
+.preview-columns{display:grid;grid-template-columns:3fr 2fr;gap:1rem;align-items:center}.preview-columns>*{min-width:0} #ifc-file{margin:.3rem 0} @media(max-width:640px){.preview-columns{grid-template-columns:1fr}}

@@ -1,5 +1,7 @@
 """Opt-in locked, measured two-level shell. Only start on loopback with a separate store."""
 import argparse
+import base64
+import binascii
 import hashlib
 import hmac
 import json
@@ -17,10 +19,12 @@ from app import InputError, Server
 from measured_l_app import MeasuredHandler, encoded
 from measured_two_level_geometry import solids, step, readback, MEASURED
 import measured_two_level_ifc as measured_ifc
+from measured_two_level_ifc_review import MAX_BYTES as MAX_IFC, read_for_review, ifc_intake_available
 
 PREFIX = "/two-level-shell"
 SCHEMA = MEASURED["profile"]
 LIMIT = 8192
+IFC_BODY_LIMIT=((MAX_IFC+2)//3)*4+LIMIT
 CAPABILITIES = {"step": True, "edit": False, "inferred_levels": False,
                 "stair": False, "rooms": False, "ifc": False, "dxf": False, "pdf": False}
 
@@ -85,8 +89,18 @@ class TwoLevelHandler(MeasuredHandler):
             return True
         finally: os.unlink(tmp)
 
-    def ticket(self, nonce, measurements):
-        return hmac.new(self.server.review_key, encoded([PREFIX, nonce, measurements]), hashlib.sha256).hexdigest()
+    def ticket(self, nonce, measurements, source_hash=None):
+        signed=[PREFIX,nonce,measurements]
+        if source_hash is not None: signed.extend(("ifc-recover-v1",source_hash))
+        return hmac.new(self.server.review_key,encoded(signed),hashlib.sha256).hexdigest()
+
+    def recover_ifc(self, payload):
+        if not isinstance(payload,str) or not 0<len(payload)<=((MAX_IFC+2)//3)*4:
+            raise InputError("Choose a bounded IFC4 file, at most 256 KiB.")
+        try: raw=base64.b64decode(payload,validate=True)
+        except (ValueError,binascii.Error): raise InputError("Could not decode the selected IFC4 file.") from None
+        item=read_for_review(raw)
+        return item["profile"],hashlib.sha256(raw).hexdigest()
 
     def record(self, pid, measurements):
         return {"id":pid, "schema":SCHEMA, "revision":1,"exterior_locked":True,
@@ -105,6 +119,7 @@ class TwoLevelHandler(MeasuredHandler):
             raise FileNotFoundError
         path = url.path[len(PREFIX):]
         if method=="GET":
+            if path=="/features": return self.json({"ifc_recover":ifc_intake_available()})
             if path in ("","/","/app.js","/style.css") or re.fullmatch(r"/p/[a-f0-9]{32}",path):
                 filename,ctype={"/app.js":("two_level_shell_app.js","application/javascript"),"/style.css":("two_level_shell_app.css","text/css")}.get(path,("two_level_shell_app.html","text/html"))
                 return self.send_bytes(Path(__file__).with_name(filename).read_bytes(),ctype+"; charset=utf-8")
@@ -125,32 +140,46 @@ class TwoLevelHandler(MeasuredHandler):
                 if len(readback(data))!=len(shapes): raise InputError("Native STEP count verification failed.")
                 return self.send_bytes(data,"application/step",headers={
                     "Content-Disposition":'attachment; filename="measured-two-level-r1.step"'})
-        if method=="POST" and path in ("/review","/cancel","/create"):
+        routes=("/review","/cancel","/create","/review-ifc","/cancel-ifc","/create-ifc")
+        if method=="POST" and path in routes:
             self.guard_post()
-            body=self.get_json(unique_keys=True,limit=LIMIT)
+            from_ifc=path.endswith("-ifc")
+            if from_ifc and not ifc_intake_available(): raise FileNotFoundError
+            source_hash=None
+            body=self.get_json(unique_keys=True,limit=IFC_BODY_LIMIT if from_ifc else LIMIT)
             if not isinstance(body,dict): raise InputError("Supply an exact measurements object.")
-            if path=="/review":
-                shell(body)
+            if path in ("/review","/review-ifc"):
+                if from_ifc:
+                    if body.keys()!={"ifc_base64"}: raise InputError("Choose exactly one IFC4 file.")
+                    values,source_hash=self.recover_ifc(body["ifc_base64"])
+                else: values=body
+                shell(values)
                 with self.server.l_lock:
                     now=time.monotonic()
                     self.server.pending={k:v for k,v in self.server.pending.items() if v[0]>now}
                     if len(self.server.pending)>=128: raise InputError("Review queue full. Cancel an unused review or retry later.")
                     nonce=secrets.token_hex(16)
                     self.server.pending[nonce]=(now+900,False)
-                return self.json({"preview":self.record(None,body),"ticket":{"nonce":nonce,"signature":self.ticket(nonce,body)}})
-            if set(body)!={"measurements","ticket"} or not isinstance(body["ticket"],dict) or set(body["ticket"])!={"nonce","signature"}:
+                return self.json({"preview":self.record(None,values),"ticket":{
+                    "nonce":nonce,"signature":self.ticket(nonce,values,source_hash)}})
+            expected={"measurements","ticket"} | ({"ifc_base64"} if from_ifc else set())
+            if set(body)!=expected or not isinstance(body["ticket"],dict) or set(body["ticket"])!={"nonce","signature"}:
                 raise InputError("Review the exact current measurements first.")
             values=body["measurements"]
             shell(values)
+            if from_ifc:
+                derived,source_hash=self.recover_ifc(body["ifc_base64"])
+                if encoded(values)!=encoded(derived):
+                    raise InputError("The supplied measurements differ from the recovered IFC4 geometry.")
             nonce,sig=(body["ticket"][k] for k in ("nonce","signature"))
             if not (isinstance(nonce,str) and re.fullmatch("[a-f0-9]{32}",nonce)
                     and isinstance(sig,str) and re.fullmatch("[a-f0-9]{64}",sig)
-                    and hmac.compare_digest(sig,self.ticket(nonce,values))):
-                raise InputError("Measurements changed or review ticket is invalid. Review again.")
+                    and hmac.compare_digest(sig,self.ticket(nonce,values,source_hash))):
+                raise InputError("Source or measurements changed, or review is invalid. Review again.")
             with self.server.l_lock:
                 state=self.server.pending.get(nonce)
                 if not state or state[0]<=time.monotonic(): raise InputError("Review cancelled or expired. Review again.")
-                if path=="/cancel":
+                if path in ("/cancel","/cancel-ifc"):
                     if state[1]: raise InputError("Project already saved.")
                     del self.server.pending[nonce]
                     return self.json({"cancelled":True})

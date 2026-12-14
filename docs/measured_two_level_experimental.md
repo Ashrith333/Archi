@@ -36,5 +36,15 @@ the file in independent IFC/geometry readback verifies millimetres, the
 per-storey placements, and all ten solids against STEP. Without the optional
 dependency the link is hidden; the project and STEP are unchanged.
 
-This is IFC4 export only. There is no IFC import/re-import, editable
-round-trip, native Revit qualification, room/roof semantics, or structural review.
+## Optional IFC4 measured recovery
+
+With the optional IFC requirements, **Review IFC4 geometry** accepts only a
+bounded, plain local IFC4 file with this measured profile: two real storeys,
+one slab and four ordinary axis-aligned walls per floor, declared millimetres,
+shared rectangular footprint, and exact local placements. Archi derives the
+measurements from solids and placements rather than project labels. It shows
+the recovered dimensions before creating anything. Explicit approval creates a
+new locked measured project. The original IFC bytes aren't stored.
+
+This is not arbitrary IFC import, editing an existing BIM file, a general
+round trip, native Revit qualification, or construction/structural review.

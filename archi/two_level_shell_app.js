@@ -5,6 +5,8 @@ const output=document.querySelector("#preview"), save=document.querySelector("#c
 const cancel=document.querySelector("#cancel");
 const link=document.querySelector("#export");
 const ifcLink=document.querySelector("#export-ifc");
+const intake=document.querySelector("#ifc-intake"), fileControl=document.querySelector("#ifc-file");
+const sourceNote=document.querySelector("#review-source");
 let pending=null, generation=0, busy=false;
 function number(key){return f.elements.namedItem(key).valueAsNumber;}
 function measured(){
@@ -50,7 +52,9 @@ function elevation(m){
   annotation(lo.ffl_mm,"Ground floor");
   svg("text",{x:211,y:268,"text-anchor":"middle"},m.length_mm+" mm");
 }
-function show(record){
+function show(record,fromIfc=false){
+  sourceNote.hidden=!fromIfc;
+  sourceNote.textContent=fromIfc?"Recovered from the IFC4 solids and placements. The figure and table describe the same measured model. Confirm to save it as a separate project.":"";
   const m=record.measurements, body=output.querySelector("tbody");
   body.replaceChildren(); document.querySelector("#footprint").textContent=
     m.length_mm+" × "+m.depth_mm+" mm footprint; "+m.wall_mm+" mm walls.";
@@ -69,6 +73,23 @@ function show(record){
 }
 function clear(){generation++; pending=null; output.hidden=true; state.textContent="";}
 f.addEventListener("input",clear);
+fileControl.addEventListener("change",clear);
+document.querySelector("#ifc-review").addEventListener("click",async()=>{
+  if(busy)return;
+  clear();
+  const gen=generation, file=fileControl.files[0];
+  if(!file||!file.size||file.size>256*1024){state.textContent="Choose an IFC4 file up to 256 KiB.";return;}
+  try{
+    let binary="";
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    const ifc_base64=btoa(binary);
+    if(gen!==generation)return;
+    const r=await call("/review-ifc",{ifc_base64});
+    if(gen!==generation)return;
+    pending={measurements:r.preview.measurements,ticket:r.ticket,ifc_base64};show(r.preview,true);
+  }catch(e){if(gen===generation)state.textContent=e.message;}
+});
 document.querySelector("#example").addEventListener("click",()=>{
   if(busy)return;
   for(const [k,v] of Object.entries({length:11940,depth:8270,wall:187,slab0:183,wall0:2917,ffl1:3121,slab1:204,wall1:2773}))
@@ -87,17 +108,19 @@ f.addEventListener("submit",async e=>{
 async function action(route){
   if(!pending||busy)return;
   busy=true;
-  document.querySelector("#input").disabled=true;
+  document.querySelector("#input").disabled=true;fileControl.disabled=true;
   try{
-    const r=await call(route,pending);clear();
-    if(r.id){f.hidden=true;history.replaceState(null,"",prefix+"/p/"+r.id);show(r);}
+    const r=await call(route+(pending.ifc_base64?"-ifc":""),pending);clear();fileControl.value="";
+    if(r.id){f.hidden=true;intake.hidden=true;history.replaceState(null,"",prefix+"/p/"+r.id);show(r);}
     else state.textContent="Review cancelled. No project was saved.";
   }catch(e){state.textContent=e.message;}
-  finally{busy=false;document.querySelector("#input").disabled=false;}
+  finally{busy=false;document.querySelector("#input").disabled=false;fileControl.disabled=false;}
 }
 save.addEventListener("click",()=>action("/create"));cancel.addEventListener("click",()=>action("/cancel"));
 const id=location.pathname.match(/\/p\/([a-f0-9]{32})$/);
 if(id){
   f.hidden=true;
   call("/p/"+id[1]+"/model").then(show).catch(e=>state.textContent=e.message);
+}else{
+  call("/features").then(x=>{if(!f.hidden)intake.hidden=x.ifc_recover!==true;}).catch(()=>{});
 }
