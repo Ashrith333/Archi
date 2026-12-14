@@ -36,6 +36,8 @@ python -m unittest discover -s tests -v
 
 For the synthetic measured-courtyard engineering gate, see [local developer acceptance](docs/courtyard-local-acceptance.md). For full workflow oracles and scope, see the [integration ledger](docs/integration-ledger.md).
 
+For revision-pinned spreadsheet handoff, see the [exterior openings CSV guide](docs/exterior-openings-csv.md).
+
 ## Scope
 
 - Editable walls, slab, and rectangular openings in a constrained one-storey envelope.

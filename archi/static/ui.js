@@ -329,11 +329,11 @@ function updateExports(){
     splitA3.href=route("/export/split-plan-a3")+"?revision="+project.revision;
     splitA3.download=(savedSixRoom()?"archi-six-room-r":"archi-five-room-r")+project.revision+"-a3-1-50-measured-plan.pdf";
   }else splitA3.removeAttribute("href");
-  for(const format of ["step","3dm","glb","ifc","dxf","dxf-model","pdf","drawing-set","archi-snapshot"]){
-    const fullOnly=["pdf","drawing-set","ifc","dxf","dxf-model","archi-snapshot"].includes(format);
+  for(const format of ["step","3dm","glb","ifc","dxf","dxf-model","pdf","drawing-set","archi-snapshot","openings-csv"]){
+    const fullOnly=["pdf","drawing-set","ifc","dxf","dxf-model","archi-snapshot","openings-csv"].includes(format);
     const link=$("export-"+format);
     const enabled=available.includes(format)&&(fullOnly||!scoped||visible.length>0);
-    link.hidden=(format==="archi-snapshot"||framed||split||Boolean(courtyardGraph()))&&!available.includes(format);
+    link.hidden=(format==="archi-snapshot"||format==="openings-csv"||framed||split||Boolean(courtyardGraph()))&&!available.includes(format);
     link.setAttribute("aria-disabled",String(!enabled));
     if(!enabled){link.removeAttribute("href");continue;}
     let href=route("/export/"+format)+"?revision="+project.revision;

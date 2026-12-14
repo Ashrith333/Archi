@@ -83,6 +83,7 @@ SIX_SAVE_ENABLED=False
 SIX_DXF_ENABLED=False
 SIX_A3_ENABLED=False
 SIX_IFC_ENABLED=False
+OPENINGS_CSV_ENABLED=False
 LOCKED_LAYOUT_ENABLED=False
 CORRIDOR_PREVIEW_ENABLED=False
 NORTH_COMPOSER_ENABLED=False
@@ -210,6 +211,16 @@ def courtyard_layer_groups(model):
 def capabilities(revision):
     model=revision["model"]
     formats=export_formats(model)
+    if OPENINGS_CSV_ENABLED and not is_courtyard(model):
+        from opening_csv import schedule
+        # commit() returns the just-written document without current_revision.
+        item={"current_revision":revision["revision"],**revision}
+        try:
+            schedule(item,project=item.get("id"),revision=item["revision"])
+        except ValueError:
+            pass
+        else:
+            formats.append("openings-csv")
     if is_courtyard(model):
         formats.extend(("drawing-set","dxf"))
         if ifc_supported():
@@ -1936,7 +1947,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -2102,6 +2113,23 @@ class Handler(BaseHTTPRequestHandler):
                     content,_=derived_five_room_plan(actual,n)
                     media,name="application/dxf",f"archi-five-room-r{n}-derived-z1000-plan.dxf"
             self.send_bytes(content,media,headers={"Content-Disposition":f'attachment; filename="{name}"'})
+            return
+        if action=="export/openings-csv":
+            if not OPENINGS_CSV_ENABLED or method!="GET": raise FileNotFoundError
+            self.no_get_body()
+            n=open_revision_query(u.query)
+            if n is None or split is not None:
+                raise InputError("Select one explicit saved rectangular revision for this schedule.")
+            from opening_csv import schedule
+            with LOCK:
+                item=read_project_revision(self.server.data,pid,n)
+                try:
+                    content=schedule(item,project=pid,revision=n)
+                except ValueError as exc:
+                    raise InputError(str(exc)) from None
+            name=f"archi-r{n}-exterior-openings.csv"
+            self.send_bytes(content,"text/csv; charset=utf-8",
+                            headers={"Content-Disposition":f'attachment; filename="{name}"'})
             return
         if split:
             if method!="GET":
@@ -2480,7 +2508,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self): self.handle_request("POST")
 
 def main():
-    global CORRIDOR_PREVIEW_ENABLED,LOCKED_LAYOUT_ENABLED,NORTH_SIX_ENABLED,SIX_SAVE_ENABLED,NORTH_COMPOSER_ENABLED,SIX_SUGGESTION_ENABLED,SIX_DXF_ENABLED,SIX_A3_ENABLED,SIX_IFC_ENABLED
+    global CORRIDOR_PREVIEW_ENABLED,LOCKED_LAYOUT_ENABLED,NORTH_SIX_ENABLED,SIX_SAVE_ENABLED,NORTH_COMPOSER_ENABLED,SIX_SUGGESTION_ENABLED,SIX_DXF_ENABLED,SIX_A3_ENABLED,SIX_IFC_ENABLED,OPENINGS_CSV_ENABLED
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--host",choices=["127.0.0.1","localhost"],default="127.0.0.1")
     p.add_argument("--port",type=int,default=8765)
@@ -2489,6 +2517,8 @@ def main():
                    help="Enable the isolated read-only scan reference tool at /ruler.")
     p.add_argument("--enable-measured-composite-save",action="store_true",
                    help="Enable the private measured six-room Save; loopback only.")
+    p.add_argument("--enable-openings-csv",action="store_true",
+                   help="Export saved plain rectangular shell opening dimensions as CSV.")
     p.add_argument("--enable-six-room-ifc",action="store_true",
                    help="Enable IFC4 concept export only for original terminal six-room saves (requires IfcOpenShell).")
     p.add_argument("--enable-locked-corridor-preview",action="store_true",
@@ -2509,6 +2539,7 @@ def main():
     NORTH_SIX_ENABLED=args.enable_six_room_north_move
     SIX_SAVE_ENABLED=args.enable_measured_composite_save
     SIX_IFC_ENABLED=args.enable_six_room_ifc
+    OPENINGS_CSV_ENABLED=args.enable_openings_csv
     CORRIDOR_PREVIEW_ENABLED=args.enable_locked_corridor_preview
     LOCKED_LAYOUT_ENABLED=args.enable_locked_layout_preview
     SIX_A3_ENABLED=args.enable_six_room_plan_a3
