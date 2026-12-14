@@ -2336,6 +2336,14 @@ function clearChatProposal(){
 }
 const northSplit=$("north-split"), northSplitForm=$("north-split-form");
 const northSplitStatus=$("north-split-status"), northSplitResult=$("north-split-result");
+const suggestNorth=$("north-suggest"), suggestNorthForm=$("north-suggest-form"), suggestNorthStatus=$("north-suggest-status"), suggestNorthResult=$("north-suggest-result");
+let suggestNorthSerial=0, suggestNorthPending=false;
+function suggestSay(text){suggestNorthStatus.textContent=text;suggestNorthStatus.hidden=!text;}
+function resetNorthSuggestion(resetForm=false){
+  suggestNorthSerial++;suggestNorthPending=false;
+  suggestNorthResult.replaceChildren();suggestNorthResult.hidden=true;suggestSay("");
+  if(resetForm){suggestNorthForm.reset();suggestNorth.open=false;}
+}
 let northSplitSerial=0, approvedNorthSplit=null;
 function resetNorthSplit(resetForm=false){
   northSplitSerial++;approvedNorthSplit=null;
@@ -2347,6 +2355,9 @@ function syncNorthSplit(){
   const eligible=project?.project_features?.north_split_review;
   northSplit.hidden=!eligible||isHistorical(project)||Boolean(snapshotReview);
   $("north-split-fields").disabled=busy||northSplit.hidden;
+  $("north-suggest-fields").disabled=busy||northSplit.hidden;
+  $("north-suggest-submit").disabled=busy||suggestNorthPending||northSplit.hidden;
+  for(const button of suggestNorthResult.querySelectorAll("button"))button.disabled=busy||northSplit.hidden;
   const ack=$("north-split-ack");
   if(ack){
     ack.disabled=busy||northSplit.hidden;
@@ -2356,6 +2367,7 @@ function syncNorthSplit(){
 }
 function loadNorthSplit(doc){
   resetNorthSplit(true);
+  resetNorthSuggestion(true);
   syncNorthSplit();
   if(northSplit.hidden)return;
   const room=doc.model.rooms.find(r=>r.id==="room_north");
@@ -2416,8 +2428,52 @@ function showNorthSplit(review,proposal){
   northSplitResult.replaceChildren(heading,fig,list,note,scope,acknowledgment,controls);northSplitResult.hidden=false;
   syncNorthSplit();
 }
+suggestNorth.addEventListener("toggle",()=>{if(!suggestNorth.open){resetNorthSuggestion();syncNorthSplit();}});
+suggestNorthForm.addEventListener("input",()=>{resetNorthSuggestion();syncNorthSplit();});
+suggestNorthForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(busy||northSplit.hidden||!northSplit.open||!suggestNorth.open||suggestNorthPending)return;
+  resetNorthSuggestion();suggestNorthPending=true;syncNorthSplit();
+  const active=project, serial=suggestNorthSerial;
+  const current=()=>project===active&&serial===suggestNorthSerial&&northSplit.open&&suggestNorth.open&&!northSplit.hidden;
+  const sourceField=name=>$("north-suggest-"+name).value;
+  const fingerprint=active.project_features.north_split_review.fingerprint;
+  const request={objective:"equal_clear_area",room_names:[sourceField("west"),sourceField("east")],
+    divider_thickness_mm:Number(sourceField("thickness")),clear_door_width_mm:Number(sourceField("width")),
+    clear_door_head_mm:Number(sourceField("head"))};
+  suggestSay("Checking both openings and equal clear room area…");
+  try{
+    const candidate=await send(route("/north-split-suggestion"),{revision:active.revision,fingerprint,request});
+    if(!current())return;
+    const {draft,rooms}=candidate;
+    if(candidate.kind!=="north_split_equal_suggestion"||candidate.committed!==false||candidate.project_id!==active.id||
+       draft?.revision!==active.revision||draft.fingerprint!==fingerprint||!Array.isArray(rooms)||rooms.length!==2)
+      throw Error("This suggestion no longer matches the selected project.");
+    const p=document.createElement("p");
+    p.textContent="Suggested divider X "+draft.divider.center_mm+" mm. "+rooms.map((r,i)=>r.name+
+      ": "+(r.area_mm2/1000000).toFixed(6).replace(/0+$/,"").replace(/[.]$/,"")+" m²; doorway X "+draft.rooms[i].door.center_mm+" mm").join(" · ")+".";
+    const note=document.createElement("p");
+    note.textContent="Uses the nearest whole-mm divider and centers each opening in its feasible span. No structural or code review. Adopt to fill the manual fields; Preview and Save are still separate.";
+    const adopt=document.createElement("button");adopt.type="button";adopt.id="north-suggest-adopt";adopt.textContent="Use these measurements";
+    adopt.addEventListener("click",()=>{
+      if(!current()||busy)return;
+      resetNorthSplit();
+      const put=(key,value)=>{$("split-"+key).value=String(value);};
+      put("center",draft.divider.center_mm);put("thickness",draft.divider.thickness_mm);
+      ["west","east"].forEach((side,i)=>{
+        const room=draft.rooms[i];put(side+"-name",room.name);put(side+"-center",room.door.center_mm);
+        put(side+"-width",room.door.clear_width_mm);put(side+"-height",room.door.height_mm);put(side+"-sill",room.door.sill_mm);
+      });
+      resetNorthSuggestion();suggestNorth.open=false;syncNorthSplit();splitSay("Measurements filled. Preview the split before deciding whether to save.");
+      $("split-center").focus();
+    });
+    suggestNorthResult.replaceChildren(p,note,adopt);suggestNorthResult.hidden=false;
+    suggestSay("Suggestion ready. No measurements or project were changed.");
+  }catch(error){if(current())suggestSay(error.message);}
+  finally{if(current()){suggestNorthPending=false;syncNorthSplit();}}
+});
 northSplitForm.addEventListener("input",()=>resetNorthSplit());
-northSplit.addEventListener("toggle",()=>{if(!northSplit.open)resetNorthSplit();});
+northSplit.addEventListener("toggle",()=>{if(!northSplit.open){resetNorthSplit();resetNorthSuggestion();syncNorthSplit();}});
 northSplitForm.addEventListener("submit",async event=>{
   event.preventDefault();
   if(busy||northSplit.hidden||!northSplit.open)return;

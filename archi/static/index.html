@@ -163,6 +163,21 @@
       </form>
       <details id="north-split" class="exact-edit-panel" hidden>
         <summary>Review a North room split</summary>
+        <details id="north-suggest"><summary>Suggest an equal split</summary>
+        <form id="north-suggest-form">
+          <fieldset id="north-suggest-fields"><legend>Optional: suggest an equal split</legend>
+          <p class="subtle">Uses only the measured North room and walk. Enter both room labels, divider thickness and a common clear width and head for the two openings. This does not save or approve a split.</p>
+          <div class="split-fields">
+            <label for="north-suggest-west">West room label<input id="north-suggest-west" type="text" maxlength="32" required></label>
+            <label for="north-suggest-east">East room label<input id="north-suggest-east" type="text" maxlength="32" required></label>
+            <label for="north-suggest-thickness">New divider thickness (mm)<input id="north-suggest-thickness" type="number" min="40" max="600" step="1" required></label>
+            <label for="north-suggest-width">Both clear door widths (mm)<input id="north-suggest-width" type="number" min="600" max="2000" step="1" required></label>
+            <label for="north-suggest-head">Both clear door heights (mm)<input id="north-suggest-head" type="number" min="1800" max="30000" step="1" required></label>
+          </div><button type="submit" id="north-suggest-submit">Suggest an equal split</button>
+          </fieldset>
+          <p class="subtle" id="north-suggest-status" role="status" aria-live="polite" hidden></p>
+          <div id="north-suggest-result" hidden></div>
+        </form></details>
         <form id="north-split-form">
           <p class="subtle">Try two rooms off the same covered walk. Review the exact geometry first. A separate Save creates a five-room revision and preserves earlier versions. Only the new North divider can be moved in this profile.</p>
           <p id="north-split-guide" class="subtle"></p>

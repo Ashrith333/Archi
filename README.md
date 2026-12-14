@@ -73,7 +73,12 @@ with locked exterior and no later geometry or layer protection, **Review a North
 room split** shows an unsaved native plan cut. Enter both room labels, the divider
 center/thickness and each door center/width/height/floor sill (0 mm). X stations
 are whole millimetres east from the southwest origin. Preview and Cancel do not
-change the project.
+change the project. To avoid calculating stations by hand, open **Suggest an
+equal split** and provide both room names, divider thickness, and common
+clear door width and height. The suggestion looks for equal clear areas
+within one millimetre of divider placement. It only fills the manual fields
+if you choose **Use these measurements**. It does not preview for approval
+or save; an infeasible measurement set is refused.
 
 After reviewing, acknowledge the editing and restore limits, then select
 **Save five-room revision** to append it in the same project. It has a native

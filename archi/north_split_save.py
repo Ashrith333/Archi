@@ -15,17 +15,21 @@ from north_split_review import prepare,native_review
 from north_split_store import ASSETS, FORMAT, digest, raw
 from project_library import _root,_directory,_current,read_project_revision,project_history
 
-def source(root,pid,draft):
+def locked_head(root,pid):
     """Caller holds the application write fence."""
     head=read_project_revision(root,pid,include_provenance=True)
-    base,packet=prepare(head,draft)
     if not project_history(root,pid)["complete"]:
         raise InputError("This project has incomplete History. Its five-room split cannot be reviewed or saved.")
     with _root(root) as store,_directory(pid,store) as project:
         if _current(project)!=head["revision"]:
             raise InputError("This split source changed. Reopen the latest project.")
         archived=raw(project,head["revision"])[0]
-    return head,base,packet,digest(archived)
+    return head,digest(archived)
+
+def source(root,pid,draft):
+    head,source_hash=locked_head(root,pid)
+    base,packet=prepare(head,draft)
+    return head,base,packet,source_hash
 
 def token(key,payload):
     _,_,packet,source_hash=payload
