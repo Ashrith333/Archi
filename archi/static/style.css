@@ -118,6 +118,15 @@ body[data-stage=start][data-plan-ready] .canvas-panel .model-info{display:none}
 .project-library-header h2{font-size:19px}
 .project-menu,.history-menu{list-style:none;padding:0;margin:6px 0;display:grid;gap:5px}
 .project-menu button,.history-menu button{width:100%;text-align:left}
+.project-menu li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
+.project-menu button{min-height:44px;overflow-wrap:anywhere}
+.project-menu .rename-project{width:auto;color:#294f61}
+.project-name-form{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.project-name-form input,.project-name-form small{flex-basis:100%;min-width:0;overflow-wrap:anywhere}
+.project-name-form input{min-height:44px}
+.project-name-form button{width:auto}
+.project-name-form [role=status]:empty{display:none}
+
 .project-menu small{display:block;color:var(--muted);font-weight:400}
 .history-menu button[aria-current=true]{background:var(--tint);border-color:#a6c4b5}
 @media(max-width:700px){.project-library{margin:9px}.revision-tools button{white-space:nowrap}}

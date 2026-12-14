@@ -1120,14 +1120,83 @@ async function openSavedProject(id,revision,title){
   try{
     const query=revision===undefined?"":"?revision="+encodeURIComponent(revision);
     const data=await request("/api/projects/"+encodeURIComponent(id)+query);
-    if(project?.id!==id)sourceTitle=title||data.title||"Saved project";
+    const display=data.display_name||data.title||title||"Saved project";
     await load(data);
+    if(project===data){sourceTitle=display;$("project-title").textContent=display;}
     setGalleryOpen(false);
   }catch(error){
     if(fromGallery)galleryStatus.textContent=error.message;
     else status(error.message,true);
   }finally{setBusy(false);}
 }
+function nameProject(row,li,label,open,token){
+  const rename=document.createElement("button");
+  rename.type="button";rename.className="rename-project";
+  function update(){
+    label.textContent=row.display_name||row.title||"Saved project";
+    label.dir="auto";
+    rename.textContent=row.name_unavailable?"Name unavailable":"Rename";
+    rename.disabled=Boolean(row.name_unavailable);
+    rename.setAttribute("aria-label",rename.textContent+" · "+label.textContent);
+  }
+  update();li.append(rename);
+  rename.addEventListener("click",()=>{
+    if(busy||token!==galleryToken||li.querySelector("form"))return;
+    const form=document.createElement("form"),input=document.createElement("input");
+    form.className="project-name-form";
+    input.type="text";input.required=true;input.maxLength=72;input.placeholder="Project name";
+    input.value=row.display_name||"";input.autocomplete="off";input.dir="auto";
+    input.setAttribute("aria-label","New name for "+label.textContent);
+    const help=document.createElement("small");
+    help.textContent="Local name only. Files and saved revisions won’t change.";
+    const feedback=document.createElement("small");feedback.setAttribute("role","status");
+    function button(text){
+      const el=document.createElement("button");el.type="button";el.textContent=text;return el;
+    }
+    const save=button("Save name"),cancel=button("Cancel"),reset=button("Reset name");
+    reset.hidden=!row.display_name;save.type="submit";
+    form.append(input,help,save,cancel,reset,feedback);
+    rename.hidden=true;open.disabled=true;li.append(form);input.focus();input.select();
+    const current=()=>token===galleryToken&&form.isConnected;
+    let pending=false;
+    function close(){
+      if(!current()||pending)return;
+      form.remove();rename.hidden=false;open.disabled=false;rename.focus();
+    }
+    cancel.addEventListener("click",close);
+    form.addEventListener("keydown",event=>{if(event.key==="Escape"){event.preventDefault();close();}});
+    async function submit(name){
+      if(!current()||pending||busy)return;
+      pending=true;feedback.textContent="Saving name…";
+      for(const e of form.elements)e.disabled=true;
+      try{
+        const response=await fetch("/api/projects/"+row.id+"/display-name",{
+          method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({revision:row.current_revision,version:row.name_version??null,name})
+        });
+        const next=await response.json();
+        if(!current())return;
+        if(response.status===422){feedback.textContent=next.error;return;}
+        if(response.status===409){feedback.textContent="Project or name changed. Reopen Projects to refresh.";return;}
+        if(response.status!==200||next.id!==row.id||next.current_revision!==row.current_revision||
+           (name===null?next.display_name!==null:typeof next.display_name!=="string"||!next.display_name))
+          throw Error();
+        Object.assign(row,next);update();
+        if(project?.id===row.id){sourceTitle=label.textContent;$("project-title").textContent=sourceTitle;}
+        galleryStatus.textContent=name===null?"Project name reset.":"Project name saved.";
+        pending=false;close();
+      }catch{
+        if(current())feedback.textContent="Name not confirmed. Reopen Projects to check.";
+      }finally{
+        pending=false;
+        if(current())for(const e of form.elements)e.disabled=false;
+      }
+    }
+    form.addEventListener("submit",event=>{event.preventDefault();submit(input.value);});
+    reset.addEventListener("click",()=>submit(null));
+  });
+}
+
 async function showGallery(){
   if(!gallery.hidden){setGalleryOpen(false);return;}
   if(busy)return;
@@ -1155,7 +1224,7 @@ async function showGallery(){
       note.textContent=[kind,"Revision "+row.current_revision,when].filter(Boolean).join(" · ");
       b.append(label,note);b.dataset.projectId=row.id;
       b.addEventListener("click",()=>openSavedProject(row.id,undefined,row.title));
-      li.append(b);return li;
+      li.append(b);nameProject(row,li,label,b,token);return li;
     }));
   }catch(error){if(token===galleryToken)galleryStatus.textContent=error.message;}
 }
@@ -4781,6 +4850,7 @@ function switchViewer(which,inspectorChange=true){
     if(project)loadSheets(project);
   }else{
     sheetSeq++;
+    singleSheetLink();
     if(inspectorChange&&workspace.dataset.inspector==="sheets")showInspector(returnInspector);
     draw();
   }
@@ -4797,7 +4867,21 @@ function sectionDxfLink(url=null){
   if(url===null)link.removeAttribute("href");
   else link.href=url;
 }
+function singleSheetLink(item=null){
+  const link=$("sheet-single-download");
+  link.hidden=true;
+  link.removeAttribute("href");
+  if(!item||!project||viewerMode!=="sheets"||!sheetCatalog.includes(item))return;
+  const prefix=orthogonalProject===project.id&&!courtyardGraph(project)?"/drawings/orthogonal/":"/drawings/";
+  const path=route(prefix)+item.id, suffix="?revision="+project.revision;
+  if(item.preview_url!==path+suffix)return;
+  link.textContent="Download "+item.id+" · PDF";
+  link.href=path+".pdf"+suffix;
+  link.hidden=false;
+}
 function selectSheet(item){
+  if(!sheetCatalog.includes(item)||viewerMode!=="sheets")return;
+  singleSheetLink(item);
   activeSheet=item.id;
   sectionDxfLink(item.id==="A302"?route("/export/dxf-section")+"?revision="+project.revision:null);
   for(const b of $("sheet-list").querySelectorAll("button"))b.setAttribute("aria-current",String(b.dataset.sheet===item.id));
@@ -4819,6 +4903,7 @@ async function loadSheets(view){
   $("active-sheet-meta").textContent="Saved revision "+view.revision;
   sheetCatalog=[];
   $("sheet-list").replaceChildren();
+  singleSheetLink();
   $("sheet-download").removeAttribute("href");
   $("sheet-download").hidden=true;
   sectionDxfLink();

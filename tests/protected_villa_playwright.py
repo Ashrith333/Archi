@@ -266,7 +266,8 @@ def run(args):
                         else:
                             frozen=snapshot(store)
                             click("#open-projects")
-                            expect(page.locator("#project-list button")).to_have_count(1)
+                            expect(page.locator("#project-list button[data-project-id]")).to_have_count(1)
+                            expect(page.locator("#project-list button.rename-project")).to_have_count(1)
                             click(f'#project-list [data-project-id="{pid}"]')
                             check(4)
                             click("#open-context")

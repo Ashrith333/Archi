@@ -4,6 +4,7 @@ if __name__ == "__main__":
     preflight_existing_store()
 
 import v4_chain
+import project_names
 import v4_host_shift
 from intent import parse_v4_shift
 from project_library import verify_v4_shift
@@ -1940,6 +1941,11 @@ class Handler(BaseHTTPRequestHandler):
             except InputError: raise
             except RuntimeError: raise InputError("The PDF could not be read.") from None
         return self.create_project(model,warnings,planner,source_info,lock_exterior=bool(locks))
+    def saved_projects(self):
+        return north_split_store.list_projects(self.server.data,local_authority=lambda root,pid:
+            six_access.open_access(root,pid) or west_split_save.project(root,pid) or five_room_followon_store.project(root,pid))
+    def open_response(self,item):
+        self.json(project_names.display(self.server.data,item))
     def dispatch(self,method):
         u=urlsplit(self.path)
         if method=="GET" and u.path in ("/","/ui.js","/style.css"):
@@ -1954,14 +1960,31 @@ class Handler(BaseHTTPRequestHandler):
             self.no_get_body()
             if u.query: raise InputError("Project listing does not accept query options.")
             with LOCK:
-                rows=north_split_store.list_projects(self.server.data,local_authority=lambda root,pid:
-                    six_access.open_access(root,pid) or west_split_save.project(root,pid) or five_room_followon_store.project(root,pid))
+                rows=self.saved_projects()
+                rows["projects"]=[project_names.display(self.server.data,row) for row in rows["projects"]]
             self.json(rows); return
         if method=="POST" and self.headers.get("Origin") not in (None,f"http://{self.headers.get('Host')}"):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
+        if method=="POST" and (name_route:=re.fullmatch(r"/api/projects/([a-f0-9]{32})/display-name",u.path)):
+            if u.query or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Encoding") or len(self.headers.get_all("Content-Length",[]))!=1 or len(self.headers.get_all("Content-Type",[]))!=1:
+                raise InputError("Send a single JSON name request without query options.")
+            packet=self.get_json(unique_keys=True,limit=2048)
+            with LOCK:
+                target=next((row for row in self.saved_projects()["projects"] if row["id"]==name_route[1]),None)
+                if target is None:raise FileNotFoundError
+                try: result=project_names.rename(self.server.data,target,packet)
+                except project_names.StaleName as exc:
+                    self.json({"error":str(exc)},409);return
+            self.json(result);return
         if getattr(self.server,"scan_ruler_enabled",False) and (u.path.startswith("/api/ruler/") or u.path.startswith("/ruler")):
             from scan_http import serve
             return serve(self,method,u.path,APP/"static")
+        if method=="GET" and u.path=="/ifc-inspection.js":
+            self.send_bytes((APP/"static"/"ifc-inspection.js").read_bytes(),"text/javascript; charset=utf-8")
+            return
+        if method=="POST" and u.path=="/api/ifc-inspection":
+            from ifc_inspection import serve
+            return serve(self,u)
         if method=="POST" and u.path=="/api/dxf-inspection":
             if (u.query or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Encoding")
                     or len(self.headers.get_all("Content-Length",[]))!=1
@@ -2006,7 +2029,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview(?:/step)?|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview(?:/step)?|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12])(?:\.pdf)?)?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4]))(?:\.pdf)?)?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -2216,12 +2239,12 @@ class Handler(BaseHTTPRequestHandler):
                         with LOCK: result=composite.summary(n,derived_dxf=SIX_DXF_ENABLED,derived_a3=SIX_A3_ENABLED,north_move=NORTH_SIX_ENABLED,derived_ifc=six_ifc_ready())
                     else:
                         result=local.summary(n)
-                    self.json(result);return
+                    self.open_response(result);return
                 if n==split.latest:
-                    self.json(capabilities(split.summary()) if composite is not None and composite.pending else split.summary())
+                    self.open_response(capabilities(split.summary()) if composite is not None and composite.pending else split.summary())
                     return
                 split.head()
-                self.json(capabilities(split.archived(requested)[0]));return
+                self.open_response(capabilities(split.archived(requested)[0]));return
             if action.startswith("export/") and action!="export/archi-snapshot":
                 kind=action.split("/")[-1]
                 n,layers,_=export_query(u.query,split.latest,kind)
@@ -2268,19 +2291,32 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if action=="drawings" or action and action.startswith("drawings/"):
                 self.no_get_body()
-                item=project_revision(self.server.data,pid,open_revision_query(u.query))
+                revision=open_revision_query(u.query)
+                single=action.endswith(".pdf")
+                if single and revision is None:
+                    raise InputError("Select a saved revision for an individual sheet PDF.")
+                item=project_revision(self.server.data,pid,revision)
                 require_frame_output(item["model"],"drawing-set")
                 orthogonal=action.startswith("drawings/orthogonal")
                 if action in ("drawings","drawings/orthogonal"):
                     self.json(gallery(pid,item["revision"],item["model"],context_for(item),orthogonal=orthogonal))
                 else:
                     with LOCK:
-                        sheet_id=action.rsplit("/",1)[1]
+                        sheet_id=action.rsplit("/",1)[1].removesuffix(".pdf")
                         items=sheet_index(item["model"],context_for(item),orthogonal=orthogonal)
                         if sheet_id not in dict(items):
                             raise FileNotFoundError("Drawing sheet not found.")
-                        image=render_sheet_png(drawing_set_bytes(item,orthogonal=orthogonal),sheet_id,items)
-                    self.send_bytes(image,"image/png")
+                        pdf=drawing_set_bytes(item,orthogonal=orthogonal)
+                        if single:
+                            from single_sheet import extract_sheet
+                            data=extract_sheet(pdf,sheet_id,items,revision)
+                        else:
+                            data=render_sheet_png(pdf,sheet_id,items)
+                    if single:
+                        name=f"archi-{sheet_id}-r{revision}.pdf"
+                        self.send_bytes(data,"application/pdf",headers={"Content-Disposition":f'attachment; filename="{name}"'})
+                    else:
+                        self.send_bytes(data,"image/png")
                 return
             if action=="opening-evidence":
                 self.no_get_body()
@@ -2325,7 +2361,7 @@ class Handler(BaseHTTPRequestHandler):
                 requested=open_revision_query(u.query)
                 item=project_revision(self.server.data,pid,requested,
                                            include_provenance=requested is None)
-                self.json(capabilities(item)); return
+                self.open_response(capabilities(item)); return
             head=project_revision(self.server.data,pid)
             n=head["revision"]
 

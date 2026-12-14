@@ -7,6 +7,7 @@
   <title>Archi | Design workspace</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/ui.js" defer></script>
+  <script src="/ifc-inspection.js" defer></script>
 </head>
 <body data-stage="start">
 <header class="appbar">
@@ -51,6 +52,14 @@
           <select id="door-width-source" name="door_width_source"><option value="">Choose drawing authority</option><option value="A101">A101 plan width</option><option value="A201">A201 schedule width</option></select>
         </div>
         <button class="primary" id="upload-button" type="submit">Build model</button>
+        <button id="inspect-ifc-button" type="button" hidden>Check IFC compatibility</button>
+        <section id="inspect-ifc-panel" class="entry-clarification" aria-labelledby="inspect-ifc-title" hidden>
+          <strong id="inspect-ifc-title">IFC check · read only</strong>
+          <p id="inspect-ifc-status" role="status" aria-live="polite"></p>
+          <p class="subtle" id="inspect-ifc-summary"></p>
+          <ol id="inspect-ifc-rows"></ol>
+          <p class="subtle" id="inspect-ifc-note"></p>
+        </section>
         <button id="inspect-dxf-button" type="button" hidden>Inspect DXF</button>
         <section id="inspect-dxf-panel" class="entry-clarification" aria-labelledby="inspect-dxf-heading" hidden>
           <strong id="inspect-dxf-heading">DXF linework only</strong>
@@ -722,7 +731,8 @@
       <p id="sheets-note" class="subtle" role="status" aria-live="polite"></p>
       <button id="sheet-orthogonal" type="button" aria-pressed="false" hidden>Include east–west section</button>
       <ul id="sheet-list" class="history-menu"></ul>
-      <a id="sheet-download" class="chat-download" hidden>Download vector PDF</a>
+      <a id="sheet-single-download" class="chat-download" hidden>Download this sheet · PDF</a>
+      <a id="sheet-download" class="chat-download" hidden>Download full set · PDF</a>
       <a id="section-dxf-download" class="chat-download" hidden>Download section DXF</a>
     </section>
     <section id="context-panel" class="sidebar-section" aria-label="Project brief" hidden>

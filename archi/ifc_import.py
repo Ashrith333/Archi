@@ -391,6 +391,10 @@ def graph_from_ifc(f):
 
 
 def read_ifc(data):
+    return _read_step(data,graph_from_ifc)
+
+
+def _read_step(data, consume):
     need(ifc_intake_available(), "IFC import is unavailable because the optional IfcOpenShell backend is not available.")
     need(isinstance(data,bytes) and 0<len(data)<=MAX_FILE_BYTES and b"\x00" not in data,
          "Use plain IFC4 STEP, at most 8 MiB (no ZIP or binary).")
@@ -403,7 +407,7 @@ def read_ifc(data):
     try:
         f=ifcopenshell.file.from_string(value)
         need(sum(1 for _ in f)<=MAX_ENTITY_COUNT,"Too many IFC entities.")
-        return graph_from_ifc(f)
+        return consume(f)
     except InputError:
         raise
     except (AttributeError, TypeError, RuntimeError, ValueError, IndexError, OverflowError):
