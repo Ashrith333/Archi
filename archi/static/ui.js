@@ -430,6 +430,7 @@ function setBusy(v){
   busy=v;$("upload-button").disabled=v;
   syncNorthSplit();
   syncWestSplit();
+  syncOrientedWing();
   syncDividerEdit();
   $("inspect-dxf-button").disabled=v;
   syncDxfShellControls();
@@ -1200,6 +1201,7 @@ async function load(data){
   loadOpeningPicker(data);
   loadNorthSplit(data);
   loadWestSplit(data);
+  loadOrientedWing(data);
   loadDividerEdit(data);
   if(reset){
     $("project-title").textContent=sourceTitle||"Drawing project";
@@ -2638,21 +2640,122 @@ westForm.addEventListener("submit",async event=>{
   }catch(error){if(current())westSay(error.message);}
   finally{if(current()){westPending=false;syncWestSplit();}}
 });
+const wingPanel=$("oriented-wing"), wingForm=$("oriented-wing-form"), wingChoice=$("oriented-wing-choice"),
+  wingResult=$("oriented-wing-result"), wingStatus=$("oriented-wing-status");
+let wingSerial=0, wingPending=false;
+const wingFeature=()=>project?.project_features?.oriented_wing_review||{};
+function wingSay(text){wingStatus.textContent=text;wingStatus.hidden=!text;}
+function clearWing(){wingSerial++;wingPending=false;wingResult.replaceChildren();wingResult.hidden=true;wingSay("");}
+function syncOrientedWing(){
+  wingPanel.hidden=!Object.keys(wingFeature()).length||isHistorical(project)||Boolean(snapshotReview);
+  $("oriented-wing-fields").disabled=busy||wingPanel.hidden;
+  $("oriented-wing-preview").disabled=busy||wingPanel.hidden||wingPending;
+}
+function wingAxisCopy(){
+  const option=wingFeature()[wingChoice.value];
+  if(!option){$("oriented-wing-guide").textContent="";return;}
+  const axis=option.axis.toUpperCase(), direction=option.axis==="y"?"north":"east";
+  $("oriented-wing-guide").textContent=axis+" increases "+direction+" from the local southwest origin. Divider and both doors use "+axis+
+    " stations. Measured walk interval: "+option.walk_station_mm.join("–")+" mm. Both openings require floor-level sills and clear jambs.";
+  const sides=option.axis==="y"?["South","North"]:["West","East"];
+  sides.forEach((side,i)=>$("oriented-wing-room-"+(i+1)).textContent=side+" room and opening");
+}
+function loadOrientedWing(){
+  clearWing();wingForm.reset();wingPanel.open=false;wingChoice.replaceChildren();
+  for(const key of ["east","south"])if(wingFeature()[key]){
+    const op=document.createElement("option");op.value=key;op.textContent=key==="east"?"East wing · Y stations":"South wing · X stations";
+    wingChoice.append(op);
+  }
+  syncOrientedWing();wingAxisCopy();
+}
+function showWing(review){
+  const text=(name,value)=>{const x=document.createElement(name);x.textContent=value;return x;};
+  const svg=(name,attributes)=>{const x=document.createElementNS("http://www.w3.org/2000/svg",name);for(const [k,v] of Object.entries(attributes))x.setAttribute(k,v);return x;};
+  const points=review.section.paths.flatMap(p=>p.points_mm), xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  const xl=Math.min(...xs),xr=Math.max(...xs),yb=Math.min(...ys),yt=Math.max(...ys),pad=400;
+  const plan=svg("svg",{viewBox:[xl-pad,-yt-pad,xr-xl+2*pad,yt-yb+2*pad].join(" "),"aria-label":"Native floor plan with two separate "+review.wing+" walk openings",role:"img",width:"100%",height:"auto"});
+  const layers=new Map();
+  for(const row of review.section.paths){
+    const wire=row.points_mm.map(([x,y],i)=>(i?"L":"M")+x+" "+(-y)).join(" ")+" Z ";
+    layers.set(row.layer,(layers.get(row.layer)||"")+wire);
+  }
+  for(const [layer,d] of layers)plan.append(svg("path",{d,fill:layer===review.divider.id?"#0b7455":"#273743","fill-rule":"evenodd","data-wing-layer":layer}));
+  const items=text("ul","");
+  for(const [i,room] of review.rooms.entries()){
+    const door=review.doors.find(p=>p.nodes[0]===room.id), r=room.rect_mm, w=review.walk.rect_mm, [a,b]=door.station_mm;
+    const p=(a+b)/2;
+    const line=review.axis==="x"?{x1:p,x2:p,y1:-r[3],y2:-w[1]}:{x1:r[0],x2:w[2],y1:-p,y2:-p};
+    plan.append(svg("line",{...line,"data-wing-opening":door.id,stroke:"#0b7455","stroke-width":160}));
+    const number=svg("text",{x:(r[0]+r[2])/2,y:-(r[1]+r[3])/2,"text-anchor":"middle","font-size":590,fill:"#273743"});
+    number.textContent=String(i+1);plan.append(number);
+    const area=new Intl.NumberFormat(undefined,{maximumFractionDigits:6}).format(room.area_mm2/1e6);
+    items.append(text("li",(i+1)+" · "+room.name+" · "+area+" m² clear · "+review.axis.toUpperCase()+" "+a+"–"+b+" mm opening"));
+  }
+  const figure=document.createElement("figure");figure.append(plan,text("figcaption","Native plan cut at +1,000 mm · north up."));
+  const which=review.wing[0].toUpperCase()+review.wing.slice(1);
+  wingResult.replaceChildren(text("strong","Unsaved "+which+" split · from R"+review.revision),figure,items,
+    text("p","Both doorways face the "+which+" walk. The exterior, open court and other rooms are unchanged. This preview has no Save or export."));
+  wingResult.hidden=false;
+}
+wingForm.addEventListener("input",()=>{clearWing();wingAxisCopy();syncOrientedWing();});
+wingChoice.addEventListener("change",()=>{
+  // No station/dimensions silently transfer to another physical orientation.
+  const chosen=wingChoice.value;wingForm.reset();wingChoice.value=chosen;
+  clearWing();wingAxisCopy();syncOrientedWing();
+});
+wingPanel.addEventListener("toggle",()=>{if(!wingPanel.open){clearWing();syncOrientedWing();}});
+wingForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const option=wingFeature()[wingChoice.value];
+  if(!option||busy||wingPanel.hidden||!wingPanel.open||wingPending)return;
+  clearWing();wingPending=true;syncOrientedWing();
+  const active=project,serial=wingSerial,wing=wingChoice.value;
+  const current=()=>project===active&&serial===wingSerial&&wingPanel.open&&!wingPanel.hidden;
+  const val=k=>$("oriented-wing-"+k).value, mm=k=>Number(val(k));
+  const draft={wing,revision:active.revision,fingerprint:option.fingerprint,
+    divider:{axis:option.axis,center_mm:mm("center"),thickness_mm:mm("thickness")},
+    rooms:[1,2].map(i=>({name:val("name-"+i),door:{axis:option.axis,center_mm:mm("door-"+i),
+      width_mm:mm("width-"+i),head_mm:mm("head-"+i),sill_mm:0}}))};
+  wingSay("Checking both openings and the native plan cut…");
+  try{
+    const review=await send(route("/oriented-wing-review"),draft);
+    if(!current())return;
+    if(review.kind!=="oriented_wing_read_only"||review.committed!==false||review.project_id!==active.id||
+       review.revision!==active.revision||review.wing!==wing||review.axis!==option.axis||review.fingerprint!==option.fingerprint)
+      throw Error("The wing review no longer matches this project.");
+    showWing(review);wingSay("Preview ready. Nothing was saved.");
+  }catch(error){if(current())wingSay(error.message);}
+  finally{if(current()){wingPending=false;syncOrientedWing();}}
+});
 const dividerEdit=$("five-room-divider"), dividerForm=$("five-room-divider-form");
 const dividerInput=$("five-room-divider-instruction"), dividerResult=$("five-room-divider-result");
 const dividerMsg=$("five-room-divider-status"), dividerPreviewButton=$("five-room-divider-preview");
-let dividerSerial=0, dividerPending=false, dividerApproval=null;
+let dividerSerial=0, dividerPending=false, dividerApproval=null, dividerQuestion=null;
+const dividerRoute=id=>`/api/projects/${id}/five-room-divider/propose`;
+function discardDividerQuestion(question){
+  if(!question)return;
+  send(dividerRoute(question.active.id),{cancel_clarification:question.token}).catch(()=>{});
+}
+window.addEventListener("pagehide",()=>{
+  if(!dividerQuestion)return;
+  const {active,token}=dividerQuestion;dividerQuestion=null;
+  fetch(dividerRoute(active.id),{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({cancel_clarification:token}),keepalive:true}).catch(()=>{});
+});
 function dividerSay(text){dividerMsg.textContent=text;dividerMsg.hidden=!text;}
 function resetDivider(clear=false){
   dividerSerial++;dividerPending=false;dividerApproval=null;
+  const outstanding=dividerQuestion;dividerQuestion=null;
+  discardDividerQuestion(outstanding);
   dividerResult.replaceChildren();dividerResult.hidden=true;dividerSay("");
   if(clear){dividerInput.value="";dividerEdit.open=false;}
 }
 function syncDividerEdit(){
   dividerEdit.hidden=!savedNorthSplit()||isHistorical(project)||project.project_features?.north_divider_review!==true;
   dividerInput.disabled=busy||dividerEdit.hidden;
+  dividerPreviewButton.hidden=Boolean(dividerQuestion);
   dividerPreviewButton.disabled=busy||dividerPending||dividerEdit.hidden;
-  for(const button of dividerResult.querySelectorAll("button"))button.disabled=busy||dividerEdit.hidden;
+  for(const field of dividerResult.querySelectorAll("button,input"))field.disabled=busy||dividerPending||dividerEdit.hidden;
 }
 function loadDividerEdit(doc){
   resetDivider(true);
@@ -2730,6 +2833,49 @@ function showDividerProposal(review,proposal){
     html("p","Saving adds one revision. Earlier plans and exports stay in History."),row);
   dividerResult.hidden=false;
 }
+function acceptDividerPreview(review,active,serial){
+  if(review.kind==="unsupported"){dividerSay(review.reason);return;}
+  if(review.kind!=="five_room_divider_preview"||review.committed!==false||
+     review.project_id!==active.id||review.base_revision!==active.revision||
+     !/^[0-9a-f]{64}$/.test(review.review_token))throw Error("The review no longer matches this saved revision.");
+  const proposal={active,serial,body:{operation:review.operation,review_token:review.review_token}};
+  dividerApproval=proposal;showDividerProposal(review,proposal);
+  dividerSay("Preview ready. Nothing was saved.");
+}
+function showDividerQuestion(review,active,serial){
+  if(review.committed!==false||review.project_id!==active.id||review.revision!==active.revision||
+     review.required?.length!==1||!["unit","direction"].includes(review.required[0]))
+    throw Error("The question no longer matches this saved revision.");
+  const unit=review.required[0]==="unit";
+  const question={active,serial,token:review.clarification_token};
+  dividerQuestion=question;
+  const form=document.createElement("form"), label=document.createElement("label"),
+    input=document.createElement("input"), row=document.createElement("div"),
+    next=document.createElement("button"), cancel=document.createElement("button");
+  form.id="five-room-divider-question";input.id="five-room-divider-answer";label.htmlFor=input.id;
+  label.textContent=unit?"What distance unit did you mean?":"Which way should the divider move?";
+  input.placeholder=unit?"mm, cm, m or in":"East or west";
+  input.maxLength=24;input.required=true;input.autocomplete="off";
+  row.className="chat-review";
+  next.type="submit";next.textContent="Preview divider move";next.id="five-room-divider-answer-preview";
+  cancel.type="button";cancel.textContent="Cancel";cancel.id="five-room-divider-question-cancel";
+  cancel.addEventListener("click",()=>{resetDivider();syncDividerEdit();dividerSay("Question canceled. Nothing was saved.");dividerPreviewButton.focus();});
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(busy||dividerPending||dividerEdit.hidden||!dividerEdit.open||dividerQuestion!==question||
+       project!==active||serial!==dividerSerial)return;
+    dividerQuestion=null;dividerPending=true;dividerResult.replaceChildren();dividerResult.hidden=true;syncDividerEdit();
+    const current=()=>serial===dividerSerial&&active===project&&!dividerEdit.hidden&&dividerEdit.open;
+    dividerSay("Checking the answered move against this revision…");
+    try{
+      const answer=await send(dividerRoute(active.id),{clarification_token:question.token,answer:input.value});
+      if(current())acceptDividerPreview(answer,active,serial);
+    }catch(error){if(current())dividerSay(error.message);}
+    finally{if(current()){dividerPending=false;syncDividerEdit();}}
+  });
+  row.append(next,cancel);form.append(label,input,row);dividerResult.replaceChildren(form);dividerResult.hidden=false;
+  input.focus();
+}
 dividerInput.addEventListener("input",()=>{resetDivider();syncDividerEdit();});
 dividerEdit.addEventListener("toggle",()=>{if(!dividerEdit.open){resetDivider();syncDividerEdit();}});
 dividerForm.addEventListener("submit",async event=>{
@@ -2740,18 +2886,23 @@ dividerForm.addEventListener("submit",async event=>{
   const current=()=>serial===dividerSerial&&active===project&&!dividerEdit.hidden&&dividerEdit.open;
   dividerSay("Checking this divider, the two rooms and their door clearances…");
   try{
-    const review=await send(route("/five-room-divider/propose"),{instruction:dividerInput.value});
-    if(!current())return;
-    if(review.kind==="clarification"){
-      dividerSay("Add the missing "+review.required.join(", ")+". Nothing was changed.");return;
+    const review=await send(dividerRoute(active.id),{instruction:dividerInput.value});
+    if(!current()){
+      if(/^[0-9a-f]{48}$/.test(review.clarification_token))discardDividerQuestion({active,token:review.clarification_token});
+      return;
     }
-    if(review.kind==="unsupported"){dividerSay(review.reason);return;}
-    if(review.kind!=="five_room_divider_preview"||review.committed!==false||
-       review.project_id!==active.id||review.base_revision!==active.revision||
-       !/^[0-9a-f]{64}$/.test(review.review_token))throw Error("The review no longer matches this saved revision.");
-    const proposal={active,serial,body:{operation:review.operation,review_token:review.review_token}};
-    dividerApproval=proposal;showDividerProposal(review,proposal);
-    dividerSay("Preview ready. Nothing was saved.");
+    if(review.kind==="clarification"){
+      dividerSay("Add the missing "+review.required.join(", ")+". Nothing was changed.");
+      if(/^[0-9a-f]{48}$/.test(review.clarification_token)){
+        if(review.project_id!==active.id||review.revision!==active.revision){
+          discardDividerQuestion({active,token:review.clarification_token});
+          throw Error("The question no longer matches this saved revision.");
+        }
+        showDividerQuestion(review,active,serial);
+      }
+      return;
+    }
+    acceptDividerPreview(review,active,serial);
   }catch(error){if(current())dividerSay(error.message);}
   finally{if(current()){dividerPending=false;syncDividerEdit();}}
 });

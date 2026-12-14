@@ -2,6 +2,8 @@
 import hmac
 import json
 import os
+import secrets
+import time
 from pathlib import Path
 import tempfile
 
@@ -55,19 +57,68 @@ def proposed_native(lineage,model,delta):
     cut.update(scope="unsaved_candidate",base_revision=lineage.latest)
     return {"graph":model,"section":cut},derived
 
-def preview(root,pid,body,key,lock):
-    if set(body)=={"instruction"}:
-        with lock:
-            source=editable_head(root,pid)
-            head={**source.read(),"current_revision":source.latest,"profile":"saved-north-split","lineage_read_only":True}
-            typed=parse_north_divider(body["instruction"],head,pid,source.latest)
-        if typed.get("type")!=OP:
-            return typed
-        body={"operation":typed}
-    if set(body)!={"operation"}:raise InputError("Supply one exact divider move.")
-    operation=body["operation"]
+class PendingSlots:
+    """Bounded, one-use memory leases; never a Save credential or file."""
+    def __init__(self):
+        self.items={}
+    def replace(self,scope):
+        for k in tuple(self.items):
+            if k==scope or self.items[k][0]<=time.monotonic(): del self.items[k]
+    def open(self,scope,head_ref,instruction):
+        if len(self.items)>=64:
+            raise InputError("Too many pending questions. Cancel one or try again shortly.")
+        token=secrets.token_hex(24)
+        self.items[scope]=(time.monotonic()+180,token,head_ref,instruction)
+        return token
+    def take(self,scope,token):
+        rec=self.items.get(scope)
+        if (type(token) is not str or len(token)!=48 or
+            any(c not in "0123456789abcdef" for c in token) or rec is None or
+            not hmac.compare_digest(token,rec[1])):
+            raise InputError("This clarification is no longer current. Start a new divider review.")
+        del self.items[scope]
+        if rec[0]<=time.monotonic():
+            raise InputError("This clarification expired. Start a new divider review.")
+        return rec[2:]
+
+def preview(root,pid,body,key,lock,slots=None):
+    if not isinstance(body,dict): raise InputError("Supply one exact divider move.")
+    scope=(str(root),pid)
     with lock:
+        expected=None
+        fields=set(body)
+        if slots is not None and fields=={"cancel_clarification"}:
+            slots.take(scope,body["cancel_clarification"])
+            return {"kind":"clarification_cancelled","committed":False}
+        if slots is not None and fields=={"clarification_token","answer"}:
+            expected,instruction=slots.take(scope,body["clarification_token"])
+            source=editable_head(root,pid)
+            if source.head_ref!=expected:
+                raise InputError("The saved revision changed. Start a new divider review.")
+            raw=body["answer"]
+            if type(raw) is not str:
+                raise InputError("Answer only the missing unit or direction.")
+            head={**source.read(),"current_revision":source.latest,"profile":"saved-north-split","lineage_read_only":True}
+            typed=parse_north_divider(instruction,head,pid,source.latest,slot_answer=raw)
+            if typed.get("type")!=OP: return typed
+            body={"operation":typed}
+        else:
+            if slots is not None: slots.replace(scope)
+            if fields=={"instruction"}:
+                source=editable_head(root,pid)
+                head={**source.read(),"current_revision":source.latest,"profile":"saved-north-split","lineage_read_only":True}
+                typed=parse_north_divider(body["instruction"],head,pid,source.latest)
+                if typed.get("type")!=OP:
+                    if (slots is not None and typed.get("kind")=="clarification" and
+                            typed.get("required") in (["unit"],["direction"])):
+                        typed["clarification_token"]=slots.open(scope,source.head_ref,body["instruction"])
+                    return typed
+                body={"operation":typed}
+        if set(body)!={"operation"}:raise InputError("Supply one exact divider move.")
+        operation=body["operation"]
         current,model,delta=exact_source(root,pid,operation)
+        if expected is not None and expected!=current.head_ref:
+            raise InputError("The saved revision changed. Start a new divider review.")
     result,solids=proposed_native(current,model,delta)
     with lock:
         current_again,_,_=exact_source(root,pid,operation)

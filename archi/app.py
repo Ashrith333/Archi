@@ -70,6 +70,7 @@ COURTYARD_REVIEW_KEY=secrets.token_bytes(32)
 NORTH_SPLIT_KEY=secrets.token_bytes(32)
 WEST_SPLIT_KEY=secrets.token_bytes(32)
 FIVE_ROOM_DIVIDER_KEY=secrets.token_bytes(32)
+FIVE_ROOM_DIVIDER_SLOTS=five_room_divider_save.PendingSlots()
 COURTYARD_PLANNER="Deterministic courtyard concept brief"
 COURTYARD_WARNINGS=(
     "Single-storey concept: four named rooms, open-to-sky courtyard and a covered walkway. No ground surface is modeled inside the courtyard.",
@@ -215,6 +216,10 @@ def capabilities(revision):
         west=west_review_capability(revision)
         if west:
             response["project_features"]["west_split_review"]=west
+        from oriented_wing_review import capability as wing_review_capability
+        wing_review=wing_review_capability(revision)
+        if wing_review:
+            response["project_features"]["oriented_wing_review"]=wing_review
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))
     if door_aperture.supported(revision):
@@ -1844,7 +1849,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|oriented-wing-review|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -1854,7 +1859,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.query: raise InputError("Send the exact divider move as JSON.")
             body=self.get_json(unique_keys=True,limit=2048)
             if action.endswith("/propose"):
-                data=five_room_divider_save.preview(self.server.data,pid,body,FIVE_ROOM_DIVIDER_KEY,LOCK)
+                data=five_room_divider_save.preview(self.server.data,pid,body,FIVE_ROOM_DIVIDER_KEY,LOCK,FIVE_ROOM_DIVIDER_SLOTS)
                 self.json(data);return
             n=five_room_divider_save.apply(self.server.data,pid,body,FIVE_ROOM_DIVIDER_KEY,LOCK)
             saved=five_room_followon_store.project(self.server.data,pid)
@@ -1882,15 +1887,16 @@ class Handler(BaseHTTPRequestHandler):
             if local is not None:
                 if not 1<=n<=local.latest or not local.is_native(n): raise FileNotFoundError
                 _,expected=five_room_followon_store.geometry(local.registry,n)
+                selected=local.registry.read(n)
                 archived,_,_=local.get_asset("step",n)
             else:
                 if n!=split.latest: raise FileNotFoundError
-                _,_,_,expected=split.head(native=True)
+                selected,_,_,expected=split.head(native=True)
                 archived,_,_=split.get_asset("step")
             with LOCK:
                 actual=select_saved_parts(archived,expected)
                 if action=="export/split-plan-a3":
-                    content=derived_five_room_a3(actual,n)
+                    content=derived_five_room_a3(actual,n,selected)
                     media,name="application/pdf",f"archi-five-room-r{n}-a3-1-50-measured-plan.pdf"
                 else:
                     content,_=derived_five_room_plan(actual,n)
@@ -2123,6 +2129,11 @@ class Handler(BaseHTTPRequestHandler):
                     name=f"archi-envelope-v{profile}.dxf"
                 extra={"Content-Disposition":f'attachment; filename="{name}"'} if kind!="mesh" else None
                 self.send_bytes(body,mime,headers=extra); return
+        if method=="POST" and action=="oriented-wing-review":
+            if u.query: raise InputError("Wing review accepts only exact JSON measurements.")
+            from oriented_wing_review import review as wing_review
+            body=self.get_json(unique_keys=True,limit=4096)
+            self.json(wing_review(self.server.data,pid,body,LOCK));return
         if method=="POST" and action=="west-split-review":
             if u.query: raise InputError("West split review accepts only exact JSON measurements.")
             from west_split_review import review as review_west_split

@@ -27,7 +27,22 @@ def shapes():
 def normalized(s):
     return unicodedata.normalize("NFC",s).casefold()
 
-def answer(text,head,pid,n):
+def fill_one_slot(parsed,missing,value):
+    if type(value) is not str or not 1<=len(value)<=24 or not value.isascii():
+        return None
+    text=value.strip().casefold().removesuffix(".")
+    aliases={"mm":"mm","millimetres":"mm","millimeters":"mm","cm":"cm",
+             "centimetres":"cm","centimeters":"cm","m":"m","metres":"m","meters":"m",
+             "in":"in","inches":"in","east":"east","west":"west"}
+    value=aliases.get(text)
+    amount,unit,direction=parsed
+    if missing==["unit"] and value in UNITS:
+        return amount,value,direction
+    if missing==["direction"] and value in ("east","west"):
+        return amount,unit,value
+    return None
+
+def answer(text,head,pid,n,*,slot_answer=None):
     def refuse(why):
         return {"kind":"unsupported","reason":why,"committed":False}
     if (not isinstance(head,dict) or type(n) is not int or
@@ -76,7 +91,12 @@ def answer(text,head,pid,n):
     if amount is not None and Decimal(amount)<=0: return refuse("Provide a positive distance.")
     missing=[k for k,v in zip(("distance","unit","direction"),parsed) if v is None]
     ident={"project_id":pid,"revision":n,"room_ids":list(ROOMS),"divider":DIVIDER}
-    if missing:
+    if slot_answer is not None:
+        filled=fill_one_slot(parsed,missing,slot_answer)
+        if filled is None:
+            return refuse("Answer only the one missing unit or direction. Start a new review to change the request.")
+        amount,unit,direction=filled
+    elif missing:
         return {"kind":"clarification","required":missing,**ident,"committed":False}
     delta=Decimal(amount)*UNITS[unit]
     if delta!=delta.to_integral_value() or not 1<=delta<=30000:

@@ -117,10 +117,13 @@ def fits_a3(shapes,rev):
         return False
     return True
 
-def export_a3(shapes,rev):
+def export_a3(shapes,rev,selected=None):
     try:
         cut=cut_section(shapes,axis="z",coordinate_mm=Z,revision=rev)
-        return render(cut)
+        pdf=render(cut)
+        if selected is None: return pdf
+        from five_room_a3_labels import annotate
+        return annotate(pdf,cut,selected)[0]
     except (ValueError,RuntimeError) as exc:
         if isinstance(exc,InputError): raise
         raise InputError("This saved five-room plan cannot be printed as a validated 1:50 A3 sheet.") from exc

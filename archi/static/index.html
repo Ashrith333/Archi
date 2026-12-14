@@ -221,6 +221,39 @@
         <p id="west-split-status" class="subtle" role="status" aria-live="polite" hidden></p>
         <div id="west-split-result" hidden></div>
       </details>
+      <details id="oriented-wing" class="exact-edit-panel" hidden>
+        <summary>Review an East or South room split</summary>
+        <p class="subtle">A measured, read-only concept with separate openings onto the selected walk. No Save or export.</p>
+        <form id="oriented-wing-form">
+          <fieldset id="oriented-wing-fields"><legend>Measured wing split</legend>
+          <label for="oriented-wing-choice">Wing to split<select id="oriented-wing-choice" required aria-describedby="oriented-wing-guide"></select></label>
+          <p id="oriented-wing-guide" class="subtle" aria-live="polite"></p>
+          <div class="split-fields">
+            <label for="oriented-wing-center">Divider station (mm)<input id="oriented-wing-center" type="number" min="1" max="30000" step="1" required></label>
+            <label for="oriented-wing-thickness">Divider thickness (mm)<input id="oriented-wing-thickness" type="number" min="40" max="600" step="1" required></label>
+          </div>
+          <fieldset><legend id="oriented-wing-room-1">Room 1 and opening</legend>
+            <label for="oriented-wing-name-1">Room label<input id="oriented-wing-name-1" maxlength="32" required></label>
+            <div class="split-fields">
+              <label for="oriented-wing-door-1">Door station (mm)<input id="oriented-wing-door-1" type="number" min="1" max="30000" step="1" required></label>
+              <label for="oriented-wing-width-1">Clear width (mm)<input id="oriented-wing-width-1" type="number" min="600" max="2000" step="1" required></label>
+              <label for="oriented-wing-head-1">Clear height (mm)<input id="oriented-wing-head-1" type="number" min="1800" max="30000" step="1" required></label>
+            </div>
+          </fieldset>
+          <fieldset><legend id="oriented-wing-room-2">Room 2 and opening</legend>
+            <label for="oriented-wing-name-2">Room label<input id="oriented-wing-name-2" maxlength="32" required></label>
+            <div class="split-fields">
+              <label for="oriented-wing-door-2">Door station (mm)<input id="oriented-wing-door-2" type="number" min="1" max="30000" step="1" required></label>
+              <label for="oriented-wing-width-2">Clear width (mm)<input id="oriented-wing-width-2" type="number" min="600" max="2000" step="1" required></label>
+              <label for="oriented-wing-head-2">Clear height (mm)<input id="oriented-wing-head-2" type="number" min="1800" max="30000" step="1" required></label>
+            </div>
+          </fieldset>
+          <button id="oriented-wing-preview" type="submit">Preview wing split</button>
+          </fieldset>
+        </form>
+        <p id="oriented-wing-status" class="subtle" role="status" aria-live="polite" hidden></p>
+        <div id="oriented-wing-result" hidden></div>
+      </details>
       <p id="five-room-divider-limit" class="subtle" hidden></p>
       <details id="five-room-divider" class="exact-edit-panel" hidden>
         <summary>Move the North divider</summary>

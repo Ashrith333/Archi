@@ -92,12 +92,23 @@ or restored and does not get the North divider tool, A3, DXF or IFC. Earlier
 revisions still reopen in History. North and West candidates cannot be
 combined in this profile.
 
+**Review an East or South split** offers the same measured read-only
+concept for either eligible wing, with separate openings onto its own
+covered walk. East uses a local Y station; South uses local X. Switching
+the choice clears entered measurements. The currently used exterior entry
+wing and a split that does not fit its actual walk are excluded. These
+options do not save revisions or change project files.
+
 After reviewing a North split, acknowledge the editing and restore limits, then select
 **Save five-room revision** to append it in the same project. It has a native
 Plan, 3D, STEP, GLB, SVG and up to eight separately approved moves of the same North divider. In **Move the North
 divider**, try “Move the divider between Music Room and Guest Room 420 mm east,”
-using your exact saved room names. Missing direction or units never produce an
-approval. Preview the new areas; **Save divider move** appends a revision in the
+using your exact saved room names. If only the unit or only east/west is
+missing, answer that question without retyping the move. A reply applies only
+to the same current locked revision, can be used once, and only opens the
+usual measured Preview. Cancelling, switching revisions or projects, or
+waiting three minutes expires the question. Nothing is saved by a reply.
+**Save divider move** separately appends a revision in the
 same project, or Cancel leaves it unchanged. Both walk doorways, the exterior,
 and the open court stay fixed. This is a narrow sentence format, not a general
 AI editor. The current five-room revision shows its remaining divider moves;
@@ -108,6 +119,9 @@ selected sealed STEP, not a DWG, sheet, or model that can be re-imported to edit
 in Archi. Eligible five-room revisions also offer a single vector
 [A3 measured plan (PDF)](docs/five_room_a3_plan.md) at fixed 1:50. It has exact
 overall and doorway dimensions; out-of-fit models aren't scaled to fit.
+[Room labels and Open court](docs/five_room_a3_labels.md) come from that exact
+saved North revision. The print notes any labels omitted for space or font
+support; the original project names are preserved.
 Five-room revisions do not support restore, general drawing sets, IFC, or
 portable copies. History still opens prior plans and V1 drawing sets, which are
 generated from their stored revisions rather than frozen as PDF files.
