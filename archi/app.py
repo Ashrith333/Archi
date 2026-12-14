@@ -36,6 +36,7 @@ import layer_locks
 import north_split_store
 import five_room_followon_store
 import five_room_divider_save
+import west_split_save
 from five_room_derived_plan import export_plan as derived_five_room_plan, select_saved_parts
 from five_room_a3_plan import export_a3 as derived_five_room_a3
 import north_split_save
@@ -67,6 +68,7 @@ LOCK=threading.RLock()
 CHAT_SIGNING_KEY=secrets.token_bytes(32)
 COURTYARD_REVIEW_KEY=secrets.token_bytes(32)
 NORTH_SPLIT_KEY=secrets.token_bytes(32)
+WEST_SPLIT_KEY=secrets.token_bytes(32)
 FIVE_ROOM_DIVIDER_KEY=secrets.token_bytes(32)
 COURTYARD_PLANNER="Deterministic courtyard concept brief"
 COURTYARD_WARNINGS=(
@@ -1804,7 +1806,7 @@ class Handler(BaseHTTPRequestHandler):
         if method=="GET" and u.path=="/api/projects":
             self.no_get_body()
             if u.query: raise InputError("Project listing does not accept query options.")
-            self.json(north_split_store.list_projects(self.server.data,local_authority=five_room_followon_store.project)); return
+            self.json(north_split_store.list_projects(self.server.data,local_authority=lambda root,pid:west_split_save.project(root,pid) or five_room_followon_store.project(root,pid))); return
         if method=="POST" and self.headers.get("Origin") not in (None,f"http://{self.headers.get('Host')}"):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
         if method=="POST" and u.path=="/api/dxf-inspection":
@@ -1842,11 +1844,13 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|west-split-review|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
+        west=west_split_save.project(self.server.data,pid)
         if method=="POST" and action in ("five-room-divider/propose","five-room-divider/apply"):
+            if west is not None: raise InputError("This saved West revision supports only view and export.")
             if u.query: raise InputError("Send the exact divider move as JSON.")
             body=self.get_json(unique_keys=True,limit=2048)
             if action.endswith("/propose"):
@@ -1856,9 +1860,21 @@ class Handler(BaseHTTPRequestHandler):
             saved=five_room_followon_store.project(self.server.data,pid)
             if saved is None or saved.latest<n or not saved.is_native(n): raise FileNotFoundError("Saved divider revision unavailable.")
             self.json(saved.summary(n),201);return
-        local=five_room_followon_store.project(self.server.data,pid)
+        if method=="POST" and action in ("west-split-save/prepare","west-split-save/apply"):
+            if west is not None: raise InputError("This West split is already saved and cannot be edited or restored.")
+            if u.query: raise InputError("West Save options must be in the JSON approval body.")
+            body=self.get_json(unique_keys=True,limit=4608)
+            if action.endswith("/prepare"):
+                if type(body) is not dict or set(body)!={"draft"}: raise InputError("Prepare the exact reviewed West split draft.")
+                self.json(west_split_save.preview(self.server.data,pid,body["draft"],WEST_SPLIT_KEY,LOCK));return
+            n=west_split_save.apply(self.server.data,pid,body,WEST_SPLIT_KEY,LOCK)
+            saved=west_split_save.project(self.server.data,pid)
+            if saved is None or saved.latest!=n: raise FileNotFoundError("Saved West revision unavailable.")
+            self.json(saved.summary(n),201);return
+        local=west or five_room_followon_store.project(self.server.data,pid)
         split=local or north_split_store.split_project(self.server.data,pid)
         if action in ("export/split-plan-dxf","export/split-plan-a3"):
+            if west is not None: raise InputError("This saved West revision has no A3 or DXF export.")
             if method!="GET" or split is None: raise FileNotFoundError("Saved five-room plan DXF unavailable.")
             self.no_get_body()
             n=open_revision_query(u.query)

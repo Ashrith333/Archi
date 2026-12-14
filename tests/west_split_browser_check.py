@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as t,sync_playwright() as pw:
       expect(result).to_contain_text("Craft Studio")
       expect(result).to_contain_text("4850–5750")
       expect(result).to_contain_text("6550–7450")
-      expect(result).to_contain_text("no Save")
+      expect(el("#west-split-apply")).to_have_count(0)
       expect(result.locator("[data-west-opening]")).to_have_count(2)
       expect(result.locator("[data-west-layer='room_divider_west_split']")).to_have_count(1)
       expect(el("#revision")).to_have_attribute("data-revision","2")

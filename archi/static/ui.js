@@ -58,6 +58,8 @@ function canAddCourtScreen(view=project){return Boolean(courtyardGraph(view)&&vi
 function courtScreenRoom(graph,screen){return graph?.rooms?.find(room=>room.id===screen?.room)?.name||screen?.room?.replace(/^room_/,"")||"Room";}
 function wallSide(id){return /^outside_(north|east|south|west)$/.exec(id)?.[1];}
 const savedNorthSplit=(view=project)=>view?.profile==="saved-north-split";
+const savedWestSplit=(view=project)=>view?.profile==="saved-west-split";
+const savedSplitView=(view=project)=>savedNorthSplit(view)||savedWestSplit(view);
 function modelDimensions(m){const d=(m.input||m.source_input)?.dimensions_mm;return d?{length:d.length,depth:d.depth,height:d.wall_height,slab:d.slab}:m;}
 function layerLabel(id){return layerData.find(l=>l.id===id)?.label||(isPartitionLayer(id)?"Partition "+id.slice(10).toUpperCase():
   isFrameLayer(id)?"Timber grid "+id.slice(9).toUpperCase():id);}
@@ -245,7 +247,7 @@ $("layers-show-all").addEventListener("click",()=>{
 function updateExports(){
   if(!project)return;
   const visible=shownLayers();
-  const split=savedNorthSplit();
+  const split=savedSplitView();
   const scoped=!split&&exportScope.value==="visible";
   const available=project.export_formats||FORMAT_FALLBACK;
   const framed=hasFrames();
@@ -254,7 +256,7 @@ function updateExports(){
   if(split){
     exportScope.value="all";
     const plan=$("export-split-plan");plan.href=route("/export/split-plan")+"?revision="+project.revision;
-    plan.download="archi-five-room-r"+project.revision+".svg";
+    plan.download=(savedWestSplit()?"archi-west-split-r":"archi-five-room-r")+project.revision+".svg";
   }
   else $("export-split-plan").removeAttribute("href");
   const splitDXF=$("export-split-plan-dxf");
@@ -454,10 +456,10 @@ function setBusy(v){
   $("rule-lock-action").disabled=v||!project||historical||separatePreview;
   $("context-controls").disabled=v||!project||historical||separatePreview;
   $("ask-assumptions").disabled=v||!project||historical||separatePreview;
-  $("workspace-sheets").disabled=v||!project||savedNorthSplit()||(courtyard&&!courtyardHasSheets());
+  $("workspace-sheets").disabled=v||!project||savedSplitView()||(courtyard&&!courtyardHasSheets());
   $("workspace-plan").disabled=v;
-  $("workspace-plan").hidden=!savedNorthSplit()&&!courtyardReview&&!snapshotReview&&!courtyard;
-  $("workspace-sheets").hidden=savedNorthSplit()||(courtyard&&!courtyardHasSheets())||Boolean(courtyardReview||snapshotReview);
+  $("workspace-plan").hidden=!savedSplitView()&&!courtyardReview&&!snapshotReview&&!courtyard;
+  $("workspace-sheets").hidden=savedSplitView()||(courtyard&&!courtyardHasSheets())||Boolean(courtyardReview||snapshotReview);
   for(const id of ["instruction","plan-edit"])$(id).disabled=v||!project||historical||separatePreview||(courtyard&&!courtyardCanEdit());
   syncOpeningPicker();
   for(const id of ["opening","delta","apply-edit"])$(id).disabled=v||!project||historical||separatePreview||Boolean(project?.policy?.exterior_locked);
@@ -847,7 +849,7 @@ async function refreshHistory(pinnedComparison=null){
     historyList.replaceChildren(...data.revisions.map(row=>{
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
-      const change={import:"Created",opening_center_shift:"Opening moved",door_aperture_add:"Door opening added",window_aperture_add:"Window opening added",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_entry_window_batch:"Entrance moved and window added together",courtyard_court_resize:"Open court resized",courtyard_north_split:"North room split",courtyard_room_link_add:"Room-to-room passage added",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
+      const change={import:"Created",opening_center_shift:"Opening moved",door_aperture_add:"Door opening added",window_aperture_add:"Window opening added",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_entry_window_batch:"Entrance moved and window added together",courtyard_court_resize:"Open court resized",courtyard_north_split:"North room split",courtyard_west_split:"West room split",courtyard_room_link_add:"Room-to-room passage added",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
         partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",layer_lock_update:"Geometry protection changed",courtyard_window_width:"Courtyard aperture width changed",courtyard_interior_screen_add:"Interior screen added",courtyard_interior_passage_move:"Screen passage moved",design_context_update:"Project brief updated",courtyard_restore:"Courtyard geometry restored",courtyard_underlay_add:"Plan reference added",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
@@ -1138,7 +1140,7 @@ async function load(data){
   clearCourtyardRestore();
   layerLockSay("");
   courtyardReview=null;
-  const courtyard=Boolean(courtyardGraph(data)), split=savedNorthSplit(data), lineage=data.lineage_read_only===true;
+  const courtyard=Boolean(courtyardGraph(data)), split=savedSplitView(data), lineage=data.lineage_read_only===true;
   document.body.toggleAttribute("data-split-lineage",lineage);
   $("compare-cut").hidden=courtyard||lineage;
   $("compare-tools").hidden=lineage;
@@ -2538,13 +2540,16 @@ function syncWestSplit(){
   westSplit.hidden=!project?.project_features?.west_split_review||isHistorical(project)||Boolean(snapshotReview);
   $("west-split-fields").disabled=busy||westSplit.hidden;
   $("west-split-preview").disabled=busy||westSplit.hidden||westPending;
+  const prepare=$("west-split-prepare"), ack=$("west-split-save-ack"), save=$("west-split-apply");
+  if(prepare)prepare.disabled=busy||westPending||westSplit.hidden;
+  if(ack){ack.disabled=busy||westPending||westSplit.hidden;save.disabled=ack.disabled||!ack.checked;}
 }
 function loadWestSplit(doc){
   resetWestSplit(true);syncWestSplit();
   if(!westSplit.hidden)$("west-split-guide").textContent="Local Y increases north. The measured West walk interval is "+
     doc.project_features.west_split_review.walk_station_mm.join("–")+" mm. Both openings must fit this interval with clear jambs.";
 }
-function showWestSplit(review){
+function showWestSplit(review,prepareSave){
   const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
   const svg=(tag,attrs)=>{const el=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
   const pts=review.section.paths.flatMap(p=>p.points_mm);
@@ -2573,8 +2578,10 @@ function showWestSplit(review){
     label.textContent=String(i+1);image.append(label);
   }
   const figure=document.createElement("figure");figure.append(image,make("figcaption","Native plan cut at +1,000 mm · north up · both openings on the West walk."));
+  const prepare=make("button","Prepare a West Save");prepare.type="button";prepare.id="west-split-prepare";
+  prepare.addEventListener("click",prepareSave);
   westResult.replaceChildren(make("strong","Unsaved West split · from R"+review.revision),figure,items,
-    make("p","The new divider and West walk openings are shown. The exterior, court and other rooms stay unchanged. There is no Save for this review."));
+    make("p","The exterior, court and other rooms stay unchanged. To save, separately approve the view/export-only limits."),prepare);
   westResult.hidden=false;
 }
 westForm.addEventListener("input",()=>{resetWestSplit();syncWestSplit();});
@@ -2595,7 +2602,39 @@ westForm.addEventListener("submit",async event=>{
     if(!current())return;
     if(review.kind!=="west_split_read_only"||review.committed!==false||review.revision!==active.revision||
        review.project_id!==active.id||review.fingerprint!==fp)throw Error("This West review no longer matches the selected project.");
-    showWestSplit(review);westSay("Preview ready. Nothing was saved.");
+    showWestSplit(review,async()=>{
+      if(!current()||busy||westPending)return;
+      westPending=true;syncWestSplit();
+      try{
+        const offer=await send(route("/west-split-save/prepare"),{draft:payload});
+        if(!current())return;
+        if(offer.kind!=="west_split_signed_review"||offer.committed!==false||offer.read_only!==true||
+           offer.revision!==active.revision||!/^[a-f0-9]{64}$/.test(offer.review_token))
+          throw Error("The Save review no longer matches this West revision.");
+        $("west-split-prepare").remove();
+        const ack=document.createElement("input");ack.type="checkbox";ack.id="west-split-save-ack";
+        const label=document.createElement("label");
+        const text=document.createElement("span");
+        text.textContent="I understand: this West split is view/export only. I cannot edit or restore it. Earlier versions only reopen.";
+        label.append(ack,text);
+        const save=document.createElement("button");save.type="button";save.id="west-split-apply";save.textContent="Save West split";
+        ack.addEventListener("change",syncWestSplit);
+        save.addEventListener("click",async()=>{
+          if(!current()||busy||!ack.checked)return;
+          setBusy(true);
+          try{
+            const next=await send(route("/west-split-save/apply"),{draft:payload,review_token:offer.review_token,
+              acknowledge_west_view_export_only:true});
+            if(!savedWestSplit(next)||next.id!==active.id||next.revision!==active.revision+1)
+              throw Error("The saved West revision could not be verified. Reopen the project.");
+            await load(next);
+          }catch(error){resetWestSplit();westSay(error.message);}
+          finally{setBusy(false);}
+        });
+        westResult.append(label,save);westSay("Save prepared. Nothing was saved yet.");
+      }catch(error){if(current())westSay(error.message);}
+      finally{if(current()){westPending=false;syncWestSplit();}}
+    });westSay("Preview ready. Nothing was saved.");
   }catch(error){if(current())westSay(error.message);}
   finally{if(current()){westPending=false;syncWestSplit();}}
 });
@@ -3404,7 +3443,7 @@ function paintCourtyardPlan(){
   catch(err){target.textContent=err.message;}
 }
 function switchViewer(which,inspectorChange=true){
-  const split=savedNorthSplit();
+  const split=savedSplitView();
   const plan=which==="plan", graph=snapshotReview?.model||courtyardReview?.model||courtyardGraph();
   if(plan&&!graph&&!split)which="model";
   if(which==="sheets"&&split)which="plan";
@@ -3426,9 +3465,9 @@ function switchViewer(which,inspectorChange=true){
     document.body.dataset.planReady="true";
     if(split){
       $("saved-split-plan-image").src=route("/export/split-plan")+"?revision="+project.revision;
-      $("saved-split-plan-title").textContent="Five-room plan · revision "+project.revision;
+      $("saved-split-plan-title").textContent=(savedWestSplit()?"West split plan":"Five-room plan")+" · revision "+project.revision;
       $("saved-split-plan-rooms").textContent=project.model.rooms.slice(-2).map(room=>room.name).join(" and ")+
-        " each open onto the North covered walk.";
+        " each open onto the "+(savedWestSplit()?"West":"North")+" covered walk.";
     }else paintCourtyardPlan();
   }else{delete document.body.dataset.planReady;}
   if(sheets){

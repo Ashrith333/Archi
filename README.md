@@ -84,8 +84,13 @@ or save; an infeasible measurement set is refused.
 centered measured profile when the exterior entrance isn't on the West.
 Specify the divider and both walk doorways on local Y. Their clear spans
 and jambs must fit entirely onto the existing West walk, not its corners.
-The preview has no Save, export or revision and never alters the existing
-project. North and West candidates cannot be combined in this profile.
+Preview itself never alters the project. If you want to keep the West
+split, use **Prepare a West Save**, acknowledge its limits, and approve
+separately to append a revision in the same project. The saved West revision
+offers its own Plan, STEP and GLB for viewing/export only. It cannot be edited
+or restored and does not get the North divider tool, A3, DXF or IFC. Earlier
+revisions still reopen in History. North and West candidates cannot be
+combined in this profile.
 
 After reviewing a North split, acknowledge the editing and restore limits, then select
 **Save five-room revision** to append it in the same project. It has a native
