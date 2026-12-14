@@ -1921,11 +1921,16 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(output); return
             if action=="section":
                 axis,coordinate,revision=section_query(u.query,n)
-                model=saved_model(revision)
+                section_record=head if revision==n else read_project_revision(self.server.data,pid,revision)
+                model=section_record["model"]
                 from section_view import cut_section
+                from spanning_space_report import report as spanning_space_report
 
                 with LOCK:
                     output=cut_section(solids(model),axis=axis,coordinate_mm=coordinate,revision=revision)
+                    spaces=spanning_space_report(model,output,exterior_locked=policy_for(section_record)["exterior_locked"])
+                    if spaces is not None:
+                        output["space_report"]=spaces
                 self.json(output); return
             if action.startswith("export/"):
                 kind=action.split("/")[1]

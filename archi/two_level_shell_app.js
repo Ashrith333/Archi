@@ -4,6 +4,7 @@ const f=document.querySelector("form"), state=document.querySelector("#status");
 const output=document.querySelector("#preview"), save=document.querySelector("#create");
 const cancel=document.querySelector("#cancel");
 const link=document.querySelector("#export");
+const ifcLink=document.querySelector("#export-ifc");
 let pending=null, generation=0, busy=false;
 function number(key){return f.elements.namedItem(key).valueAsNumber;}
 function measured(){
@@ -63,6 +64,8 @@ function show(record){
   output.hidden=false; save.hidden=cancel.hidden=Boolean(record.id);
   document.querySelector("#saved").textContent=record.id?"Saved read-only revision 1.":"Review does not save a project.";
   link.hidden=!record.id; if(record.id) link.href=prefix+"/p/"+record.id+"/step";
+  ifcLink.hidden=!(record.id && record.capabilities?.ifc===true);
+  if(!ifcLink.hidden) ifcLink.href=prefix+"/p/"+record.id+"/ifc";
 }
 function clear(){generation++; pending=null; output.hidden=true; state.textContent="";}
 f.addEventListener("input",clear);

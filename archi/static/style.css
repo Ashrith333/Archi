@@ -223,3 +223,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .interior-position-cards svg [data-scope=existing]{fill:#60726a}
 .interior-position-cards svg [data-scope=candidate]{fill:#b05e24;stroke:#b05e24;stroke-width:1;vector-effect:non-scaling-stroke}
 .interior-position-cards button{margin-top:.3rem;text-align:left}
+
+.section-spaces{margin-top:.9rem;padding:.8rem;border:1px solid var(--line);border-radius:.55rem;background:#fbfaf7}
+.section-spaces h3{font-size:.92rem;margin:0 0 .3rem}
+.section-spaces p,.section-spaces li{font-size:.81rem;overflow-wrap:anywhere}
+.section-spaces p+p{margin-top:.35rem}
+.section-spaces ul{margin:.45rem 0;padding-left:1.1rem}

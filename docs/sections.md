@@ -69,3 +69,26 @@ rebuilding the 3D project.
 ```text
 GET /api/projects/{id}/export/dxf-section?revision=2
 ```
+
+## Clear sides of one authored spanning divider
+
+For an **ARCHI ENVELOPE V3** rectangular model with exactly one authored
+spanning divider, choose a horizontal **Z** cut strictly above local
+finished floor and below the divider top. The section checks the native
+divider material and displays the two inside-face clear rectangles and
+their areas, measured in local model axes, without assigning room names
+or uses. The full divider band is excluded from both sides.
+
+The existing floor-level doorway is measured across its actual host. At a
+cut below the door head, the separately reported threshold is not added to
+either clear-side area. At an above-head cut, there is no through-opening
+or threshold area **on that plane**; the modeled doorway below stays
+present. A cut exactly on a CAD face remains rejected. Doorway centerline
+edits can change the measured threshold position without changing the side
+areas or threshold area. The report follows the selected saved revision
+and its recorded exterior rule and never writes to the project.
+
+This is measured geometry for this one profile, not inferred separate
+rooms, usable/lettable area under a formal standard, ventilation, egress,
+structural review or code compliance. Other profiles and vertical cuts keep
+the ordinary section view.

@@ -5,7 +5,7 @@ footprint** and a single wall thickness. Type known whole-millimetre values,
 check the annotated front view and elevation table, then explicitly save a
 locked, read-only revision 1. The upper slab underside must meet the lower wall
 top exactly. There are no stairs, floor openings, doors, rooms, roofs, design
-inference, construction claims, or IFC/DXF/drawing-sheet exports.
+inference, construction claims, DXF, or drawing-sheet exports.
 
 With the project requirements installed, on a POSIX environment run:
 
@@ -24,3 +24,17 @@ The native STEP handoff has ten verified solids (two slabs and eight wall pieces
 in local coordinates. Its saved file name contains no project ID. The screen's
 schematic is not a construction drawing and doesn't establish structural safety,
 code compliance, or habitability.
+
+
+## Optional IFC4 handoff
+
+If IfcOpenShell is installed from the optional IFC requirements, a saved
+revision also offers **Download IFC4 export**. It writes two actual building
+storeys at the reviewed elevations and contains one slab and four walls in
+each. Identifiers are stable for repeated exports of that project. Reopening
+the file in independent IFC/geometry readback verifies millimetres, the
+per-storey placements, and all ten solids against STEP. Without the optional
+dependency the link is hidden; the project and STEP are unchanged.
+
+This is IFC4 export only. There is no IFC import/re-import, editable
+round-trip, native Revit qualification, room/roof semantics, or structural review.

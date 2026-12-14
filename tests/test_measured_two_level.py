@@ -73,7 +73,9 @@ class MeasuredTwoLevel(unittest.TestCase):
             self.assertTrue(doc["exterior_locked"]);self.assertEqual(doc["revision"],1)
             self.assertEqual(api("/create",reviewed),doc)
             at="/p/"+doc["id"]
-            api(at+"/ifc",status=404)
+            if not doc["capabilities"]["ifc"]:
+                api(at+"/ifc",status=404)
+            api(at+"/ifc?revision=2",status=404)
             api("/edit",payload,404)
             r1=readback(api(at+"/step",raw='attachment; filename="measured-two-level-r1.step"'));self.assertEqual(len(r1),10)
             self.assertEqual(api(at+"/model"),doc)

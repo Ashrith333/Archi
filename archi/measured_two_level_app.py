@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from app import InputError, Server
 from measured_l_app import MeasuredHandler, encoded
 from measured_two_level_geometry import solids, step, readback, MEASURED
+import measured_two_level_ifc as measured_ifc
 
 PREFIX = "/two-level-shell"
 SCHEMA = MEASURED["profile"]
@@ -92,6 +93,10 @@ class TwoLevelHandler(MeasuredHandler):
                 "measurements":measurements, "inputs_sha256":hashlib.sha256(encoded(measurements)).hexdigest(),
                 "capabilities":CAPABILITIES}
 
+    def response_record(self, doc):
+        # Capabilities reflect this running installation; the persisted v1 record and checksum remain identical.
+        return {**doc,"capabilities":{**CAPABILITIES,"ifc":bool(doc["id"] and measured_ifc.available())}}
+
     def dispatch(self, method):
         if self.headers.get('Host') != f'127.0.0.1:{self.server.server_port}':
             raise InputError('Use this loopback workspace directly.')
@@ -103,14 +108,19 @@ class TwoLevelHandler(MeasuredHandler):
             if path in ("","/","/app.js","/style.css") or re.fullmatch(r"/p/[a-f0-9]{32}",path):
                 filename,ctype={"/app.js":("two_level_shell_app.js","application/javascript"),"/style.css":("two_level_shell_app.css","text/css")}.get(path,("two_level_shell_app.html","text/html"))
                 return self.send_bytes(Path(__file__).with_name(filename).read_bytes(),ctype+"; charset=utf-8")
-            m=re.fullmatch(r"/p/([a-f0-9]{32})/(model|step)",path)
+            m=re.fullmatch(r"/p/([a-f0-9]{32})/(model|step|ifc)",path)
             if m:
                 pid,kind=m.groups()
                 doc=local_record(self.server.l_data/(pid+".json"))
                 if not isinstance(doc,dict) or encoded(doc)!=encoded(self.record(pid,doc.get("measurements"))):
                     raise InputError("Saved project record is invalid.")
                 shapes=shell(doc["measurements"])
-                if kind=="model": return self.json(doc)
+                if kind=="model": return self.json(self.response_record(doc))
+                if kind=="ifc":
+                    if not measured_ifc.available(): raise FileNotFoundError
+                    data=measured_ifc.export_ifc(doc["measurements"],project_id=pid)
+                    return self.send_bytes(data,"application/x-step",headers={
+                        "Content-Disposition":'attachment; filename="measured-two-level-r1.ifc"'})
                 data=step(shapes)
                 if len(readback(data))!=len(shapes): raise InputError("Native STEP count verification failed.")
                 return self.send_bytes(data,"application/step",headers={
@@ -148,7 +158,7 @@ class TwoLevelHandler(MeasuredHandler):
                 doc=self.record(pid,values)
                 created=self.write_once(pid,doc)
                 self.server.pending[nonce]=(state[0],True)
-                return self.json(doc,201 if created else 200)
+                return self.json(self.response_record(doc),201 if created else 200)
         raise FileNotFoundError
 
 def isolated_store(path):

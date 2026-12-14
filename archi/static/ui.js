@@ -538,6 +538,51 @@ let sectionRequest=0;
 const sectionPanel=$("section-tools"), sectionSvg=$("section-diagram");
 const sectionAxis=$("section-axis"), sectionPosition=$("section-position"), sectionRevision=$("section-revision");
 const sectionStatus=$("section-status"), sectionLayers=$("section-layers");
+const sectionSpaces=$("section-spaces"), sectionSpaceContent=$("section-space-content");
+function clearSpaceReport(){
+  sectionSpaces.hidden=true;
+  sectionSpaceContent.replaceChildren();
+}
+function presentSpaceReport(data){
+  clearSpaceReport();
+  const r=data.space_report;
+  if(!r||r.method!=="authored_spanning_divider_xy_native_cut"||r.revision!==data.source_revision||
+    r.elevation_mm!==data.plane.coordinate_mm||data.plane.axis!=="z")return;
+  function make(tag,text){
+    const n=document.createElement(tag);n.textContent=text;return n;
+  }
+  const append=(tag,text)=>sectionSpaceContent.append(make(tag,text));
+  if(r.status==="unavailable"&&typeof r.reason==="string"){
+    append("p",r.reason);sectionSpaces.hidden=false;return;
+  }
+  const p=r.passage, sides=Array.isArray(r.zones)?r.zones.map(zone=>zone?.side):[];
+  const nonnegative=n=>Number.isFinite(n)&&n>=0;
+  if(r.status!=="verified"||r.area_units!=="mm2"||!Array.isArray(r.zones)||r.zones.length!==2||
+    !["south,north","west,east"].includes(sides.join(","))||!Array.isArray(p?.between)||p.between.join(",")!==sides.join(",")||
+    !/^P[0-9]{1,4}$/.test(r.divider_id)||!/^D[0-9]{1,4}$/.test(p.id)||p.host!==r.divider_id||p.sill_mm!==0||
+    p.station_axis!==(sides[0]==="south"?"x":"y")||typeof r.recorded_exterior_locked!=="boolean"||
+    ![p.clear_width_mm,p.clear_height_mm,r.net_zones_area_mm2,p.threshold_clear_mm2_at_cut].every(nonnegative)||
+    typeof p.open_at_cut!=="boolean"||p.open_at_cut!==(r.elevation_mm<p.clear_height_mm)||
+    !Array.isArray(p.station_mm)||p.station_mm.length!==2||!p.station_mm.every(Number.isFinite)||
+    !r.zones.every(z=>nonnegative(z.area_mm2)&&Array.isArray(z.bounds_mm)&&
+      z.bounds_mm.length===4&&z.bounds_mm.every(Number.isFinite)))return;
+  const fmt=new Intl.NumberFormat(undefined,{maximumFractionDigits:6});
+  const mm=n=>fmt.format(n)+" mm", sq=n=>fmt.format(n/1e6)+" m²";
+  append("p",`Saved r${r.revision} · Z = ${mm(r.elevation_mm)} · Exterior ${r.recorded_exterior_locked?"locked":"unlocked"} in this revision.`);
+  const list=make("ul","");
+  for(const z of r.zones){
+    const [x,y,a,b]=z.bounds_mm;
+    list.append(make("li",`${z.side[0].toUpperCase()+z.side.slice(1)} clear side: ${sq(z.area_mm2)} · ${mm(a-x)} × ${mm(b-y)} (X × Y)`));
+  }
+  sectionSpaceContent.append(list);
+  append("p",`Net clear-side area: ${sq(r.net_zones_area_mm2)}. The divider band and doorway threshold are excluded.`);
+  const direction=p.station_axis==="x"?"east":"north";
+  append("p",`Passage ${p.id} in ${r.divider_id}: ${mm(p.clear_width_mm)} wide × ${mm(p.clear_height_mm)} high, station ${fmt.format(p.station_mm[0])}–${mm(p.station_mm[1])} ${direction}. `+
+    (p.open_at_cut?`Open between the two sides at this cut. Separate threshold: ${sq(p.threshold_clear_mm2_at_cut)}.`:
+      "This cut is above the doorway head. No through-opening or threshold area at this cut."));
+  append("p","Stations are measured from the local southwest corner. Inside-face geometry only; no room assignment, structure, ventilation, egress or compliance is verified.");
+  sectionSpaces.hidden=false;
+}
 function sectionSuggestion(){
   if(!project)return;
   const model=modelDimensions(project.model);
@@ -548,6 +593,7 @@ function clearSection(message="Choose a plane and coordinate."){
   sectionRequest++;
   sectionSvg.replaceChildren();sectionSvg.setAttribute("hidden","");
   sectionLayers.replaceChildren();sectionLayers.hidden=true;
+  clearSpaceReport();
   sectionStatus.textContent=message;
   sectionStatus.dataset.error="false";
   $("section-run").disabled=!project;
@@ -600,20 +646,22 @@ function presentSection(data){
     const li=document.createElement("li");li.textContent=layerLabel(layer)+": "+area(n);return li;
   }));
   sectionLayers.hidden=false;
+  presentSpaceReport(data);
   const plane=data.plane;
   sectionStatus.textContent=`Revision ${data.source_revision} · ${String(plane.axis).toUpperCase()} = ${format.format(plane.coordinate_mm)} mm · ${String(plane.u_world_axis).toUpperCase()}–${String(plane.v_world_axis).toUpperCase()} view · Cut area ${area(data.section_area_mm2)}`;
 }
 $("section-form").addEventListener("submit",async e=>{
   e.preventDefault();
   if(!project||busy)return;
-  const token=++sectionRequest;
+  const token=++sectionRequest,pid=project.id;
   $("section-run").disabled=true;sectionStatus.dataset.error="false";
   sectionStatus.textContent="Slicing exact solid geometry…";
   sectionSvg.setAttribute("hidden","");sectionLayers.hidden=true;
+  clearSpaceReport();
   try{
     const query=new URLSearchParams({axis:sectionAxis.value,coordinate_mm:sectionPosition.value,revision:sectionRevision.value});
     const data=await request(route("/section")+"?"+query);
-    if(token===sectionRequest)presentSection(data);
+    if(token===sectionRequest&&project?.id===pid)presentSection(data);
   }catch(err){if(token===sectionRequest){sectionStatus.textContent=err.message;sectionStatus.dataset.error="true";}}
   finally{if(token===sectionRequest)$("section-run").disabled=false;}
 });
