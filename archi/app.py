@@ -16,6 +16,7 @@ from courtyard_roof import apply_roof, roof_specs, layer_groups as roof_layer_gr
 from courtyard_group_shift import is_group_request, prepare_group as prepare_courtyard_group, preview_group as preview_courtyard_group
 from short_courtyard_brief import (METHOD as SHORT_COURTYARD_METHOD, apply_review_overrides,
                                    initial_review_record, is_short_request, normalized_overrides)
+import door_aperture
 from intent import incomplete_chat_move, is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, is_unspecified_courtyard_entry, is_courtyard_roof_request, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
 from partition import partition_layer_id, partition_profile, valid_partition_mark, valid_partition_door_mark
 from drawing_set import gallery, render_sheet_png, sheet_index
@@ -194,6 +195,8 @@ def capabilities(revision):
             model,response["policy"]["layer_locks"],response["layers"])
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))
+    if door_aperture.supported(revision):
+        response.setdefault("project_features",{})["door_aperture_add"]=True
     if is_courtyard(model):
         groups=courtyard_layer_groups(model)
         if groups:
@@ -228,6 +231,8 @@ def capabilities(revision):
                 response["warnings"].append("Timber grid models one inset frame with six open panes and no glazing.")
         else:
             response["warnings"]=[*response.get("warnings",[]),"Timber grid is frame only, with no glazing. This revision supports STEP, GLB and the dimensioned drawing set; legacy PDF and BIM outputs are unavailable."]
+    if revision["operation"]["type"]==door_aperture.TYPE:
+        response["warnings"]=[*response.get("warnings",[]),door_aperture.CAVEAT]
     return response
 
 def require_frame_output(model, kind):
@@ -431,6 +436,17 @@ def commit(project,draft):
         source=draft["source"]
         if ("dxf_shell_review" in prior or "dxf_shell_review" in source) and prior!=source:
             raise InputError("An edit cannot change the reviewed DXF boundaries or vertical inputs.")
+    if n>1 and not is_courtyard(draft["model"]):
+        prior=read_rev(project,n-1)
+        existing=door_aperture.reservations(prior)
+        revised=door_aperture.reservations(draft)
+        addition=draft["operation"]["type"]==door_aperture.TYPE
+        if addition:
+            expected,_,reserved=door_aperture.prepare(prior,draft["operation"]["aperture"],partition_registry(prior)["doors"])
+            if expected!=draft["model"] or reserved!=revised or policy_for(draft)["exterior_locked"] or policy_for(prior)["exterior_locked"]:
+                raise InputError("A door aperture must change exactly its one new host and keep the existing unlocked policy.")
+        elif existing!=revised:
+            raise InputError("Only a signed door aperture can reserve a new exterior door mark.")
     if n>1 and is_courtyard(draft["model"]):
         head=read_project_revision(project.parent,project.name)
         reference=head.get("underlay")
@@ -515,7 +531,8 @@ def partition_edit(old, action, body):
         door=new.get("doorway")
         if isinstance(door,dict):
             candidate=door.get("id")
-            if not valid_partition_door_mark(candidate) or candidate in registry["doors"]:
+            if (not valid_partition_door_mark(candidate) or candidate in registry["doors"] or
+                    candidate in door_aperture.reservations(old)):
                 raise InputError("Choose a new distinct partition doorway mark such as D02. Previously used marks are reserved.")
             if len(registry["doors"])>=PARTITION_HISTORY_CAP:
                 raise InputError("This project has reached the lifetime partition doorway-mark limit.")
@@ -757,6 +774,8 @@ def chat_geometry_preview(base, candidate, operation, revision):
             raise InputError("The reviewed opening is not present in its base revision.")
         layer=opening["wall"]
         changed_marks=[opening["id"]]
+    elif kind==door_aperture.TYPE:
+        layer=operation["aperture"]["wall"]
     elif kind=="window_group_shift":
         layer=operation["wall"]
         changed_marks=[row["opening"] for row in operation["members"]]
@@ -778,6 +797,8 @@ def chat_geometry_preview(base, candidate, operation, revision):
     changes=[{"method":delta["method"],**row} for row in delta["layers"]]
     by_layer={row["layer"]:row for row in changes}
     change=by_layer[layer]
+    if kind==door_aperture.TYPE:
+        door_aperture.check_preview(change,operation["aperture"],base["thickness"])
     if change["status"] not in ("modified","added"):
         raise InputError("The requested move is too small to verify an exact CAD geometry change.")
     meshes=mesh_data({k:after[k] for k in affected})
@@ -1246,6 +1267,7 @@ class Handler(BaseHTTPRequestHandler):
             rule_only=is_exterior_lock_instruction(instruction)
             review_models=None
             atomic_middle=None
+            added_door_marks=None
             notes=[]
             if rule_only:
                 model=head["model"]
@@ -1305,6 +1327,12 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     raise InputError("Specify a courtyard entrance move, an exterior aperture, one named window width, a timber grid, glazing for one framed mark, a two-window move, a concept room roof, a measured court resize or width comparison, an in-room screen or a passage between adjacent rooms.")
                 review_models=[head["model"],model] if atomic_middle is None else [head["model"],atomic_middle,model]
+            elif aperture:=door_aperture.parse(instruction):
+                require_exterior_editable(active)
+                approved_source=read_project_revision(self.server.data,pid,n,include_provenance=True)
+                model,operation,added_door_marks=door_aperture.prepare(
+                    approved_source,aperture,partition_registry(read_rev(project,n))["doors"])
+                notes=[door_aperture.CAVEAT]
             elif style:=parse_window_style(instruction,head["model"]):
                 require_exterior_editable(active)
                 model,operation=window_style_edit(head,*style)
@@ -1380,6 +1408,10 @@ class Handler(BaseHTTPRequestHandler):
             # persisting any command text or the transient review token.
             old=read_rev(project,n)
             draft={**old,"model":model,"revision":n+1,"operation":operation,"policy":active}
+            if added_door_marks is not None:
+                # Recheck the native operation before any persisted revision, not just for display.
+                chat_geometry_preview(head["model"],model,operation,n)
+                draft[door_aperture.REGISTRY]=added_door_marks
             if operation["type"] in ("courtyard_entry_relocate",atomic.TYPE) and "courtyard_review" in draft:
                 draft["courtyard_review"]={**draft["courtyard_review"],
                                           "current_entry":{"side":model["input"]["entry_side"],"source":"explicit_edit"}}
@@ -1898,6 +1930,9 @@ class Handler(BaseHTTPRequestHandler):
                     # A restore restores geometry, not permission to reuse IDs
                     # already present or removed in another revision.
                     old.pop("partition_registry",None)
+                    old.pop(door_aperture.REGISTRY,None)
+                    if door_aperture.REGISTRY in latest:
+                        old[door_aperture.REGISTRY]=latest[door_aperture.REGISTRY]
                     old.pop("design_context",None)
                     if "design_context" in latest:
                         old["design_context"]=context_for(head)

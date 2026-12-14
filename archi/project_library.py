@@ -21,6 +21,7 @@ import courtyard_snapshot as snapshot
 from rules import policy_for
 from layer_locks import target as layer_lock_target, catalog as layer_lock_catalog
 from short_courtyard_brief import METHOD as SHORT_COURTYARD_METHOD, validate_saved_review
+import door_aperture
 from window_assembly import PROFILE, MARK as WINDOW_MARK
 from design_context import context_for
 from courtyard_window import FIELDS as COURTYARD_WINDOW_FIELDS
@@ -354,6 +355,8 @@ def _operation(op,n):
                 raise _BadRecord("Invalid window group member.")
             members.append(dict(row))
         return {"type":kind,"wall":wall,"delta_mm":delta,"members":members,"origin":"chat"}
+    if kind==door_aperture.TYPE and n>1 and op.keys()=={"type","aperture","origin"} and op["origin"]=="chat":
+        return {"type":kind,"aperture":door_aperture.typed(op["aperture"]),"origin":"chat"}
     if kind=="opening_center_shift":
         label=op.get("opening")
         numbers=("from_mm","to_mm","delta_mm")
@@ -505,6 +508,14 @@ def _manifest(project, pid, n, *, include_provenance=False):
             if (key not in layer_lock_catalog(model) or "layer_locks" not in rule
                     or (operation["target"] in rule["layer_locks"])!=operation["locked"]):
                 raise _BadRecord("Saved layer lock operation and policy disagree.")
+        exterior_marks=door_aperture.reservations({"model":model,**{k:doc[k] for k in (door_aperture.REGISTRY,) if k in doc}})
+        if (door_aperture.REGISTRY in doc and
+                (n<=1 or not door_aperture.supported({"model":model,"source":doc["source"]}))):
+            raise _BadRecord("An unsupported project has exterior door mark reservations.")
+        if operation["type"]==door_aperture.TYPE and (
+                operation["aperture"] not in model.get("openings",[]) or
+                operation["aperture"]["id"] not in exterior_marks or rule["exterior_locked"]):
+            raise _BadRecord("Saved door aperture disagrees with its model or exterior rules.")
         design=context_for(doc)
         if operation["type"]=="design_context_update" and "design_context" not in doc:
             raise _BadRecord("Context operation lacks saved design context.")
@@ -521,6 +532,8 @@ def _manifest(project, pid, n, *, include_provenance=False):
             "checks":{"solids":solid_count,"volume_mm3":volume},"operation":operation,
             "source":source,"warnings":[],"planner":"Saved Archi revision","policy":rule,"design_context":design,
         }
+        if exterior_marks:
+            summary[door_aperture.REGISTRY]=exterior_marks
         if "room_link_host_reservation" in doc:
             owner=doc["room_link_host_reservation"]
             if (not is_courtyard(model) or not isinstance(owner,str)

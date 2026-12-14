@@ -200,3 +200,27 @@ The full evidence report, including historical revisions, is available at
 aperture dimensions, unfilled geometric pair IDs, named courtyard room
 exposures and the scope limitations. See **Section → Z** for the same slice
 in the model. Requests are local and never sent to an external AI.
+
+## Add one exterior door opening
+
+On an unlocked rectangular project created from a written brief or from a
+reviewed DXF shell, ask for one exact concept aperture:
+
+`Add door D62 on the north wall, center 4100 mm, width 925 mm, height 2140 mm, sill 0 mm`
+
+Supply a new D mark, one host wall, and each value in millimetres. The
+center is measured **east** on north/south walls or **north** on
+east/west walls, from the shell's local exterior southwest corner,
+not the DXF's world origin. The sill must be explicitly **0 mm** at the
+local finished floor (not a surveyed level). A review cuts only that wall;
+old openings, the floor slab, the source, and recorded site approach stay
+fixed. Review the shape before choosing **Save to this project**, or cancel
+without a new revision.
+
+Start with a suitable shell. The exterior must be unlocked explicitly in
+**Project rules**; this instruction cannot change that rule. Joined
+dividers, courtyard models, imported IFC and other imported profiles are
+outside this initial add operation. The aperture cannot hit another
+opening, a corner, or the top of the wall. It adds no leaf, frame,
+hardware, structural design, or verified access or code compliance.
+Previously used added-door marks remain reserved even after a restore.

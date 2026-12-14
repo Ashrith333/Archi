@@ -765,7 +765,7 @@ async function refreshHistory(pinnedComparison=null){
     historyList.replaceChildren(...data.revisions.map(row=>{
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
-      const change={import:"Created",opening_center_shift:"Opening moved",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_entry_window_batch:"Entrance moved and window added together",courtyard_court_resize:"Open court resized",courtyard_room_link_add:"Room-to-room passage added",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
+      const change={import:"Created",opening_center_shift:"Opening moved",door_aperture_add:"Door opening added",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_entry_window_batch:"Entrance moved and window added together",courtyard_court_resize:"Open court resized",courtyard_room_link_add:"Room-to-room passage added",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
         partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",layer_lock_update:"Geometry protection changed",courtyard_window_width:"Courtyard aperture width changed",courtyard_interior_screen_add:"Interior screen added",courtyard_interior_passage_move:"Screen passage moved",design_context_update:"Project brief updated",courtyard_restore:"Courtyard geometry restored",courtyard_underlay_add:"Plan reference added",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
@@ -1075,7 +1075,9 @@ async function load(data){
     screenTip+"Exterior stays locked. Review interior changes before saving. ":
     apertureTip+frameTip+glazingTip+groupTip+roofTip+screenTip+"You can also move the entrance. Review before saving. "):"")+
     (courtyardHasSheets(data)?"Ask for the drawing set to download sheets for the saved revision.":"Printable sheets aren’t available for this concept."):
-    "Move an opening or add a timber grid. Review before saving.";
+    (data.project_features?.door_aperture_add&&!data.policy?.exterior_locked?
+      "Move an opening or add one precisely dimensioned exterior door opening. Review before saving.":
+      "Move an opening or add a timber grid. Review before saving.");
   syncCompareRevisions([]);
   loadWorkspaceChrome(reset);
   $("return-latest").hidden=!isHistorical(data);
@@ -1145,6 +1147,7 @@ async function load(data){
   }else if(viewerMode==="plan")switchViewer("model");
   else if(viewerMode==="sheets")loadSheets(data);
   status(isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${editMmFormat.format(op.from_mm)} → ${editMmFormat.format(op.to_mm)} mm. Revision validated.`:
+    op.type==="door_aperture_add"?`Saved concept door opening ${op.aperture.id}. Only the ${op.aperture.wall} wall changed.`:
     op.type==="courtyard_entry_relocate"?`Entrance moved from ${op.from_side} to ${op.to_side}. Rooms and canopy unchanged.`:
     op.type==="courtyard_window_add"?`Aperture ${op.opening} saved on the ${wallSide(op.host)} wall. No frame or glazing.`:
     op.type==="courtyard_window_frame_apply"?`Timber grid saved for ${op.opening}. Aperture unchanged; no glazing.`:
@@ -2399,6 +2402,21 @@ $("plan-form").addEventListener("submit",async e=>{
       return;
     }
     const op=result.operation;
+    const newDoor=op?.type==="door_aperture_add"?op.aperture:null;
+    if(op?.type==="door_aperture_add"){
+      const preview=result.preview, paths=proposalMeshes(preview);
+      const good=(x)=>Number.isFinite(x)&&x>0&&x<1e6;
+      if(!newDoor||!project.project_features?.door_aperture_add||project.policy?.exterior_locked||
+        result.id!==project.id||result.revision!==project.revision||result.committed!==false||
+        preview?.base_revision!==project.revision||preview.layer_id!==newDoor.wall||
+        !WALLS.includes(newDoor.wall)||!/^D[0-9]{1,4}$/.test(newDoor.id)||
+        project.model.openings.some(o=>o.id===newDoor.id)||project.model.partitions?.some(p=>p.doorway?.id===newDoor.id)||
+        newDoor.base!==0||![newDoor.center,newDoor.width,newDoor.height].every(good)||
+        paths.size!==1||!paths.has(newDoor.wall)||preview.change?.added_mm3!==0||
+        !Number.isFinite(preview.change?.removed_mm3)||
+        Math.abs(preview.change.removed_mm3-project.model.thickness*newDoor.width*newDoor.height)>.01)
+        throw Error("This door opening preview no longer matches the saved revision.");
+    }
     const frameProposal=op.type==="window_assembly_apply";
     const courtFrameProposal=op.type==="courtyard_window_frame_apply";
     const entryProposal=op.type==="courtyard_entry_relocate";
@@ -2558,7 +2576,8 @@ $("plan-form").addEventListener("submit",async e=>{
       $("exact-edit-panel").open=!result.preview?.mesh;
     }
     const shiftDirection=groupProposal?(groupAxis==="x"?(op.delta_mm>0?"east":"west"):(op.delta_mm>0?"north":"south")):null;
-    $("instruction-preview-text").textContent=screenAdd?`Add nonstructural screen P01 inside ${courtScreenRoom(screenGraph,proposedScreen)}.`:
+    $("instruction-preview-text").textContent=newDoor?`Cut door opening ${newDoor.id} in the ${newDoor.wall} exterior wall.`:
+      screenAdd?`Add nonstructural screen P01 inside ${courtScreenRoom(screenGraph,proposedScreen)}.`:
       screenMove?`Move passage ${proposedScreen.passage.id} in the ${courtScreenRoom(screenGraph,proposedScreen)} screen.`:
       batchProposal?"Move the entrance, then cut the named window. Both changes will be saved in one revision.":
       roomLinkProposal?`Cut an open passage between ${roomLinkNames(linkGraph,roomLink)}.`:
@@ -2573,7 +2592,16 @@ $("plan-form").addEventListener("submit",async e=>{
       frameProposal?`Add a timber grid to ${op.openings.join(" and ")} on the ${op.wall} wall.`:
       result.summary||`${op.opening} centerline: ${editMmFormat.format(op.from_mm)} → ${editMmFormat.format(op.to_mm)} mm.`;
     $("instruction-preview").hidden=false;
-    if(screenAdd||screenMove){
+    if(newDoor){
+      const list=$("preview-members"), mm=n=>briefFormat.format(n)+" mm";
+      const direction=["north","south"].includes(newDoor.wall)?"east":"north";
+      for(const fact of [`Clear opening: ${mm(newDoor.width)} wide × ${mm(newDoor.height)} high.`,
+        `Center: ${mm(newDoor.center)} ${direction} from the exterior southwest corner. Sill: 0 mm at finished floor.`,
+        "Concept only, no door leaf or structural design."]){
+        const item=document.createElement("li");item.textContent=fact;list.append(item);
+      }
+      list.hidden=false;
+    }else if(screenAdd||screenMove){
       const s=proposedScreen, d=s.passage, mm=n=>briefFormat.format(n)+" mm";
       const facts=screenMove?[`Station: ${briefFormat.format(previousScreen.passage.station_mm)} → ${mm(d.station_mm)} ${s.axis==="x"?"east":"north"} from the southwest corner`,
         `Opening stays ${briefFormat.format(d.width_mm)} × ${mm(d.height_mm)}. No door or swing is modeled.`]:
@@ -2673,6 +2701,7 @@ $("plan-form").addEventListener("submit",async e=>{
       setSectionOpen(false);
       closeMeasure();
       if(viewerMode==="sheets")switchViewer(entryProposal||windowProposal||groupProposal?"plan":"model");
+      if(newDoor){faceAssemblyWall(newDoor.wall);switchViewer("model");}
       if(frameProposal)faceAssemblyWall(op.wall);
       if(courtFrameProposal){focusCourtyardFrame(frameHost);switchViewer("model");}
       if(windowProposal)faceAssemblyWall(wallSide(op.host));
@@ -2685,7 +2714,8 @@ $("plan-form").addEventListener("submit",async e=>{
       if(roomLinkProposal)switchViewer("plan");
       if(screenAdd||screenMove){cameraPreset("iso",INITIAL_AZIMUTH,.9);switchViewer("plan");}
       const affected=[...proposalMeshes(result.preview).keys()].map(layerLabel);
-      $("preview-change").textContent=screenAdd||screenMove?`Amber shows only the interior screen. The exterior ${project.policy?.exterior_locked?"stays locked and ":""}is unchanged. Concept only, not construction guidance.`:
+      $("preview-change").textContent=newDoor?"Amber shows the one proposed host wall. Existing openings, floor slab and recorded site approach stay unchanged.":
+        screenAdd||screenMove?`Amber shows only the interior screen. The exterior ${project.policy?.exterior_locked?"stays locked and ":""}is unchanged. Concept only, not construction guidance.`:
         batchProposal?"Both changes or neither. Only the affected exterior walls change. Room names, the recorded site approach and existing windows stay as they are. No frame or glazing is added.":
         roomLinkProposal?`Only the shared room divider is cut. The exterior ${project.policy?.exterior_locked?"stays locked and ":""}is unchanged. Covered-walk openings remain unchanged.`:
         resizeProposal?"The court stays open. Rooms and covered walk adjust inside the unchanged exterior enclosure; exterior openings stay fixed.":
@@ -2705,8 +2735,9 @@ $("plan-form").addEventListener("submit",async e=>{
       $("preview-change").hidden=false;
       showGeometryProposal(true);
     }
-    chatSay((entryProposal||windowProposal||batchProposal||groupProposal||widthProposal||resizeProposal)&&Array.isArray(result.warnings)?result.warnings.join(" "):"");
+    chatSay((newDoor||entryProposal||windowProposal||batchProposal||groupProposal||widthProposal||resizeProposal)&&Array.isArray(result.warnings)?result.warnings.join(" "):"");
     status(op.type==="rules_update"?"Proposed: lock exterior. No change yet. Save to apply.":
+      newDoor?`Proposed door opening ${newDoor.id}. No change yet. Save to apply.`:
       entryProposal?`Proposed entrance: ${op.from_side} → ${op.to_side}. No change yet. Save to apply.`:
       windowProposal?`Proposed aperture ${op.opening}. No change yet. Save to apply.`:
       batchProposal?"Combined entrance and window preview. No change yet. Save both or cancel. ":
@@ -2727,7 +2758,7 @@ $("plan-form").addEventListener("submit",async e=>{
     if(entryClarification?.requestId===requestId)$("entry-clarification-options").querySelector("button")?.focus();
     if(courtOptions?.requestId===requestId)$("court-alternative-options").querySelector("button")?.focus();
     if(roomLinkChoice?.requestId===requestId)$("room-link-choice-station").focus({preventScroll:true});
-    if(requestId===chatProposalSerial&&(courtyardWidthReview()||courtyardScreenReview()||courtyardRoomLinkReview()||courtyardBatchReview())&&window.matchMedia("(max-width: 700px)").matches)
+    if(requestId===chatProposalSerial&&(reviewedChat?.operation.type==="door_aperture_add"||courtyardWidthReview()||courtyardScreenReview()||courtyardRoomLinkReview()||courtyardBatchReview())&&window.matchMedia("(max-width: 700px)").matches)
       $("instruction-preview").scrollIntoView({block:"nearest"});
   }
 });

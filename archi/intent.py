@@ -355,6 +355,9 @@ def operation_summary(operation):
                 f"on the {window['host'].removeprefix('outside_')} wall in one revision.")
     if kind=="courtyard_entry_relocate":
         return f"Moved the courtyard entrance from {operation['from_side']} to {operation['to_side']}."
+    if kind=="door_aperture_add":
+        door=operation["aperture"]
+        return f"Cut concept door opening {door['id']} in the {door['wall']} wall."
     if kind=="window_assembly_apply":
         marks=", ".join(operation["openings"])
         return f"Applied timber grid to {marks} on the {operation['wall']} wall (3 by 2 frame only; no glazing or aperture change)."
