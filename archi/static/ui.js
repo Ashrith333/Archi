@@ -397,6 +397,7 @@ function loadWorkspaceChrome(reset){
 function status(message,error=false){$("status").textContent=message;$("status").dataset.error=error;$("status").dataset.idle="false";}
 function setBusy(v){
   busy=v;$("upload-button").disabled=v;
+  syncNorthSplit();
   $("inspect-dxf-button").disabled=v;
   syncDxfShellControls();
   syncPdfWidthControls();
@@ -1160,6 +1161,7 @@ async function load(data){
   refreshChat(data);
   $("instruction").value="";$("delta").value="";$("exact-edit-panel").open=false;
   loadOpeningPicker(data);
+  loadNorthSplit(data);
   if(reset){
     $("project-title").textContent=sourceTitle||"Drawing project";
     azimuth=INITIAL_AZIMUTH;elevation=INITIAL_ELEVATION;manualCamera();$("view-iso").setAttribute("aria-pressed","true");
@@ -2303,6 +2305,92 @@ function clearChatProposal(){
   $("preview-members").replaceChildren();
   showGeometryProposal(false);
 }
+const northSplit=$("north-split"), northSplitForm=$("north-split-form");
+const northSplitStatus=$("north-split-status"), northSplitResult=$("north-split-result");
+let northSplitSerial=0;
+function resetNorthSplit(resetForm=false){
+  northSplitSerial++;
+  northSplitResult.replaceChildren();northSplitResult.hidden=true;
+  northSplitStatus.hidden=true;northSplitStatus.textContent="";
+  if(resetForm){northSplitForm.reset();northSplit.open=false;}
+}
+function syncNorthSplit(){
+  const eligible=project?.project_features?.north_split_review;
+  northSplit.hidden=!eligible||isHistorical(project)||Boolean(snapshotReview);
+  $("north-split-fields").disabled=busy||northSplit.hidden;
+}
+function loadNorthSplit(doc){
+  resetNorthSplit(true);
+  syncNorthSplit();
+  if(northSplit.hidden)return;
+  const room=doc.model.rooms.find(r=>r.id==="room_north");
+  const wall=doc.model.walls.find(w=>w.id==="walk_wall_north");
+  $("north-split-guide").textContent="Local X increases east from the southwest corner. Clear North slot X: "+
+    room.rect_mm[0]+"–"+room.rect_mm[2]+" mm. Walk wall X: "+wall.rect_mm[0]+"–"+wall.rect_mm[2]+" mm. Each door must be inside its own room and leave jamb clearance.";
+}
+function splitSay(info){northSplitStatus.textContent=info;northSplitStatus.hidden=!info;}
+function showNorthSplit(review){
+  const html=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node;};
+  const heading=html("strong","Unsaved concept · from R"+review.revision);
+  const note=html("p","Open court and exterior unchanged. The new divider and two floor-level openings were checked in the native model. Not a structural or compliance review.");
+  const list=document.createElement("ul");
+  review.rooms.forEach(room=>{
+    const door=review.doors.find(d=>d.nodes[0]===room.id&&d.nodes[1]==="walk_north");
+    const area=new Intl.NumberFormat(undefined,{maximumFractionDigits:6}).format(room.area_mm2/1000000);
+    list.append(html("li",room.name+" · "+area+" m² clear · "+(door.station_mm[1]-door.station_mm[0])+
+      " × "+door.height_mm+" mm opening to the North covered walk"));
+  });
+  const fig=document.createElement("figure"), ns="http://www.w3.org/2000/svg";
+  const svg=(tag,attrs)=>{
+    const node=document.createElementNS(ns,tag);
+    Object.entries(attrs).forEach(([key,value])=>node.setAttribute(key,value));return node;
+  };
+  const [x,y,X,Y]=project.model.walls.reduce(([a,b,c,d],w)=>[
+    Math.min(a,w.rect_mm[0]),Math.min(b,w.rect_mm[1]),Math.max(c,w.rect_mm[2]),Math.max(d,w.rect_mm[3])
+  ],[Infinity,Infinity,-Infinity,-Infinity]);
+  const image=svg("svg",{viewBox:[x-275,-Y-275,X-x+550,Y-y+550].join(" "),role:"img",
+    "aria-label":"Native horizontal cut at plus 1000 millimetres. Two North rooms each have an opening onto the covered walk. North is up."});
+  function rect(r,color){
+    image.append(svg("rect",{x:r[0],y:-r[3],width:r[2]-r[0],height:r[3]-r[1],fill:color}));
+  }
+  review.rooms.forEach(r=>rect(r.rect_mm,"#dceade"));rect(review.court.rect_mm,"#e7edf6");rect(review.walk.rect_mm,"#f6e6c9");
+  const paths=new Map();
+  review.section.paths.forEach(path=>{
+    const shape="M"+path.points_mm.map(([u,v])=>u+","+(-v)).join("L")+"Z";
+    paths.set(path.layer,(paths.get(path.layer)||"")+shape);
+  });
+  for(const [layer,d] of paths) image.append(svg("path",{d,fill:layer==="room_divider_north_split"?"#1c6a55":"#273743","fill-rule":"evenodd"}));
+  function label(r,value){const t=svg("text",{x:(r[0]+r[2])/2,y:-(r[1]+r[3])/2,"text-anchor":"middle","font-size":590,fill:"#24333e"});t.textContent=value;image.append(t);}
+  label(review.rooms[0].rect_mm,"1");label(review.rooms[1].rect_mm,"2");label(review.court.rect_mm,"Open court");label(review.walk.rect_mm,"North walk");
+  list.children[0].prepend("1 · ");list.children[1].prepend("2 · ");
+  fig.append(image,html("figcaption","Native plan cut at +1,000 mm · North up · Green: rooms and new divider."));
+  northSplitResult.replaceChildren(heading,fig,list,note);northSplitResult.hidden=false;
+}
+northSplitForm.addEventListener("input",()=>resetNorthSplit());
+northSplit.addEventListener("toggle",()=>{if(!northSplit.open)resetNorthSplit();});
+northSplitForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(busy||northSplit.hidden||!northSplit.open)return;
+  resetNorthSplit();
+  const serial=northSplitSerial, active=project, fingerprint=active.project_features.north_split_review.fingerprint;
+  const val=key=>$("split-"+key).value, mm=key=>Number(val(key));
+  const draft={revision:active.revision,fingerprint,divider:{center_mm:mm("center"),thickness_mm:mm("thickness")},
+    rooms:["west","east"].map(side=>({name:val(side+"-name"),door:{center_mm:mm(side+"-center"),clear_width_mm:mm(side+"-width"),
+      height_mm:mm(side+"-height"),sill_mm:mm(side+"-sill")}}))};
+  const stillCurrent=()=>northSplitSerial===serial&&active===project&&northSplit.open&&!northSplit.hidden;
+  splitSay("Checking the two rooms and the native plan…");
+  $("north-split-submit").disabled=true;
+  try{
+    const review=await send(route("/north-split-review"),draft);
+    if(!stillCurrent())return;
+    if(review.kind!=="north_split_read_only"||review.committed!==false||review.revision!==active.revision||
+       review.fingerprint!==fingerprint)throw Error("The result no longer matches this saved revision.");
+    showNorthSplit(review);
+    splitSay("Review ready. Nothing was saved.");
+  }catch(error){if(stillCurrent())splitSay(error.message);}
+  finally{$("north-split-submit").disabled=false;}
+});
+
 const openingPicker=$("opening-picker"), pickerTarget=$("opening-picker-target");
 const pickerDistance=$("opening-picker-distance"), pickerDirection=$("opening-picker-direction");
 const pickerInsert=$("opening-picker-insert"), pickerInfo=$("opening-picker-target-info");

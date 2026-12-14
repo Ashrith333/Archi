@@ -68,6 +68,13 @@ Native editable 2D DXF plan export and a bounded DXF re-import profile are docum
 in the [DXF handoff guide](docs/dxf-handoff.md). For optional IFC4 import and BIM interchange,
 see the [IFC4 handoff guide](docs/ifc-handoff.md).
 
+In the latest centered four-room courtyard from an explicit dimensional brief,
+with the exterior locked and no later geometry or layer protections, **Review a North
+room split** shows an unsaved native plan cut. Enter both room labels, the divider
+center/thickness and each door center/width/height/floor sill (0 mm). X stations are
+whole millimetres east from the local southwest origin. This concept review does
+not modify the project, History, chat records, or saved exports.
+
 A separate [measured courtyard DXF authoring profile](docs/courtyard-authoring-dxf.md)
 checks independently drawn plan rectangles and explicit height notes before
 creating a new editable courtyard with the exterior locked. The Plan reference

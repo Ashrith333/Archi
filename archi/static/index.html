@@ -161,6 +161,19 @@
         <textarea id="instruction" rows="3" maxlength="200" placeholder="Ask to make a change…" required disabled></textarea>
         <div class="composer-tools"><small id="composer-example">Try “Move D01 300 mm east” or “Apply timber grid to W01”</small><button class="primary" id="plan-edit" type="submit" aria-label="Preview instruction" disabled>Preview</button></div>
       </form>
+      <details id="north-split" class="exact-edit-panel" hidden>
+        <summary>Review a North room split</summary>
+        <form id="north-split-form">
+          <p class="subtle">Try two rooms off the same covered walk. This review cannot be saved or added to History. Your current plan remains unchanged.</p>
+          <p id="north-split-guide" class="subtle"></p>
+          <fieldset id="north-split-fields">
+            <legend>Explicit measurements</legend>
+<div class="split-fields"><label for="split-center">Divider center X (mm)<input id="split-center" type="number" min="1" max="30000" step="1" inputmode="numeric" required></label><label for="split-thickness">Divider thickness (mm)<input id="split-thickness" type="number" min="1" max="30000" step="1" inputmode="numeric" required></label></div><fieldset><legend>West room and doorway</legend><label for="split-west-name">Room label<input id="split-west-name" type="text" maxlength="32" required></label><div class="split-fields"><label for="split-west-center">Door center X (mm)<input id="split-west-center" type="number" min="1" max="30000" step="1" inputmode="numeric" required></label><label for="split-west-width">Clear width (mm)<input id="split-west-width" type="number" min="1" max="30000" step="1" inputmode="numeric" required></label><label for="split-west-height">Opening height (mm)<input id="split-west-height" type="number" min="1" max="30000" step="1" inputmode="numeric" required></label><label for="split-west-sill">Floor sill (enter 0 mm)<input id="split-west-sill" type="number" min="0" max="0" step="1" inputmode="numeric" required></label></div></fieldset><fieldset><legend>East room and doorway</legend><label for="split-east-name">Room label<input id="split-east-name" type="text" maxlength="32" required></label><div class="split-fields"><label for="split-east-center">Door center X (mm)<input id="split-east-center" type="number" min="1" max="30000" step="1" inputmode="numeric" required></label><label for="split-east-width">Clear width (mm)<input id="split-east-width" type="number" min="1" max="30000" step="1" inputmode="numeric" required></label><label for="split-east-height">Opening height (mm)<input id="split-east-height" type="number" min="1" max="30000" step="1" inputmode="numeric" required></label><label for="split-east-sill">Floor sill (enter 0 mm)<input id="split-east-sill" type="number" min="0" max="0" step="1" inputmode="numeric" required></label></div></fieldset>            <button type="submit" id="north-split-submit">Review only</button>
+          </fieldset>
+        </form>
+        <p id="north-split-status" class="subtle" role="status" aria-live="polite" hidden></p>
+        <div id="north-split-result" hidden></div>
+      </details>
       <details id="opening-picker" class="exact-edit-panel opening-picker" hidden>
         <summary>Pick an opening</summary>
         <form id="opening-picker-form">

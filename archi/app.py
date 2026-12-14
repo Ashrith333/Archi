@@ -197,6 +197,10 @@ def capabilities(revision):
         response["project_features"]["layer_locks"]=True
         response["layer_lock_targets"],response["layers"]=layer_locks.describe(
             model,response["policy"]["layer_locks"],response["layers"])
+        from north_split_review import eligible
+        split=eligible(revision)
+        if split:
+            response["project_features"]["north_split_review"]={"fingerprint":split[1]}
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))
     if door_aperture.supported(revision):
@@ -1826,7 +1830,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|north-split-review|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -2005,6 +2009,19 @@ class Handler(BaseHTTPRequestHandler):
                     name=f"archi-envelope-v{profile}.dxf"
                 extra={"Content-Disposition":f'attachment; filename="{name}"'} if kind!="mesh" else None
                 self.send_bytes(body,mime,headers=extra); return
+        if method=="POST" and action=="north-split-review":
+            if u.query: raise InputError("North split review accepts only an exact JSON draft.")
+            from north_split_review import eligible, review
+            draft=self.get_json(unique_keys=True,limit=4096)
+            with LOCK:
+                head=read_project_revision(self.server.data,pid,include_provenance=True)
+            result=review(head,draft)
+            with LOCK:
+                current=read_project_revision(self.server.data,pid,include_provenance=True)
+                source=eligible(current)
+                if not source or current["revision"]!=result["revision"] or source[1]!=result["fingerprint"]:
+                    raise InputError("This review source changed. Reopen the latest project.")
+            self.json(result); return
         if method=="POST" and action=="context":
             if u.query: raise InputError("Use JSON fields for project context, not query options.")
             self.context_edit(pid,project); return

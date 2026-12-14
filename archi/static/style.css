@@ -229,3 +229,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .section-spaces p,.section-spaces li{font-size:.81rem;overflow-wrap:anywhere}
 .section-spaces p+p{margin-top:.35rem}
 .section-spaces ul{margin:.45rem 0;padding-left:1.1rem}
+
+#north-split form>fieldset,#north-split fieldset fieldset{min-width:0;margin:6px 0;padding:6px;border:1px solid var(--line);border-radius:6px}
+#north-split form label{display:grid;gap:2px;margin:4px 0}
+#north-split form input{width:100%;min-width:0}
+#north-split .split-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#north-split-result{margin:6px 0}
+#north-split-result figure{margin:8px 0}
+#north-split-result svg{display:block;width:100%;background:#fbfaf8;border:1px solid var(--line);border-radius:6px}
+#north-split-result ul{padding-left:18px}
