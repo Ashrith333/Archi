@@ -430,6 +430,7 @@ function setBusy(v){
   busy=v;$("upload-button").disabled=v;
   syncNorthSplit();
   syncWestSplit();
+  syncSix();
   syncOrientedWing();
   syncDividerEdit();
   syncWestDivider();
@@ -1202,6 +1203,7 @@ async function load(data){
   loadOpeningPicker(data);
   loadNorthSplit(data);
   loadWestSplit(data);
+  clearSix();
   loadOrientedWing(data);
   loadDividerEdit(data);
   loadWestDivider();
@@ -2350,6 +2352,95 @@ function clearChatProposal(){
   $("preview-members").replaceChildren();
   showGeometryProposal(false);
 }
+const sixPanel=$("six-room-preview"), sixSubmit=$("six-room-run"), sixResult=$("six-room-result");
+const sixDraftLabel=$("six-room-drafts"), sixStatus=$("six-room-status"), sixClear=$("six-room-clear");
+const sixDrafts={north:null,west:null};
+let sixSerial=0,sixPending=false;
+function sixSay(message){
+  sixStatus.textContent=message;sixStatus.hidden=!message;
+}
+function sixAllowed(){
+  return Boolean(project?.project_features?.north_split_review&&project?.project_features?.west_split_review&&
+    project?.model?.input?.entry_side==="south"&&!isHistorical(project)&&!snapshotReview);
+}
+function sixCurrent(side){
+  const row=sixDrafts[side];
+  return row&&row.id===project?.id&&row.draft.revision===project.revision&&
+    row.draft.fingerprint===project.project_features?.[side+"_split_review"]?.fingerprint;
+}
+function syncSix(){
+  sixPanel.hidden=!sixAllowed();
+  const a=sixCurrent("north"),b=sixCurrent("west");
+  sixDraftLabel.textContent="North: "+(a?"ready":"preview first")+" · West: "+(b?"ready":"preview first");
+  sixSubmit.disabled=sixPanel.hidden||busy||sixPending||!a||!b;
+  sixClear.hidden=sixResult.hidden;
+}
+function resetSixResult(){
+  sixSerial++;sixPending=false;sixResult.hidden=true;sixResult.replaceChildren();sixSay("");
+}
+function clearSix(side){
+  if(side) sixDrafts[side]=null;
+  else {sixDrafts.north=sixDrafts.west=null;sixPanel.open=false;}
+  resetSixResult();syncSix();
+}
+function rememberSix(side,draft,active){
+  if(active!==project||!sixAllowed())return;
+  resetSixResult();
+  sixDrafts[side]={id:active.id,draft:structuredClone(draft)};
+  syncSix();
+}
+function showSix(review){
+  const html=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
+  const svg=(tag,attrs)=>{const el=document.createElementNS("http://www.w3.org/2000/svg",tag);
+    for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
+  const all=review.section.paths.flatMap(r=>r.points_mm);
+  const x=Math.min(...all.map(p=>p[0])),X=Math.max(...all.map(p=>p[0]));
+  const y=Math.min(...all.map(p=>p[1])),Y=Math.max(...all.map(p=>p[1]));
+  const image=svg("svg",{width:"100%",viewBox:[x-260,-Y-260,X-x+520,Y-y+520].join(" "),
+    role:"img","aria-label":"Native courtyard plan at plus 1000 millimetres showing six room positions and both new dividers"});
+  const fill=(r,color)=>image.append(svg("rect",{x:r[0],y:-r[3],width:r[2]-r[0],height:r[3]-r[1],fill:color}));
+  fill(review.court.rect_mm,"#e7edf6");
+  for(const room of review.rooms)fill(room.rect_mm,"#dceade");
+  for(const band of review.walk)fill(band.rect_mm,"#fae9ca");
+  const paths=new Map();
+  for(const path of review.section.paths)paths.set(path.layer,(paths.get(path.layer)||"")+
+    "M"+path.points_mm.map(p=>p[0]+","+(-p[1])).join("L")+"Z");
+  for(const [layer,d] of paths)image.append(svg("path",{d,"fill-rule":"evenodd",
+    fill:layer.endsWith("_split")?"#1c6a55":"#273743"}));
+  const items=html("ol");
+  review.rooms.forEach((room,i)=>{
+    const [a,b,c,d]=room.rect_mm;
+    const marker=svg("text",{x:(a+c)/2,y:-(b+d)/2,fill:"#152d24","font-size":720,"text-anchor":"middle"});
+    marker.textContent=String(i+1);image.append(marker);
+    const access=review.doors.find(p=>p.nodes[0]===room.id);
+    const detail=access?" · "+(access.station_mm[1]-access.station_mm[0])+" mm opening to the "+
+      (access.host.endsWith("_north")?"North":"West")+" covered walk":" · unchanged room";
+    items.append(html("li",room.name+detail));
+  });
+  sixResult.replaceChildren(html("strong","Unsaved six-room concept · from R"+review.revision),image,items,
+    html("p","North and West split only. The original South entry, exterior and open court are unchanged. Concept geometry only; not a structural or code review."));
+  sixResult.hidden=false;
+}
+sixSubmit.addEventListener("click",async()=>{
+  if(!sixAllowed()||busy||sixPending||!sixCurrent("north")||!sixCurrent("west"))return;
+  resetSixResult();
+  const active=project,serial=sixSerial;
+  sixPending=true;syncSix();sixSay("Checking both measured drafts together…");
+  const current=()=>project===active&&serial===sixSerial&&sixAllowed()&&sixPanel.open;
+  try{
+    const review=await send(route("/six-room-preview"),{north:sixDrafts.north.draft,west:sixDrafts.west.draft});
+    if(!current())return;
+    if(review.kind!=="six_room_north_west_preview"||review.committed!==false||review.project_id!==active.id||
+      review.revision!==active.revision||review.rooms.length!==6||review.doors.length!==4||
+      review.section.scope!=="unsaved_six_room_candidate"||review.section.plane.coordinate_mm!==1000)
+      throw Error("The preview no longer matches this saved revision.");
+    showSix(review);sixSay("Both drafts previewed. Nothing was saved.");
+  }catch(error){if(current())sixSay(error.message);}
+  finally{if(serial===sixSerial){sixPending=false;syncSix();}}
+});
+sixPanel.addEventListener("toggle",()=>{if(!sixPanel.open){resetSixResult();syncSix();}});
+sixClear.addEventListener("click",()=>{resetSixResult();syncSix();sixSay("Preview cleared. Nothing was saved.");});
+
 const northSplit=$("north-split"), northSplitForm=$("north-split-form");
 const northSplitStatus=$("north-split-status"), northSplitResult=$("north-split-result");
 const suggestNorth=$("north-suggest"), suggestNorthForm=$("north-suggest-form"), suggestNorthStatus=$("north-suggest-status"), suggestNorthResult=$("north-suggest-result");
@@ -2474,6 +2565,7 @@ suggestNorthForm.addEventListener("submit",async event=>{
     adopt.addEventListener("click",()=>{
       if(!current()||busy)return;
       resetNorthSplit();
+      clearSix("north");
       const put=(key,value)=>{$("split-"+key).value=String(value);};
       put("center",draft.divider.center_mm);put("thickness",draft.divider.thickness_mm);
       ["west","east"].forEach((side,i)=>{
@@ -2488,7 +2580,7 @@ suggestNorthForm.addEventListener("submit",async event=>{
   }catch(error){if(current())suggestSay(error.message);}
   finally{if(current()){suggestNorthPending=false;syncNorthSplit();}}
 });
-northSplitForm.addEventListener("input",()=>resetNorthSplit());
+northSplitForm.addEventListener("input",()=>{resetNorthSplit();clearSix("north");});
 northSplit.addEventListener("toggle",()=>{if(!northSplit.open){resetNorthSplit();resetNorthSuggestion();syncNorthSplit();}});
 northSplitForm.addEventListener("submit",async event=>{
   event.preventDefault();
@@ -2510,6 +2602,7 @@ northSplitForm.addEventListener("submit",async event=>{
       throw Error("The result no longer matches this saved revision.");
     const proposal={active,serial,body:{draft,review_token:review.review_token}};
     approvedNorthSplit=proposal;
+    rememberSix("north",draft,active);
     showNorthSplit(review,proposal);
     splitSay("Review ready. Nothing was saved.");
   }catch(error){if(stillCurrent())splitSay(error.message);}
@@ -2588,7 +2681,7 @@ function showWestSplit(review,prepareSave){
     make("p","The exterior, court and other rooms stay unchanged. To save, separately approve the view/export-only limits."),prepare);
   westResult.hidden=false;
 }
-westForm.addEventListener("input",()=>{resetWestSplit();syncWestSplit();});
+westForm.addEventListener("input",()=>{resetWestSplit();syncWestSplit();clearSix("west");});
 westSplit.addEventListener("toggle",()=>{if(!westSplit.open){resetWestSplit();syncWestSplit();}});
 westForm.addEventListener("submit",async event=>{
   event.preventDefault();
@@ -2606,6 +2699,7 @@ westForm.addEventListener("submit",async event=>{
     if(!current())return;
     if(review.kind!=="west_split_read_only"||review.committed!==false||review.revision!==active.revision||
        review.project_id!==active.id||review.fingerprint!==fp)throw Error("This West review no longer matches the selected project.");
+    rememberSix("west",payload,active);
     showWestSplit(review,async()=>{
       if(!current()||busy||westPending)return;
       westPending=true;syncWestSplit();

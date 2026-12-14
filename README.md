@@ -102,6 +102,13 @@ the choice clears entered measurements. The currently used exterior entry
 wing and a split that does not fit its actual walk are excluded. These
 options do not save revisions or change project files.
 
+On the eligible locked South-entry profile, the **North + West six-room
+preview** reuses both independently reviewed drafts without retyping.
+It checks six distinct rooms, the four real walk openings and the original
+court and perimeter. This combined concept is read-only: no approval,
+revision or export. The single-wing Save routes remain separate. See
+[the six-room preview scope](docs/six_room_north_west_preview.md).
+
 After reviewing a North split, acknowledge the editing and restore limits, then select
 **Save five-room revision** to append it in the same project. It has a native
 Plan, 3D, STEP, GLB, SVG and up to eight separately approved moves of the same North divider. In **Move the North
