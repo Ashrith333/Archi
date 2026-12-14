@@ -252,3 +252,22 @@ Restoring an older model can remove the opening from the current view but
 does not free the mark. Restoring or cancelling never changes exterior
 protection. **Check opening exposure** can inspect the saved unfilled
 geometry at its stated slice; actual operability and airflow are unknown.
+
+## Add one interior partition without changing the exterior
+
+On a rectangular model made from a written brief or explicitly reviewed DXF
+shell, you can add one freestanding wall while leaving the exterior lock on:
+
+`Add interior partition P67 along x, centerline 3200 mm, start 1800 mm, end 6100 mm, thickness 120 mm, height 2450 mm`
+
+Use a new **P** mark and explicit positive millimetres for all dimensions.
+For X, start/end are measured east and centerline north; for Y, start/end
+are measured north and centerline east. The origin is the local exterior
+southwest corner, not the source DXF's world origin. **Width** can be used in
+place of **thickness**. An attached wall, collision, composite edit, or
+used mark is refused rather than adjusted.
+
+**Preview** shows exactly one new partition and the saved exterior. It is
+read-only until **Save to this project**; **Cancel** leaves the same revision
+and its exports untouched. No doorway, room layout, ventilation,
+structural design or compliance is inferred.

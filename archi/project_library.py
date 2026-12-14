@@ -22,6 +22,7 @@ from rules import policy_for
 from layer_locks import target as layer_lock_target, catalog as layer_lock_catalog
 from short_courtyard_brief import METHOD as SHORT_COURTYARD_METHOD, validate_saved_review
 import door_aperture
+import interior_chat
 import rect_window_aperture
 from window_assembly import PROFILE, MARK as WINDOW_MARK
 from design_context import context_for
@@ -371,6 +372,11 @@ def _operation(op,n):
     if kind in ("partition_add","partition_remove","partition_doorway_move") and n>1:
         part=op.get("partition_id")
         if valid_partition_mark(part):
+            if kind=="partition_add" and op.get("origin")=="chat":
+                row=interior_chat.typed(op.get("partition"))
+                if row["id"]!=part or op.keys()!={"type","partition_id","partition","origin"}:
+                    raise _BadRecord("Invalid signed interior partition operation.")
+                return {"type":kind,"partition_id":part,"partition":row,"origin":"chat"}
             if kind!="partition_doorway_move":
                 return {"type":kind,"partition_id":part}
             label=op.get("opening")
@@ -528,6 +534,15 @@ def _manifest(project, pid, n, *, include_provenance=False):
                 operation["aperture"]["id"] not in window_marks or rule["exterior_locked"] or
                 any(frame["opening"]==operation["aperture"]["id"] for frame in model.get("window_assemblies",[]))):
             raise _BadRecord("Saved window aperture disagrees with its unfilled geometry or exterior rules.")
+        if operation["type"]=="partition_add" and operation.get("origin")=="chat":
+            registry=doc.get("partition_registry")
+            parts=registry.get("parts") if isinstance(registry,dict) else None
+            if (not interior_chat.supported({"model":model,"source":doc["source"]}) or
+                    operation["partition"] not in model.get("partitions",[]) or
+                    not isinstance(parts,list) or len(parts)>256 or
+                    not all(valid_partition_mark(mark) for mark in parts) or
+                    parts!=sorted(set(parts)) or operation["partition_id"] not in parts):
+                raise _BadRecord("Saved interior partition does not match the reviewed model and reserved mark.")
         design=context_for(doc)
         if operation["type"]=="design_context_update" and "design_context" not in doc:
             raise _BadRecord("Context operation lacks saved design context.")

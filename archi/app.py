@@ -17,6 +17,7 @@ from courtyard_group_shift import is_group_request, prepare_group as prepare_cou
 from short_courtyard_brief import (METHOD as SHORT_COURTYARD_METHOD, apply_review_overrides,
                                    initial_review_record, is_short_request, normalized_overrides)
 import door_aperture
+import interior_chat
 import rect_window_aperture
 from intent import incomplete_chat_move, is_assumptions_question, is_drawing_set_request, is_exterior_lock_instruction, is_unspecified_courtyard_entry, is_courtyard_roof_request, operation_summary, parse_chat_group_move, parse_chat_move, parse_courtyard_entry, parse_move, parse_window_style, wall_windows
 from partition import partition_layer_id, partition_profile, valid_partition_mark, valid_partition_door_mark
@@ -197,7 +198,7 @@ def capabilities(revision):
     design=context_for(revision)
     response.update(design_context=design,open_checks=open_checks(design))
     if door_aperture.supported(revision):
-        response.setdefault("project_features",{}).update(door_aperture_add=True,window_aperture_add=True)
+        response.setdefault("project_features",{}).update(door_aperture_add=True,window_aperture_add=True,interior_partition_chat=True)
     if is_courtyard(model):
         groups=courtyard_layer_groups(model)
         if groups:
@@ -235,6 +236,8 @@ def capabilities(revision):
     for aperture_module in (door_aperture,rect_window_aperture):
         if revision["operation"]["type"]==aperture_module.TYPE:
             response["warnings"]=[*response.get("warnings",[]),aperture_module.CAVEAT]
+    if revision["operation"]["type"]=="partition_add" and revision["operation"].get("origin")=="chat":
+        response["warnings"]=[*response.get("warnings",[]),interior_chat.CAVEAT]
     return response
 
 def require_frame_output(model, kind):
@@ -440,6 +443,15 @@ def commit(project,draft):
             raise InputError("An edit cannot change the reviewed DXF boundaries or vertical inputs.")
     if n>1 and not is_courtyard(draft["model"]):
         prior=read_rev(project,n-1)
+        op=draft["operation"]
+        if op["type"]=="partition_add" and op.get("origin")=="chat":
+            if not interior_chat.supported(prior):
+                raise InputError("This rectangular source does not support a signed interior partition.")
+            part=interior_chat.typed(op["partition"])
+            expected,_,registry=partition_edit(prior,"partitions",{"revision":n-1,"partition":part})
+            if (expected!=draft["model"] or registry!=draft.get("partition_registry") or
+                    policy_for(draft)!=policy_for(prior) or prior["source"]!=draft["source"]):
+                raise InputError("This edit may add one new interior partition only and must preserve the exterior rule and source.")
         existing=door_aperture.reservations(prior)
         revised=door_aperture.reservations(draft)
         addition=draft["operation"]["type"]==door_aperture.TYPE
@@ -793,7 +805,7 @@ def chat_geometry_preview(base, candidate, operation, revision):
     elif kind=="window_assembly_apply":
         layer=frame_layer_id(operation["openings"][0])
         changed_marks=operation["openings"]
-    elif kind=="partition_doorway_move":
+    elif kind in ("partition_add","partition_doorway_move"):
         layer=partition_layer_id(operation["partition_id"])
     else:
         raise InputError("This typed operation has no geometry preview.")
@@ -808,6 +820,8 @@ def chat_geometry_preview(base, candidate, operation, revision):
     changes=[{"method":delta["method"],**row} for row in delta["layers"]]
     by_layer={row["layer"]:row for row in changes}
     change=by_layer[layer]
+    if kind=="partition_add":
+        interior_chat.check_preview(change,operation["partition"])
     if kind in (door_aperture.TYPE,rect_window_aperture.TYPE):
         door_aperture.check_preview(change,operation["aperture"],base["thickness"])
     if change["status"] not in ("modified","added"):
@@ -1278,6 +1292,7 @@ class Handler(BaseHTTPRequestHandler):
             rule_only=is_exterior_lock_instruction(instruction)
             review_models=None
             atomic_middle=None
+            partition_marks=None
             added_door_marks=None
             added_window_marks=None
             notes=[]
@@ -1339,6 +1354,14 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     raise InputError("Specify a courtyard entrance move, an exterior aperture, one named window width, a timber grid, glazing for one framed mark, a two-window move, a concept room roof, a measured court resize or width comparison, an in-room screen or a passage between adjacent rooms.")
                 review_models=[head["model"],model] if atomic_middle is None else [head["model"],atomic_middle,model]
+            elif new_partition:=interior_chat.parse(instruction):
+                source=read_project_revision(self.server.data,pid,n,include_provenance=True)
+                if not interior_chat.supported(source):
+                    raise InputError("This chat edit requires a written brief or reviewed rectangular DXF shell without attached dividers.")
+                model,operation,partition_marks=partition_edit(read_rev(project,n),"partitions",
+                    {"revision":n,"partition":new_partition})
+                operation["partition"]=new_partition
+                notes=[interior_chat.CAVEAT]
             elif aperture:=door_aperture.parse(instruction):
                 require_exterior_editable(active)
                 approved_source=read_project_revision(self.server.data,pid,n,include_provenance=True)
@@ -1425,6 +1448,9 @@ class Handler(BaseHTTPRequestHandler):
             # persisting any command text or the transient review token.
             old=read_rev(project,n)
             draft={**old,"model":model,"revision":n+1,"operation":operation,"policy":active}
+            if partition_marks is not None:
+                chat_geometry_preview(head["model"],model,operation,n)
+                draft["partition_registry"]=partition_marks
             if added_door_marks is not None:
                 # Recheck the native operation before any persisted revision, not just for display.
                 chat_geometry_preview(head["model"],model,operation,n)

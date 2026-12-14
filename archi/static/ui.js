@@ -2403,6 +2403,22 @@ $("plan-form").addEventListener("submit",async e=>{
       return;
     }
     const op=result.operation;
+    const newPartition=op?.type==="partition_add"&&op.origin==="chat"?op.partition:null;
+    if(op?.type==="partition_add"){
+      const preview=result.preview, paths=proposalMeshes(preview), mark=newPartition?.id;
+      const layer=typeof mark==="string"?"partition_"+mark.toLowerCase():null;
+      const validNum=x=>Number.isFinite(x)&&x>0&&x<1e6;
+      if(!newPartition||!project.project_features?.interior_partition_chat||
+        result.id!==project.id||result.revision!==project.revision||result.committed!==false||
+        preview?.base_revision!==project.revision||preview?.layer_id!==layer||
+        !/^P[0-9]{1,4}$/.test(mark)||op.partition_id!==mark||!["x","y"].includes(newPartition.axis)||
+        !["start","end","centerline","thickness","height"].every(k=>validNum(newPartition[k]))||
+        newPartition.end<=newPartition.start||project.model.partitions?.some(p=>p.id===mark)||
+        paths.size!==1||!paths.has(layer)||preview.change?.removed_mm3!==0||
+        !Number.isFinite(preview.change?.added_mm3)||
+        Math.abs(preview.change.added_mm3-(newPartition.end-newPartition.start)*newPartition.thickness*newPartition.height)>.01)
+        throw Error("This interior partition preview no longer matches the saved revision.");
+    }
     const apertureKind=op?.type==="door_aperture_add"?"door":op?.type==="window_aperture_add"?"window":null;
     const newAperture=apertureKind?op.aperture:null;
     if(apertureKind){
@@ -2582,7 +2598,8 @@ $("plan-form").addEventListener("submit",async e=>{
       $("exact-edit-panel").open=!result.preview?.mesh;
     }
     const shiftDirection=groupProposal?(groupAxis==="x"?(op.delta_mm>0?"east":"west"):(op.delta_mm>0?"north":"south")):null;
-    $("instruction-preview-text").textContent=newAperture?`Cut ${apertureKind} opening ${newAperture.id} in the ${newAperture.wall} exterior wall.`:
+    $("instruction-preview-text").textContent=newPartition?`Add freestanding interior partition ${newPartition.id}.`:
+      newAperture?`Cut ${apertureKind} opening ${newAperture.id} in the ${newAperture.wall} exterior wall.`:
       screenAdd?`Add nonstructural screen P01 inside ${courtScreenRoom(screenGraph,proposedScreen)}.`:
       screenMove?`Move passage ${proposedScreen.passage.id} in the ${courtScreenRoom(screenGraph,proposedScreen)} screen.`:
       batchProposal?"Move the entrance, then cut the named window. Both changes will be saved in one revision.":
@@ -2598,7 +2615,16 @@ $("plan-form").addEventListener("submit",async e=>{
       frameProposal?`Add a timber grid to ${op.openings.join(" and ")} on the ${op.wall} wall.`:
       result.summary||`${op.opening} centerline: ${editMmFormat.format(op.from_mm)} → ${editMmFormat.format(op.to_mm)} mm.`;
     $("instruction-preview").hidden=false;
-    if(newAperture){
+    if(newPartition){
+      const list=$("preview-members"), mm=n=>briefFormat.format(n)+" mm";
+      const axis=newPartition.axis==="x"?"east–west":"north–south";
+      for(const fact of [`Runs ${axis} from ${mm(newPartition.start)} to ${mm(newPartition.end)}; centerline ${mm(newPartition.centerline)} from the local exterior southwest corner on the other axis.`,
+        `${mm(newPartition.thickness)} thick × ${mm(newPartition.height)} high. No doorway.`,
+        project.policy?.exterior_locked?"Exterior stays locked. Existing geometry stays unchanged.":"Exterior and existing geometry stay unchanged."]){
+        const item=document.createElement("li");item.textContent=fact;list.append(item);
+      }
+      list.hidden=false;
+    }else if(newAperture){
       const list=$("preview-members"), mm=n=>briefFormat.format(n)+" mm";
       const direction=["north","south"].includes(newAperture.wall)?"east":"north";
       const vertical=apertureKind==="door"?"Sill: 0 mm at finished floor.":
@@ -2710,6 +2736,7 @@ $("plan-form").addEventListener("submit",async e=>{
       setSectionOpen(false);
       closeMeasure();
       if(viewerMode==="sheets")switchViewer(entryProposal||windowProposal||groupProposal?"plan":"model");
+      if(newPartition){switchViewer("model");cameraPreset("plan",0,Math.PI/2);}
       if(newAperture){faceAssemblyWall(newAperture.wall);switchViewer("model");}
       if(frameProposal)faceAssemblyWall(op.wall);
       if(courtFrameProposal){focusCourtyardFrame(frameHost);switchViewer("model");}
@@ -2723,7 +2750,8 @@ $("plan-form").addEventListener("submit",async e=>{
       if(roomLinkProposal)switchViewer("plan");
       if(screenAdd||screenMove){cameraPreset("iso",INITIAL_AZIMUTH,.9);switchViewer("plan");}
       const affected=[...proposalMeshes(result.preview).keys()].map(layerLabel);
-      $("preview-change").textContent=newAperture?"Amber shows the one proposed host wall. Existing openings, floor slab and recorded site approach stay unchanged.":
+      $("preview-change").textContent=newPartition?"Amber shows the one proposed interior partition only.":
+        newAperture?"Amber shows the one proposed host wall. Existing openings, floor slab and recorded site approach stay unchanged.":
         screenAdd||screenMove?`Amber shows only the interior screen. The exterior ${project.policy?.exterior_locked?"stays locked and ":""}is unchanged. Concept only, not construction guidance.`:
         batchProposal?"Both changes or neither. Only the affected exterior walls change. Room names, the recorded site approach and existing windows stay as they are. No frame or glazing is added.":
         roomLinkProposal?`Only the shared room divider is cut. The exterior ${project.policy?.exterior_locked?"stays locked and ":""}is unchanged. Covered-walk openings remain unchanged.`:
@@ -2744,8 +2772,9 @@ $("plan-form").addEventListener("submit",async e=>{
       $("preview-change").hidden=false;
       showGeometryProposal(true);
     }
-    chatSay((newAperture||entryProposal||windowProposal||batchProposal||groupProposal||widthProposal||resizeProposal)&&Array.isArray(result.warnings)?result.warnings.join(" "):"");
+    chatSay((newPartition||newAperture||entryProposal||windowProposal||batchProposal||groupProposal||widthProposal||resizeProposal)&&Array.isArray(result.warnings)?result.warnings.join(" "):"");
     status(op.type==="rules_update"?"Proposed: lock exterior. No change yet. Save to apply.":
+      newPartition?`Proposed interior partition ${newPartition.id}. No change yet. Save to apply.`:
       newAperture?`Proposed ${apertureKind} opening ${newAperture.id}. No change yet. Save to apply.`:
       entryProposal?`Proposed entrance: ${op.from_side} → ${op.to_side}. No change yet. Save to apply.`:
       windowProposal?`Proposed aperture ${op.opening}. No change yet. Save to apply.`:
@@ -2767,7 +2796,7 @@ $("plan-form").addEventListener("submit",async e=>{
     if(entryClarification?.requestId===requestId)$("entry-clarification-options").querySelector("button")?.focus();
     if(courtOptions?.requestId===requestId)$("court-alternative-options").querySelector("button")?.focus();
     if(roomLinkChoice?.requestId===requestId)$("room-link-choice-station").focus({preventScroll:true});
-    if(requestId===chatProposalSerial&&(["door_aperture_add","window_aperture_add"].includes(reviewedChat?.operation.type)||courtyardWidthReview()||courtyardScreenReview()||courtyardRoomLinkReview()||courtyardBatchReview())&&window.matchMedia("(max-width: 700px)").matches)
+    if(requestId===chatProposalSerial&&(["door_aperture_add","window_aperture_add","partition_add"].includes(reviewedChat?.operation.type)||courtyardWidthReview()||courtyardScreenReview()||courtyardRoomLinkReview()||courtyardBatchReview())&&window.matchMedia("(max-width: 700px)").matches)
       $("instruction-preview").scrollIntoView({block:"nearest"});
   }
 });
