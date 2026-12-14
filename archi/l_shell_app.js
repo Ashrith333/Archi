@@ -29,10 +29,55 @@ function describe(record){
   const m=record.measurements;
   el("summary").textContent=`Wall thickness ${m.thickness} mm · Height ${m.height} mm · Slab ${m.slab} mm · Source origin (${record.source_origin_mm.join(", ")}) mm`;
 }
+let planMeasurements=null, viewMode="3d";
+function switchView(next){
+  viewMode=next; updateViews();
+}
+function updateViews(){
+  const ready=Boolean(planMeasurements);
+  const top=ready&&viewMode==="plan";
+  el("view-modes").hidden=!ready;
+  el("mode-3d").setAttribute("aria-pressed",String(!top));
+  el("mode-plan").setAttribute("aria-pressed",String(top));
+  el("view").hidden=top;
+  el("plan").hidden=!top;
+  el("orbit").hidden=el("mesh-note").hidden=top||!mesh.length;
+}
+function drawPlan(m){
+  // Canonical display is +X right / +Y up. Preserve exact integer-to-integer
+  // model distances until the single shared viewbox scale is applied.
+  const xs=m.outer.map(p=>p[0]), ys=m.outer.map(p=>p[1]);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const w=x1-x0,d=y1-y0;
+  const scale=Math.min(580/w,340/d);
+  const left=(720-w*scale)/2+12, top=(480-d*scale)/2-8;
+  const proj=([x,y])=>[left+(x-x0)*scale,top+(y1-y)*scale];
+  const polygon=vertices=>vertices.map((v,i)=>(i?"L":"M")+proj(v).join(" ")).join(" ")+" Z";
+  el("plan-outline").setAttribute("d",polygon(m.outer)+" "+polygon(m.inner));
+  const right=left+w*scale,bottom=top+d*scale, dimX=left-22,dimY=bottom+22;
+  el("plan-dimension-lines").setAttribute("d",
+    `M ${left} ${bottom+5} V ${dimY+5} M ${right} ${bottom+5} V ${dimY+5} M ${left} ${dimY} H ${right} `+
+    `M ${left-5} ${top} H ${dimX-5} M ${left-5} ${bottom} H ${dimX-5} M ${dimX} ${top} V ${bottom}`);
+  const integer=new Intl.NumberFormat("en-US",{maximumFractionDigits:0});
+  for(const [id,value] of [["plan-width",w],["plan-depth",d],["plan-thickness",m.thickness]])
+    el(id).textContent=integer.format(value)+" mm";
+}
+function planFrom(m){
+  planMeasurements=m;
+  drawPlan(m);
+  updateViews();
+}
+function clearPlan(){
+  planMeasurements=null; viewMode="3d"; updateViews();
+  for(const field of ["plan-width","plan-depth","plan-thickness"])el(field).textContent="";
+  for(const path of ["plan-outline","plan-dimension-lines"])el(path).removeAttribute("d");
+}
+el("mode-3d").onclick=()=>switchView("3d");
+el("mode-plan").onclick=()=>switchView("plan");
 function render(){
   const canvas=el("view"),ctx=canvas.getContext("2d");
   ctx.clearRect(0,0,canvas.width,canvas.height);
-  el("orbit").hidden=el("mesh-note").hidden=!mesh.length;
+  updateViews();
   if(!mesh.length){delete canvas.dataset.triangles;return;}
   const sq=mesh.flatMap(layer=>layer.vertices);
   const m=[0,1,2].map(i=>(Math.min(...sq.map(v=>v[i]))+Math.max(...sq.map(v=>v[i])))/2);
@@ -66,7 +111,7 @@ el("form").onsubmit=async event=>{
   busy=true;controls();status("Checking the measured contours…");
   try{
     const measurements=dimensions(), result=await call("/review",measurements);
-    pending={measurements,ticket:result.ticket};mesh=result.mesh;describe(result.review);
+    pending={measurements,ticket:result.ticket};mesh=result.mesh;describe(result.review);planFrom(result.review.measurements);
     status("Review only. Nothing is saved. Confirm to create a locked shell.");
     render();
   }catch(error){status(error.message);}
@@ -75,7 +120,7 @@ el("form").onsubmit=async event=>{
 el("cancel").onclick=async ()=>{
   if(!pending||busy)return;busy=true;controls();
   try{
-    await call("/cancel",pending);pending=null;mesh=[];render();el("summary").textContent="";
+    await call("/cancel",pending);pending=null;mesh=[];clearPlan();render();el("summary").textContent="";
     status("Review cancelled. Nothing was saved.");
   }catch(error){status(error.message);}
   finally{busy=false;controls();}
@@ -93,7 +138,7 @@ async function reopen(){
   try{
     const [record,triangles]=await Promise.all([call(path[1]+"/model"),call(path[1]+"/mesh")]);
     if(record.schema!=="measured_orthogonal_l_shell_v1"||record.revision!==1)throw Error("Unsupported saved model.");
-    describe(record);mesh=triangles;render();
+    describe(record);mesh=triangles;planFrom(record.measurements);render();
     if(record.capabilities.step){el("step").href=prefix+path[1]+"/step";el("step").hidden=false;}
     status("Revision 1 · Exterior locked · Read-only");
   }catch(error){status(error.message);}

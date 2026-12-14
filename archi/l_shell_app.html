@@ -21,6 +21,23 @@
 </section>
 <section><h2 id="view-title">3D geometry</h2>
 <p id="status" role="status" aria-live="polite">Review measured geometry to see the model.</p>
+<div id="view-modes" class="view-modes" role="group" aria-label="Geometry view" hidden>
+<button id="mode-3d" type="button" aria-pressed="true" aria-controls="view">3D wireframe</button>
+<button id="mode-plan" type="button" aria-pressed="false" aria-controls="plan">Top plan</button>
+</div>
+<div id="plan" hidden>
+<svg id="plan-svg" class="plan-svg" viewBox="0 0 720 480" role="img" aria-labelledby="plan-title plan-direction">
+<title id="plan-title">Measured outer and inner L-shell boundaries, viewed from above</title>
+<path id="plan-outline" fill-rule="evenodd"></path>
+<path id="plan-dimension-lines" fill="none"></path>
+</svg>
+<dl class="plan-extents" aria-label="Exact measured extents">
+<div><dt>Overall width (X)</dt><dd id="plan-width"></dd></div>
+<div><dt>Overall depth (Y)</dt><dd id="plan-depth"></dd></div>
+<div><dt>Uniform wall thickness</dt><dd id="plan-thickness"></dd></div>
+</dl>
+<p id="plan-direction">Model +Y is up and +X is right. Compass north is not known. Read-only geometry view, not a scaled sheet or CAD drawing.</p>
+</div>
 <canvas id="view" width="720" height="480" aria-label="Rotatable native shell wireframe"></canvas>
 <p id="mesh-note" hidden>Native CAD tessellation. Blue: wall band. Ochre: floor slab. Hidden edges are visible in this wireframe.</p>
 <div id="orbit" hidden><button id="left">Rotate left</button> <button id="right">Rotate right</button> <button id="tilt">Tilt view</button></div>

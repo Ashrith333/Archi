@@ -294,7 +294,7 @@ def export_query(raw, current_revision, kind):
     if len(wanted) != 1 or not re.fullmatch(r"[1-9][0-9]{0,10}",wanted[0]):
         raise InputError("Invalid revision.")
     if "layers" not in query:
-        return int(wanted[0]), None
+        return int(wanted[0]), None, "revision" in query
     if kind not in ("step","glb","3dm"):
         raise InputError("Layer scope is supported for STEP, GLB, and 3DM only.")
     raw_layers = query["layers"]
@@ -303,7 +303,7 @@ def export_query(raw, current_revision, kind):
     keys = raw_layers[0].split(",")
     if len(keys)>31 or not all(re.fullmatch(r"[a-z][a-z0-9_]{0,31}",k) for k in keys) or len(set(keys)) != len(keys):
         raise InputError("Choose one or more distinct valid layer IDs.")
-    return int(wanted[0]), tuple(keys)
+    return int(wanted[0]), tuple(keys), "revision" in query
 
 SECTION_DECIMAL = re.compile(r"[+-]?(?:[0-9]{1,7}(?:\.[0-9]{1,9})?|\.[0-9]{1,9})")
 
@@ -1847,7 +1847,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(output); return
             if action.startswith("export/"):
                 kind=action.split("/")[1]
-                revision,layers=export_query(u.query,n,kind)
+                revision,layers,explicit_revision=export_query(u.query,n,kind)
                 item=head if revision==n else read_project_revision(self.server.data,pid,revision)
                 model=item["model"]
                 require_frame_output(model,"drawing-set" if kind in ("drawing-set-orthogonal","dxf-section") else kind)
@@ -1903,6 +1903,8 @@ class Handler(BaseHTTPRequestHandler):
                     body=read_project_asset(self.server.data,pid,revision,name)
                 if layers is not None:
                     name=f'archi-r{revision}-{"-".join(layers)}.{kind}'
+                elif kind=="step" and explicit_revision:
+                    name=f"archi-r{revision}.step"
                 elif kind in ("drawing-set","drawing-set-orthogonal"):
                     name=f"archi-{kind}-r{revision}.pdf"
                 elif kind=="ifc":
