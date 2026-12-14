@@ -37,6 +37,7 @@ import north_split_store
 import five_room_followon_store
 import five_room_divider_save
 from five_room_derived_plan import export_plan as derived_five_room_plan, select_saved_parts
+from five_room_a3_plan import export_a3 as derived_five_room_a3
 import north_split_save
 import opening_evidence
 import revision_compare_chat
@@ -1837,7 +1838,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -1853,11 +1854,11 @@ class Handler(BaseHTTPRequestHandler):
             self.json(saved.summary(n),201);return
         local=five_room_followon_store.project(self.server.data,pid)
         split=local or north_split_store.split_project(self.server.data,pid)
-        if action=="export/split-plan-dxf":
+        if action in ("export/split-plan-dxf","export/split-plan-a3"):
             if method!="GET" or split is None: raise FileNotFoundError("Saved five-room plan DXF unavailable.")
             self.no_get_body()
             n=open_revision_query(u.query)
-            if n is None: raise InputError("Choose one explicit saved five-room revision for the derived DXF.")
+            if n is None: raise InputError("Choose one explicit saved five-room revision for this derived plan.")
             if local is not None:
                 if not 1<=n<=local.latest or not local.is_native(n): raise FileNotFoundError
                 _,expected=five_room_followon_store.geometry(local.registry,n)
@@ -1867,9 +1868,14 @@ class Handler(BaseHTTPRequestHandler):
                 _,_,_,expected=split.head(native=True)
                 archived,_,_=split.get_asset("step")
             with LOCK:
-                content,_=derived_five_room_plan(select_saved_parts(archived,expected),n)
-            self.send_bytes(content,"application/dxf",headers={
-               "Content-Disposition":f'attachment; filename="archi-five-room-r{n}-derived-z1000-plan.dxf"'})
+                actual=select_saved_parts(archived,expected)
+                if action=="export/split-plan-a3":
+                    content=derived_five_room_a3(actual,n)
+                    media,name="application/pdf",f"archi-five-room-r{n}-a3-1-50-measured-plan.pdf"
+                else:
+                    content,_=derived_five_room_plan(actual,n)
+                    media,name="application/dxf",f"archi-five-room-r{n}-derived-z1000-plan.dxf"
+            self.send_bytes(content,media,headers={"Content-Disposition":f'attachment; filename="{name}"'})
             return
         if split:
             if method!="GET":

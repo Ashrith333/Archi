@@ -9,6 +9,7 @@ from north_split_store import ASSETS,ASSET_KIND,raw,parsed
 from project_library import (_root,_directory,_time,_read_regular,_require_id,_BadRecord,ProjectIndexError)
 from section_view import cut_section
 from north_divider_move import MAX_DIVIDER_MOVES,shift
+from five_room_a3_plan import fits_a3
 
 FORMAT="archi-five-room-followon-v1"
 OP="courtyard_north_divider_move"
@@ -97,7 +98,7 @@ class ReadProject:
                 "lineage_read_only":True,"profile":"saved-north-split","model":record["model"],
                 "layers":[{"id":k,"label":k.replace("_"," ").title()} for k in shapes],
                 "source":record["source"],"policy":record["policy"],"operation":record["operation"],
-                "export_formats":["step","glb","split-plan","split-plan-dxf"],
+                "export_formats":["step","glb","split-plan","split-plan-dxf"]+(["split-plan-a3"] if fits_a3(shapes,n) else []),
                 "project_features":features,
                 "warnings":["Saved five-room concept. Plan, 3D and full CAD exports. Only the North divider supports bounded edits; restore and drawing sheets are unavailable."],
                 "checks":{"solids":len(shapes),"volume_mm3":math.fsum(v.Volume() for v in shapes.values())}}

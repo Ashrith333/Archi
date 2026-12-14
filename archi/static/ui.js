@@ -264,6 +264,13 @@ function updateExports(){
     splitDXF.href=route("/export/split-plan-dxf")+"?revision="+project.revision;
     splitDXF.download="archi-five-room-r"+project.revision+"-derived-z1000-plan.dxf";
   }else splitDXF.removeAttribute("href");
+  const splitA3=$("export-split-plan-a3");
+  const hasA3=split&&available.includes("split-plan-a3");
+  splitA3.hidden=!hasA3;
+  if(hasA3){
+    splitA3.href=route("/export/split-plan-a3")+"?revision="+project.revision;
+    splitA3.download="archi-five-room-r"+project.revision+"-a3-1-50-measured-plan.pdf";
+  }else splitA3.removeAttribute("href");
   for(const format of ["step","3dm","glb","ifc","dxf","dxf-model","pdf","drawing-set","archi-snapshot"]){
     const fullOnly=["pdf","drawing-set","ifc","dxf","dxf-model","archi-snapshot"].includes(format);
     const link=$("export-"+format);
@@ -276,7 +283,8 @@ function updateExports(){
     link.href=href;
   }
   if(split){
-    $("export-details-text").textContent="STEP contains the exact saved solids. GLB is a triangulated viewer mesh. The SVG shows the saved +1,000 mm plan. Editable DXF is derived from this revision’s sealed STEP, 1:1 in millimetres, not a drawing sheet or DWG.";
+    $("export-details-text").textContent="STEP contains the exact saved solids. GLB is a triangulated viewer mesh. The SVG shows the saved +1,000 mm plan. Editable DXF is derived from this revision’s sealed STEP, 1:1 in millimetres, not a drawing sheet or DWG."+
+      (hasA3?" The A3 PDF is a single printable concept plan at fixed 1:50, not a drawing set. Print at actual size.":" This plan is outside the verified fixed 1:50 A3 print profile.");
     $("export-scope-note").textContent="These exports always include the entire five-room revision.";
     return;
   }
