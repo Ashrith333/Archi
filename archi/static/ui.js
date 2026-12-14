@@ -18,6 +18,7 @@ let sourceTitle="", layerData=[], visibility=new Map(), layerElements=new Map();
 let chatCompareAnswer=null, chatCompareOpening=false;
 let pdfWidthReview=null, pdfWidthEpoch=0;
 let selectedLayer=null, isolatedLayer=null, preIsolate=null;
+let chatRecovery=null,busyEpoch=0;
 let reviewedBrief=null, reviewedChat=null, chatSerial=0, savedChangeSummaries=new Map(), showProposedGeometry=false;
 let courtyardReview=null;
 let snapshotReview=null,snapshotEpoch=0,separateSourceMode="snapshot";
@@ -646,6 +647,7 @@ layoutForm.addEventListener("submit",async event=>{
 });
 
 function setBusy(v){
+  if(v&&!busy)busyEpoch++;
   busy=v;$("upload-button").disabled=v;
   if(v)clearCorridor();
   if(v)discardLayout();
@@ -674,7 +676,8 @@ function setBusy(v){
   const courtyard=Boolean(courtyardGraph());
   const separatePreview=Boolean(snapshotReview);
   $("partition-controls").disabled=v||!project||historical||separatePreview;
-  $("chat-save").disabled=v||!reviewedChat||historical||separatePreview;
+  $("chat-cancel").disabled=v;
+  $("chat-save").disabled=v||chatNeedsReload()||!reviewedChat||historical||separatePreview;
   $("chat-open-comparison").disabled=v||!chatCompareAnswer||chatCompareOpening||historical;
   for(const button of $("layer-panel").querySelectorAll(".layer-lock-button"))button.disabled=v||historical||separatePreview;
   updateWidthTweak();
@@ -690,9 +693,9 @@ function setBusy(v){
   $("workspace-plan").disabled=v;
   $("workspace-plan").hidden=!savedSplitView()&&!courtyardReview&&!snapshotReview&&!courtyard;
   $("workspace-sheets").hidden=savedSplitView()||(courtyard&&!courtyardHasSheets())||Boolean(courtyardReview||snapshotReview);
-  for(const id of ["instruction","plan-edit"])$(id).disabled=v||!project||historical||separatePreview||(courtyard&&!courtyardCanEdit());
+  for(const id of ["instruction","plan-edit"])$(id).disabled=v||chatNeedsReload()||!project||historical||separatePreview||(courtyard&&!courtyardCanEdit());
   syncOpeningPicker();
-  for(const id of ["opening","delta","apply-edit"])$(id).disabled=v||!project||historical||separatePreview||Boolean(project?.policy?.exterior_locked);
+  for(const id of ["opening","delta","apply-edit"])$(id).disabled=v||chatNeedsReload()||!project||historical||separatePreview||Boolean(project?.policy?.exterior_locked);
   for(const id of ["restore-revision","restore"]) $(id).disabled=v||!project||separatePreview;
   $("return-latest").disabled=v||!project;
   syncCourtyardRestore();
@@ -1362,11 +1365,13 @@ $("compare-form").addEventListener("submit",async event=>{
   }catch(error){if(token===compareToken)compareNote(error.message,true);}
   finally{if(token===compareToken)compareRun.disabled=!compareFrom.value||!compareTo.value||compareFrom.value===compareTo.value;}
 });
-async function load(data){
+async function load(data,current=()=>true){
   clearChatCompareAnswer();
   clearCompare();
   const reset=project?.id!==data.id;
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
+  if(!current())return;
+  chatRecovery=null;
   if(reset)orthogonalProject=null;
   project=data;
   bindCorridor(data);
@@ -1518,6 +1523,10 @@ async function load(data){
 function action(form,message,fn){
   $(form).addEventListener("submit",async e=>{
     e.preventDefault();if(busy)return;
+    if(form==="edit-form"){
+      if(chatNeedsReload())return;
+      if(reviewedChat?.operation.type==="opening_center_shift")return commitReviewedChat();
+    }
     // Read FormData before disabling controls.
     const payload=new FormData(e.currentTarget);
     const source=form==="upload-form"?$("pdf-file").files[0]:null;
@@ -3967,7 +3976,7 @@ function samePickerSource(){
   return !!openingPickerSource&&openingPickerSource.pid===project?.id&&openingPickerSource.revision===project?.revision;
 }
 function pickerRow(){return samePickerSource()?openingPickerSource.rows.get(pickerTarget.value):null;}
-function pickerOpenForUse(){return samePickerSource()&&!busy&&!snapshotReview&&!isHistorical(project)&&!courtyardGraph();}
+function pickerOpenForUse(){return samePickerSource()&&!busy&&!chatNeedsReload()&&!snapshotReview&&!isHistorical(project)&&!courtyardGraph();}
 function pickerEditable(row){return !!row&&(!row.exterior||project.policy?.exterior_locked!==true);}
 function pickerAmount(){
   const value=pickerDistance.value.trim();
@@ -4012,6 +4021,7 @@ $("opening-picker-form").addEventListener("submit",event=>{
 });
 
 function chatSay(message,error=false){
+  if(chatNeedsReload())return;
   const box=$("chat-status");
   const file=$("chat-drawing-set");
   $("chat-drawing-actions").hidden=true;file.removeAttribute("href");
@@ -4069,19 +4079,56 @@ async function refreshChat(view){
     if(token===chatSerial)context.textContent="Saved changes are temporarily unavailable.";
   }
 }
-function commitReviewedChat(){
-  if(!reviewedChat||reviewedChat.id!==project?.id||reviewedChat.revision!==project.revision)
-    throw Error("Preview this change again before saving.");
-  const {revision,instruction,proposal_token}=reviewedChat;
-  return send(route("/chat/apply"),{revision,instruction,proposal_token});
+function chatNeedsReload(){return !!project&&chatRecovery===project;}
+function recoverChatSave(message){
+  clearChatProposal();
+  $("delta").value="";
+  chatSay(message,true);
+  status(message,true);
+  $("chat-latest").hidden=false;
+  chatRecovery=project;
+}
+async function commitReviewedChat(){
+  if(busy||chatNeedsReload()||!project||!reviewedChat||isHistorical(project)||snapshotReview)return;
+  const base=project,review=reviewedChat,serial=chatProposalSerial;
+  const {id,revision,instruction,proposal_token}=review;
+  if(id!==base.id||revision!==base.revision||!proposal_token){
+    clearChatProposal();chatSay("Preview this change again before saving.",true);return;
+  }
+  const current=()=>epoch===busyEpoch&&project===base&&base.id===id&&base.revision===revision&&
+    !isHistorical(base)&&reviewedChat===review&&serial===chatProposalSerial;
+  const unknown="Save outcome unverified. Load latest and check History before retrying.";
+  let saved=null;
+  setBusy(true);const epoch=busyEpoch;chatSay("Saving this revision…");
+  try{
+    const res=await fetch(route("/chat/apply"),{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({revision,instruction,proposal_token})});
+    const data=await res.json();
+    if(!current())return;
+    if(res.status===409||res.status===422){
+      recoverChatSave(data?.error||"Change rejected. Load latest before retrying.");
+      return;
+    }
+    if(res.status!==201||data?.id!==id||data.revision!==revision+1){
+      recoverChatSave(unknown);return;
+    }
+    saved=data;
+    await load(saved,current);
+    if(epoch===busyEpoch&&project===saved)savedChatReceipt(base,saved);
+  }catch{
+    // Apply is a write; refreshing the mesh is a separate read. Never replay the write.
+    if(current()||(saved&&epoch===busyEpoch&&project===saved)){
+      recoverChatSave(saved?"Saved as revision "+saved.revision+". Preview didn’t load. Load latest.":unknown);
+    }
+  }finally{if(epoch===busyEpoch)setBusy(false);}
 }
 action("edit-form","Regenerating scoped geometry…",()=>{
   if(isHistorical(project))throw Error("Go back to the latest revision to edit.");
-  if(reviewedChat?.operation.type==="opening_center_shift")return commitReviewedChat();
   return send(route("/edit"),{opening:$("opening").value,delta_mm:Number($("delta").value),revision:project.revision});
 });
 $("plan-form").addEventListener("submit",async e=>{
   e.preventDefault();if(busy||!project||isHistorical(project)||snapshotReview)return;
+  if(chatNeedsReload())return;
   const instruction=$("instruction").value;
   clearChatProposal();
   const requestId=chatProposalSerial, projectId=project.id, sourceRevision=project.revision;
@@ -4585,18 +4632,7 @@ function savedChatReceipt(base,saved){
     }finally{button.disabled=false;}
   });
 }
-$("chat-save").addEventListener("click",async()=>{
-  if(busy||!project||!reviewedChat||isHistorical(project)||snapshotReview)return;
-  setBusy(true);chatSay("Saving this revision…");
-  const base={id:project.id,revision:project.revision};
-  try{
-    const saved=await commitReviewedChat();
-    await load(saved);
-    savedChatReceipt(base,saved);
-  }
-  catch(error){clearChatProposal();chatSay(error.message,true);}
-  finally{setBusy(false);}
-});
+$("chat-save").addEventListener("click",commitReviewedChat);
 function paintCourtyardPlan(){
   const entry=showProposedGeometry?courtyardEntryReview():null;
   const window=showProposedGeometry?courtyardWindowReview():null;
@@ -4961,7 +4997,7 @@ $("rule-lock-action").addEventListener("click",async()=>{
 });
 $("preview-toggle").addEventListener("click",()=>{if(!busy&&reviewedChat)showGeometryProposal(!showProposedGeometry);});
 $("chat-latest").addEventListener("click",()=>{if(project)openSavedProject(project.id);});
-$("chat-cancel").addEventListener("click",()=>{clearChatProposal();chatSay("Not saved.");});
+$("chat-cancel").addEventListener("click",()=>{if(busy)return;clearChatProposal();chatSay("Not saved.");});
 for(const field of ["instruction","opening","delta"])$(field).addEventListener("input",()=>{
   clearChatProposal();chatSay("");
   if(field==="instruction"){openingPickerSay("");syncOpeningPicker();}

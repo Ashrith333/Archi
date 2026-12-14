@@ -290,3 +290,15 @@ not inferred rooms, doorways, construction details, or an architectural
 recommendation. Choosing one card starts a new signed **Preview** for that
 exact position. The comparison and preview do not save anything; only normal
 approval of the selected preview creates one revision.
+
+## If something fails after Save
+
+A confirmed save and the 3D preview reload are separate. If Archi receives
+the exact saved revision but the preview cannot open, it tells you which
+revision was saved. Use **Load latest saved version** to open it again
+without sending another edit.
+
+If Archi did not receive a valid save response, the outcome is not yet
+known. Load the latest saved version before trying the edit again. This
+checks project state without reapplying the request. A late response for
+a different project cannot replace the current project or its controls.
