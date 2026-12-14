@@ -33,6 +33,8 @@ import courtyard_resize as court_resize
 import courtyard_room_link as room_link
 import courtyard_snapshot as snapshot
 import layer_locks
+import north_split_store
+import north_split_save
 import opening_evidence
 import revision_compare_chat
 import pdf_width_review as vector_width
@@ -60,6 +62,7 @@ LOCK=threading.RLock()
 # context is independent of this secret and survives an app restart.
 CHAT_SIGNING_KEY=secrets.token_bytes(32)
 COURTYARD_REVIEW_KEY=secrets.token_bytes(32)
+NORTH_SPLIT_KEY=secrets.token_bytes(32)
 COURTYARD_PLANNER="Deterministic courtyard concept brief"
 COURTYARD_WARNINGS=(
     "Single-storey concept: four named rooms, open-to-sky courtyard and a covered walkway. No ground surface is modeled inside the courtyard.",
@@ -1792,7 +1795,7 @@ class Handler(BaseHTTPRequestHandler):
         if method=="GET" and u.path=="/api/projects":
             self.no_get_body()
             if u.query: raise InputError("Project listing does not accept query options.")
-            self.json(list_projects(self.server.data)); return
+            self.json(north_split_store.list_projects(self.server.data)); return
         if method=="POST" and self.headers.get("Origin") not in (None,f"http://{self.headers.get('Host')}"):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
         if method=="POST" and u.path=="/api/dxf-inspection":
@@ -1830,14 +1833,63 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|north-split-review|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|north-split-review(?:/apply)?|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
+        split=north_split_store.split_project(self.server.data,pid)
+        if split:
+            if method!="GET":
+                raise InputError("This saved five-room lineage is read-only. Edits and restore are unavailable.")
+            if action in ("history","chat"):
+                self.no_get_body()
+                if u.query: raise InputError("History does not accept query options.")
+                self.json(split.timeline(chat=action=="chat")); return
+            if action is None:
+                self.no_get_body()
+                requested=open_revision_query(u.query)
+                if requested in (None,split.latest):
+                    self.json(split.summary());return
+                split.head()
+                self.json(capabilities(split.archived(requested)[0]));return
+            if action.startswith("export/") and action!="export/archi-snapshot":
+                kind=action.split("/")[-1]
+                n,layers,_=export_query(u.query,split.latest,kind)
+                if n==split.latest:
+                    self.no_get_body()
+                    if kind not in north_split_store.ASSET_KIND or layers is not None:
+                        raise InputError("Only complete STEP, GLB and the native Plan are available for this five-room revision.")
+                    content,mime,name=split.get_asset(kind)
+                    headers={}
+                    if kind=="split-plan":
+                        headers={"Content-Security-Policy":"default-src 'none'; sandbox",
+                                 "X-Content-Type-Options":"nosniff"}
+                    elif name:
+                        headers["Content-Disposition"]=f'attachment; filename="{name}"'
+                    self.send_bytes(content,mime,headers=headers)
+                    return
+                if kind=="split-plan": raise InputError("The five-room plan does not belong to this archived revision.")
+                split.head()
+                # Existing renderer, only for an explicitly selected V1 revision.
+            elif action=="export/archi-snapshot" or action=="drawings" or action.startswith("drawings/"):
+                n=open_revision_query(u.query)
+                if n in (None,split.latest):
+                    raise InputError("Drawing sheets and portable snapshots are unavailable for this five-room revision.")
+                split.head()
+            else:
+                raise InputError("This tool is not available for a saved five-room lineage.")
+        if action=="export/split-plan" and not split: raise FileNotFoundError("Plan not available.")
+        def project_revision(data,project_id,n=None,**kw):
+            if not split: return read_project_revision(data,project_id,n,**kw)
+            if n is None: return {"revision":split.latest}
+            return split.archived(n,**kw)[0]
+        def project_asset(data,project_id,n,name):
+            if not split: return read_project_asset(data,project_id,n,name)
+            return split.archive_asset(n,name)
         if method=="GET":
             if action=="export/archi-snapshot":
                 self.no_get_body()
-                item=read_project_revision(self.server.data,pid,open_revision_query(u.query))
+                item=project_revision(self.server.data,pid,open_revision_query(u.query))
                 if not is_courtyard(item["model"]):
                     raise InputError("Portable snapshots support courtyard projects only.")
                 data=snapshot.canonical_bytes(snapshot.pack(item))
@@ -1846,7 +1898,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if action=="drawings" or action and action.startswith("drawings/"):
                 self.no_get_body()
-                item=read_project_revision(self.server.data,pid,open_revision_query(u.query))
+                item=project_revision(self.server.data,pid,open_revision_query(u.query))
                 require_frame_output(item["model"],"drawing-set")
                 orthogonal=action.startswith("drawings/orthogonal")
                 if action in ("drawings","drawings/orthogonal"):
@@ -1862,13 +1914,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if action=="opening-evidence":
                 self.no_get_body()
-                item=read_project_revision(self.server.data,pid,open_revision_query(u.query))
+                item=project_revision(self.server.data,pid,open_revision_query(u.query))
                 evidence=opening_evidence.report(pid,item["revision"],item["model"])
                 self.json({**evidence,"summary":opening_evidence.summarize(evidence)})
                 return
             if action=="context":
                 self.no_get_body()
-                revision=read_project_revision(self.server.data,pid,open_revision_query(u.query))
+                revision=project_revision(self.server.data,pid,open_revision_query(u.query))
                 design=context_for(revision)
                 self.json({"id":pid,"revision":revision["revision"],"design_context":design,
                            "open_checks":open_checks(design)}); return
@@ -1892,8 +1944,8 @@ class Handler(BaseHTTPRequestHandler):
                 from revision_section import compare_sections
 
                 with LOCK:
-                    old=read_project_revision(self.server.data,pid,before)["model"]
-                    new=read_project_revision(self.server.data,pid,after)["model"]
+                    old=project_revision(self.server.data,pid,before)["model"]
+                    new=project_revision(self.server.data,pid,after)["model"]
                     if is_courtyard(old) or is_courtyard(new):
                         raise InputError("The plan-cut overlay currently supports rectangular CAD projects only.")
                     result=compare_sections(solids(old),solids(new),from_revision=before,to_revision=after,z_mm=z)
@@ -1901,14 +1953,14 @@ class Handler(BaseHTTPRequestHandler):
             if not action:
                 self.no_get_body()
                 requested=open_revision_query(u.query)
-                item=read_project_revision(self.server.data,pid,requested,
+                item=project_revision(self.server.data,pid,requested,
                                            include_provenance=requested is None)
                 self.json(capabilities(item)); return
-            head=read_project_revision(self.server.data,pid)
+            head=project_revision(self.server.data,pid)
             n=head["revision"]
 
             def saved_model(revision):
-                return (head if revision==n else read_project_revision(self.server.data,pid,revision))["model"]
+                return (head if revision==n else project_revision(self.server.data,pid,revision))["model"]
             if action in ("vertices","measure"):
                 self.no_get_body()
                 measure=action=="measure"
@@ -1925,7 +1977,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(output); return
             if action=="section":
                 axis,coordinate,revision=section_query(u.query,n)
-                section_record=head if revision==n else read_project_revision(self.server.data,pid,revision)
+                section_record=head if revision==n else project_revision(self.server.data,pid,revision)
                 model=section_record["model"]
                 from section_view import cut_section
                 from spanning_space_report import report as spanning_space_report
@@ -1939,7 +1991,7 @@ class Handler(BaseHTTPRequestHandler):
             if action.startswith("export/"):
                 kind=action.split("/")[1]
                 revision,layers,explicit_revision=export_query(u.query,n,kind)
-                item=head if revision==n else read_project_revision(self.server.data,pid,revision)
+                item=head if revision==n else project_revision(self.server.data,pid,revision)
                 model=item["model"]
                 require_frame_output(model,"drawing-set" if kind in ("drawing-set-orthogonal","dxf-section") else kind)
                 allowed=tuple(item["id"] for item in layer_catalog(model))
@@ -1985,13 +2037,13 @@ class Handler(BaseHTTPRequestHandler):
                             export_step({k:shapes[k] for k in layers},path)
                         body=path.read_bytes()
                 elif kind=="glb" and layers is not None:
-                    mesh=json.loads(read_project_asset(self.server.data,pid,revision,"mesh.json"))
+                    mesh=json.loads(project_asset(self.server.data,pid,revision,"mesh.json"))
                     by_layer={p.get("layer",p["name"]):p for p in mesh}
                     if any(key not in by_layer for key in layers):
                         raise InputError("A requested layer is absent from this revision.")
                     body=glb([by_layer[key] for key in layers])
                 else:
-                    body=read_project_asset(self.server.data,pid,revision,name)
+                    body=project_asset(self.server.data,pid,revision,name)
                 if layers is not None:
                     name=f'archi-r{revision}-{"-".join(layers)}.{kind}'
                 elif kind=="step" and explicit_revision:
@@ -2011,17 +2063,24 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_bytes(body,mime,headers=extra); return
         if method=="POST" and action=="north-split-review":
             if u.query: raise InputError("North split review accepts only an exact JSON draft.")
-            from north_split_review import eligible, review
+            from north_split_review import native_review, review
             draft=self.get_json(unique_keys=True,limit=4096)
             with LOCK:
-                head=read_project_revision(self.server.data,pid,include_provenance=True)
-            result=review(head,draft)
+                start=north_split_save.source(self.server.data,pid,draft)
+            _,base,packet,_=start
+            native,_=native_review(base,packet)
             with LOCK:
-                current=read_project_revision(self.server.data,pid,include_provenance=True)
-                source=eligible(current)
-                if not source or current["revision"]!=result["revision"] or source[1]!=result["fingerprint"]:
-                    raise InputError("This review source changed. Reopen the latest project.")
+                north_split_save.exact_match(north_split_save.source(self.server.data,pid,draft),start)
+            result=review(base,native)
+            result["review_token"]=north_split_save.token(NORTH_SPLIT_KEY,start)
             self.json(result); return
+        if method=="POST" and action=="north-split-review/apply":
+            if u.query: raise InputError("Approve the reviewed North split using its exact JSON draft and token.")
+            body=self.get_json(unique_keys=True,limit=4608)
+            revision=north_split_save.apply(self.server.data,pid,body,NORTH_SPLIT_KEY,LOCK)
+            saved=north_split_store.split_project(self.server.data,pid)
+            if saved is None or saved.latest!=revision: raise FileNotFoundError("Saved revision unavailable.")
+            self.json(saved.summary(),201); return
         if method=="POST" and action=="context":
             if u.query: raise InputError("Use JSON fields for project context, not query options.")
             self.context_edit(pid,project); return
@@ -2105,6 +2164,7 @@ class Handler(BaseHTTPRequestHandler):
         if host not in ("localhost","127.0.0.1","[::1]"):
             self.json({"error":"Use the loopback URL."},403); return
         try: self.dispatch(method)
+        except north_split_store._BadRecord: self.json({"error":"Saved revision is unavailable."},404)
         except InputError as exc: self.json({"error":str(exc)},422)
         except FileNotFoundError: self.json({"error":"Resource not found."},404)
         except (BrokenPipeError, ConnectionResetError): return

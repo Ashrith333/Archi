@@ -69,11 +69,19 @@ in the [DXF handoff guide](docs/dxf-handoff.md). For optional IFC4 import and BI
 see the [IFC4 handoff guide](docs/ifc-handoff.md).
 
 In the latest centered four-room courtyard from an explicit dimensional brief,
-with the exterior locked and no later geometry or layer protections, **Review a North
+with locked exterior and no later geometry or layer protection, **Review a North
 room split** shows an unsaved native plan cut. Enter both room labels, the divider
-center/thickness and each door center/width/height/floor sill (0 mm). X stations are
-whole millimetres east from the local southwest origin. This concept review does
-not modify the project, History, chat records, or saved exports.
+center/thickness and each door center/width/height/floor sill (0 mm). X stations
+are whole millimetres east from the southwest origin. Preview and Cancel do not
+change the project.
+
+After reviewing, acknowledge that the saved project will become read-only,
+then select **Save five-room revision** to append it in the same project. The
+native Plan, 3D, STEP, GLB and SVG are available, but editing and restore are
+not. History can reopen earlier four-room Plans and drawing sets; opening an
+earlier revision is not a revert. Earlier courtyard drawing sets are generated
+by the V1 renderer from their stored revision, not frozen PDF files. The new
+five-room revision has no PDF sheets, DXF, IFC or portable copy export.
 
 A separate [measured courtyard DXF authoring profile](docs/courtyard-authoring-dxf.md)
 checks independently drawn plan rectangles and explicit height notes before

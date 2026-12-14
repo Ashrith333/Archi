@@ -39,7 +39,7 @@ class TestReview(unittest.TestCase):
         live=self.call(at+"/export/step?revision=2")
         self.assertEqual(len(read_step(live,self.folder)),20)
         out=self.call(url,packet)
-        self.assertEqual(set(out),{"kind","revision","fingerprint","committed","rooms","court","walk","doors","section","native_change"})
+        self.assertEqual(set(out),{"kind","revision","fingerprint","committed","rooms","court","walk","doors","section","native_change","review_token"})
         self.assertFalse(out["committed"])
         self.assertEqual((out["section"]["scope"],out["section"]["plane"]["coordinate_mm"]),("unsaved_candidate",1000))
         self.assertEqual([(r["id"],r["area_mm2"]) for r in out["rooms"]],
@@ -62,7 +62,7 @@ class TestReview(unittest.TestCase):
         self.reject(url,bad,422)
         bad=deepcopy(packet);bad["rooms"][0].pop("name")
         self.reject(url,bad,422)
-        self.reject(url+"/apply",packet,404)
+        self.reject(url+"/apply",packet,422)
         self.reject(url,None,404)
         self.assertNotIn("north_split_review",self.call(at+"?revision=1")["project_features"])
         self.assertEqual(self.call(at+"/export/step?revision=1"),old)
