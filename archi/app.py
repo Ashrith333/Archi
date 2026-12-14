@@ -75,6 +75,7 @@ LOCK=threading.RLock()
 # any new composite publication. No external process shares the writable store.
 PROJECT_REQUEST_LOCKS=tuple(threading.RLock() for _ in range(64))
 SIX_SAVE_ENABLED=False
+SIX_DXF_ENABLED=False
 NORTH_COMPOSER_ENABLED=False
 SIX_SUGGESTION_ENABLED=False
 SIX_SAVE_APPROVALS=six_authority.Leases()
@@ -1909,7 +1910,7 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     saved=six_access.open_access(self.server.data,pid)
                     if saved is None or not saved.is_native(n):raise six_authority.CommitOutcomeUnknown("Reopen the saved project to verify the new revision.")
-                    result=saved.summary(n)
+                    result=saved.summary(n,derived_dxf=SIX_DXF_ENABLED)
             except (OSError,ValueError,KeyError,TypeError) as exc:
                 raise six_authority.CommitOutcomeUnknown("The save pointer advanced, but the new view could not be confirmed. Reopen this project.") from exc
             self.json(result,201);return
@@ -1967,8 +1968,18 @@ class Handler(BaseHTTPRequestHandler):
             self.json(saved.summary(n),201);return
         local=composite or west or five_room_followon_store.project(self.server.data,pid)
         split=local or north_split_store.split_project(self.server.data,pid)
+        if method=="GET" and action=="export/split-plan-dxf" and composite is not None and SIX_DXF_ENABLED:
+            self.no_get_body()
+            n=open_revision_query(u.query)
+            if n is None or not composite.is_native(n):
+                raise InputError("Choose the explicit saved native six-room revision for this DXF.")
+            with LOCK:
+                content=composite.derived_dxf(n)
+            name=f"archi-six-room-r{n}-derived-z1000-plan.dxf"
+            self.send_bytes(content,"application/dxf",headers={"Content-Disposition":f'attachment; filename="{name}"'})
+            return
         if action in ("export/split-plan-dxf","export/split-plan-a3"):
-            if composite is not None:raise InputError("The six-room revision has no derived A3 or DXF export.")
+            if composite is not None:raise InputError("The six-room revision has no derived A3 or DXF export in this workspace.")
             if west is not None: raise InputError("This saved West revision has no A3 or DXF export.")
             if method!="GET" or split is None: raise FileNotFoundError("Saved five-room plan DXF unavailable.")
             self.no_get_body()
@@ -2006,7 +2017,7 @@ class Handler(BaseHTTPRequestHandler):
                 n=split.latest if requested is None else requested
                 if local is not None and local.is_native(n):
                     if composite is not None:
-                        with LOCK: result=composite.summary(n)
+                        with LOCK: result=composite.summary(n,derived_dxf=SIX_DXF_ENABLED)
                     else:
                         result=local.summary(n)
                     self.json(result);return
@@ -2370,19 +2381,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self): self.handle_request("POST")
 
 def main():
-    global SIX_SAVE_ENABLED,NORTH_COMPOSER_ENABLED,SIX_SUGGESTION_ENABLED
+    global SIX_SAVE_ENABLED,NORTH_COMPOSER_ENABLED,SIX_SUGGESTION_ENABLED,SIX_DXF_ENABLED
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--host",choices=["127.0.0.1","localhost"],default="127.0.0.1")
     p.add_argument("--port",type=int,default=8765)
     p.add_argument("--data",type=Path,default=APP/"data")
     p.add_argument("--enable-measured-composite-save",action="store_true",
                    help="Enable the private measured six-room Save; loopback only.")
+    p.add_argument("--enable-six-room-plan-dxf",action="store_true",
+                   help="Opt in to the measured six-room derived DXF on local saved revisions.")
     p.add_argument("--enable-north-room-composer",action="store_true",
                    help="Enable private exact-sentence previews for eligible saved North rooms.")
     p.add_argument("--enable-balanced-six-room-suggestion",action="store_true",
                    help="Enable private, reviewed measured North+West draft prefills.")
     args=p.parse_args()
     SIX_SAVE_ENABLED=args.enable_measured_composite_save
+    SIX_DXF_ENABLED=args.enable_six_room_plan_dxf
     SIX_SUGGESTION_ENABLED=args.enable_balanced_six_room_suggestion
     NORTH_COMPOSER_ENABLED=args.enable_north_room_composer
     try:

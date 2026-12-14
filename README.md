@@ -108,7 +108,9 @@ It checks six distinct rooms, the four real walk openings and the original
 court and perimeter. Preview itself never saves, approves or exports.
 The default workspace offers only this combined preview. The separately
 opted-in local [six-room Save](docs/six_room_composite_save.md) creates one
-terminal view-and-export-only revision after a distinct approval. The
+terminal view-and-export-only revision after a distinct approval. Its
+optional [editable derived plan DXF](docs/six_room_derived_dxf.md) uses the
+sealed STEP and never changes History or the model. The
 single-wing Save routes remain separate. See [the six-room preview scope](docs/six_room_north_west_preview.md).
 An optional [balanced two-wing suggestion](docs/balanced_six_room_suggestion.md)
 prefills both measured drafts from four room names and shared opening sizes;

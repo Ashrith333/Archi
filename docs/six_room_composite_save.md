@@ -15,7 +15,9 @@ A confirmed Save adds one terminal revision to the same project. The two
 changed interior hosts have four actual openings to the walk; the South entry,
 court and exterior remain fixed. The saved revision offers native Plan and 3D,
 complete STEP and GLB, and the pinned plan SVG. Generic editing, restore, IFC,
-DXF, A3 and full Sheets aren't offered for this six-room revision. Older
+A3 and full Sheets aren't offered for this six-room revision. An extra
+[derived DXF opt-in](six_room_derived_dxf.md) is view/export only; it doesn't
+enable edits or change any stored drawing artifacts. Older
 compatible revisions can be reopened and exported through History; reopening
 doesn't change the current project. This concept isn't construction or
 accessibility guidance.

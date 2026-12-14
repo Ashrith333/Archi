@@ -33,7 +33,7 @@ class Access:
         if self.is_native(n):raise LineageError("Use the typed export for this revision.")
         return self.registry.asset(n,name)
 
-    def summary(self,n=None):
+    def summary(self,n=None,*,derived_dxf=False):
         n=self.latest if n is None else n
         if not self.is_native(n):return self.archived(n)[0]
         item=self.registry.read(n); prior=self.registry.read(n-1)
@@ -44,10 +44,19 @@ class Access:
         return {"id":self.registry.pid,"title":prior["title"],"revision":n,
                 "latest_revision":self.latest,"current_revision":self.latest,"lineage_read_only":True,
                 "profile":VIEW,"model":item["model"],"policy":item["policy"],"source":item["source"],
-                "operation":item["operation"],"export_formats":["step","glb","split-plan"],
+                "operation":item["operation"],"export_formats":["step","glb","split-plan"]+(["split-plan-dxf"] if derived_dxf else []),
                 "project_features":{},"checks":{"solids":len(bodies),"volume_mm3":math.fsum(v.Volume() for v in bodies.values())},
                 "layers":[{"id":k,"label":k.replace("_"," ").title()} for k in bodies],
                 "warnings":["This measured six-room revision is view and export only. Edit, restore and general drawing sheets are unavailable."]}
+
+    def derived_dxf(self,n):
+        if not self.is_native(n) or self.pending:
+            raise LineageError("Choose a committed native six-room revision.")
+        from composite_derived_plan import export
+        entry=self.registry.read(n); prior=self.registry.read(n-1)
+        _,named,_=preflight(prior,entry["request"])
+        raw,_,_=self.get_asset("step",n)
+        return export(raw,named,n)
 
     def get_asset(self,kind,n):
         if not self.is_native(n) or kind not in ASSET_KIND:raise LineageError("That composite export is unavailable.")

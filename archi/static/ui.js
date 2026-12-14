@@ -251,7 +251,7 @@ function updateExports(){
   const split=savedSplitView();
   const scoped=!split&&exportScope.value==="visible";
   const offered=project.export_formats||FORMAT_FALLBACK;
-  const available=savedSixRoom()?offered.filter(name=>["step","glb","split-plan"].includes(name)):offered;
+  const available=savedSixRoom()?offered.filter(name=>["step","glb","split-plan","split-plan-dxf"].includes(name)):offered;
   const framed=hasFrames();
   exportScope.disabled=split||!layerData.length;
   const planAvailable=split&&(!savedSixRoom()||available.includes("split-plan"));
@@ -267,7 +267,7 @@ function updateExports(){
   splitDXF.hidden=!hasDXF;
   if(hasDXF){
     splitDXF.href=route("/export/split-plan-dxf")+"?revision="+project.revision;
-    splitDXF.download="archi-five-room-r"+project.revision+"-derived-z1000-plan.dxf";
+    splitDXF.download=(savedSixRoom()?"archi-six-room-r":"archi-five-room-r")+project.revision+"-derived-z1000-plan.dxf";
   }else splitDXF.removeAttribute("href");
   const splitA3=$("export-split-plan-a3");
   const hasA3=split&&available.includes("split-plan-a3");
@@ -3389,7 +3389,7 @@ function northDoorPort(view,id){
 function northDoorLabel(view,id){
   const p=northDoorPort(view,id);
   const room=view.model.rooms.find(r=>p?.nodes?.[0]===r.id);
-  return northDoorOptions[id]+" door"+(room?" · "+room.name:"");
+  return (room?room.name+" · ":"")+"North walk, "+northDoorOptions[id].toLowerCase()+" doorway";
 }
 function northDoorSay(text){northDoorMsg.textContent=text;northDoorMsg.hidden=!text;}
 function resetNorthDoor(clear=false){
@@ -3439,7 +3439,7 @@ function northDoorFigure(review,view,opening){
   const left=west.rect_mm[0],right=east.rect_mm[2],top=Math.max(west.rect_mm[3],east.rect_mm[3]);
   const lower=host.rect_mm[1]-1200;
   const svg=node("svg",{viewBox:[left-250,-top-280,right-left+500,top-lower+540].join(" "),
-    role:"img","aria-label":"North walk native plan at +1,000 mm. W and E locate the west and east walk doorways. Dashed outline is the old opening and blue is the proposed opening."});
+    role:"img","aria-label":"Native North walk plan at +1,000 mm. West and East identify the two doorways along the North walk. Dashed outline is the old opening and blue is the proposed opening."});
   const box=(r,attr)=>svg.append(node("rect",{x:r[0],y:-r[3],width:r[2]-r[0],height:r[3]-r[1],...attr}));
   for(const r of [west,east])box(r.rect_mm,{fill:"#e4ede5"});
   const band=geom.circulation?.bands?.find(b=>b.id==="walk_north");
