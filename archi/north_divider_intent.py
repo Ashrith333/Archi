@@ -6,21 +6,27 @@ from north_split_adapter import DIVIDER,GRAPH
 
 ROOMS=("room_north_west","room_north_east")
 UNITS={"mm":Decimal(1),"cm":Decimal(10),"m":Decimal(1000),"in":Decimal("25.4")}
+ALIASES={"mm":"mm","millimetres":"mm","millimeters":"mm","cm":"cm",
+         "centimetres":"cm","centimeters":"cm","m":"m","metres":"m","meters":"m",
+         "in":"in","inches":"in"}
 NUM=r"([0-9]{1,5}(?:\.[0-9]{1,4})?)"
-UNIT=r"(mm|cm|m|in)"
-DIR=r"(east|west)"
-Q="(?:(?:could|can|would) you )?(?:please )?(?:move|shift|slide) (?:the )?(?:divider|partition|partition wall|interior divider) "
-OVERALL=re.compile(Q+"(between |separating )(.{1,220})",re.I)
+UNIT="("+"|".join(sorted(ALIASES,key=len,reverse=True))+")"
+DIR=r"(east|west)(?:ward|wards)?"
+ACTION=r"(?:(?:could|can|would) (?:you|we) )?(?:please )?(?:move|shift|slide|nudge) "
+OBJECT=r"(?:divider|partition|partition wall|interior divider|shared wall|wall)"
+TOWARD=r"(?:(?:to|toward|towards) the )?"
+OVERALL=re.compile(ACTION+r"(?:the )?"+OBJECT+r" (between |separating )(.{1,220})",re.I)
+PREAMBLE=re.compile(r"for (.{1,150}), "+ACTION+r"their "+OBJECT+r"(?: (.{1,60}))?",re.I)
 
 def shapes():
     return (
-      (rf"(?:by )?{NUM} ?{UNIT} (?:to the )?{DIR}", lambda m:(m[1],m[2],m[3])),
-      (rf"{DIR} by {NUM} ?{UNIT}", lambda m:(m[2],m[3],m[1])),
-      (rf"(?:by )?{NUM} (?:to the )?{DIR}", lambda m:(m[1],None,m[2])),
-      (rf"{DIR} by {NUM}", lambda m:(m[2],None,m[1])),
-      (rf"(?:by )?{NUM} ?{UNIT}", lambda m:(m[1],m[2],None)),
+      (rf"(?:by )?{NUM} ?{UNIT} {TOWARD}{DIR}", lambda m:(m[1],ALIASES[m[2]],m[3])),
+      (rf"{DIR} (?:by )?{NUM} ?{UNIT}", lambda m:(m[2],ALIASES[m[3]],m[1])),
+      (rf"(?:by )?{NUM} {TOWARD}{DIR}", lambda m:(m[1],None,m[2])),
+      (rf"{DIR} (?:by )?{NUM}", lambda m:(m[2],None,m[1])),
+      (rf"(?:by )?{NUM} ?{UNIT}", lambda m:(m[1],ALIASES[m[2]],None)),
       (rf"(?:by )?{NUM}", lambda m:(m[1],None,None)),
-      (rf"(?:to the )?{DIR}", lambda m:(None,None,m[1])),
+      (rf"{TOWARD}{DIR}", lambda m:(None,None,m[1])),
       (r"",lambda _m:(None,None,None)),
     )
 
@@ -31,10 +37,7 @@ def fill_one_slot(parsed,missing,value):
     if type(value) is not str or not 1<=len(value)<=24 or not value.isascii():
         return None
     text=value.strip().casefold().removesuffix(".")
-    aliases={"mm":"mm","millimetres":"mm","millimeters":"mm","cm":"cm",
-             "centimetres":"cm","centimeters":"cm","m":"m","metres":"m","meters":"m",
-             "in":"in","inches":"in","east":"east","west":"west"}
-    value=aliases.get(text)
+    value=text if text in ("east","west") else ALIASES.get(text)
     amount,unit,direction=parsed
     if missing==["unit"] and value in UNITS:
         return amount,value,direction
@@ -75,11 +78,17 @@ def answer(text,head,pid,n,*,slot_answer=None):
     text=normalized(" ".join(text.strip().split()))
     if text.endswith((".","?")): text=text[:-1]
     m=OVERALL.fullmatch(text)
-    if not m: return refuse("Only one named interior divider move is supported.")
-    sep=" and " if m[1]=="between " else " from "
+    preamble=PREAMBLE.fullmatch(text) if m is None else None
+    if m is None and preamble is None:
+        return refuse("Only one named interior divider move is supported.")
     def spelling(label): return (normalized(label), '"'+normalized(label)+'"')
-    prefixes={a+sep+b for x,y in (names,names[::-1]) for a in spelling(x) for b in spelling(y)}
-    matches=[m[2][len(p):].strip() for p in prefixes if m[2]==p or m[2].startswith(p+" ")]
+    seps=(" and ",) if m is None or m[1]=="between " else (" from "," and ")
+    prefixes={a+sep+b for sep in seps for x,y in (names,names[::-1])
+              for a in spelling(x) for b in spelling(y)}
+    if m is not None:
+        matches=[m[2][len(p):].strip() for p in prefixes if m[2]==p or m[2].startswith(p+" ")]
+    else:
+        matches=[preamble[2] or ""] if preamble[1] in prefixes else []
     if len(matches)!=1: return refuse("Name the two saved North rooms exactly; no room or wall will be guessed.")
     tail=matches[0]
     parsed=None

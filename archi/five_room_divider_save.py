@@ -30,9 +30,9 @@ def source_reference(project,pid):
 
 def editable_head(root,pid):
     lineage=FiveRoomRegistry(root,pid,committed_reference=source_reference)
-    if lineage._at().stage not in ("split","divider-edit") or lineage.latest>=_MAX_ENTRIES:
+    if lineage._at().stage not in ("split","divider-edit","door-edit") or lineage.latest>=_MAX_ENTRIES:
         raise InputError("Only the current sealed five-room graph supports this divider edit.")
-    if not lineage._split or lineage.latest-lineage._split>=MAX_DIVIDER_MOVES:
+    if not lineage._split or lineage.used("divider-edit")>=MAX_DIVIDER_MOVES:
         raise InputError(f"This five-room profile has reached its {MAX_DIVIDER_MOVES} saved divider moves.")
     return lineage
 
@@ -132,6 +132,9 @@ def preview(root,pid,body,key,lock,slots=None):
 
 def stage_revision(pid,work,operation,source,model,delta):
     result,solids=proposed_native(source,model,delta)
+    return stage_native_revision(pid,work,operation,source,model,result,solids,FORMAT)
+
+def stage_native_revision(pid,work,operation,source,model,result,solids,record_format):
     path=work/"model.step"
     export_step(solids,path)
     verify_step(solids,path)
@@ -149,7 +152,7 @@ def stage_revision(pid,work,operation,source,model,delta):
         seals[name]=digest(asset.read_bytes())
     current=source._at().doc
     split_ref=ref(source._split,source._at(source._split).raw)
-    envelope={"format":FORMAT,"id":pid,"revision":save_n,"previous":source.head_ref,"split":split_ref,
+    envelope={"format":record_format,"id":pid,"revision":save_n,"previous":source.head_ref,"split":split_ref,
               "operation":operation,"source":current["source"],"policy":current["policy"],"model":model,"assets":seals}
     data=json_bytes(envelope)
     write_sync(work/"revision.json",data)
@@ -166,43 +169,43 @@ def apply(root,pid,body,key,lock,*,interrupt=None):
         source,model,delta=exact_source(root,pid,operation)
         if not hmac.compare_digest(ticket,approval(key,pid,operation,source)):
             raise InputError("This approval does not match the project, revision and reviewed move.")
-    def cut(event):
-        if interrupt==event:raise Interrupted(event)
     with tempfile.TemporaryDirectory(dir=root,prefix=".five-room-edit-") as temp:
         work=Path(temp)/"next";work.mkdir()
         after=stage_revision(pid,work,operation,source,model,delta)
-        n=after["revision"]
-        # Existing local service write fence and the cross-process publisher lock
-        # serialize the compare-and-switch; no preactivation of integer R3.
-        with lock,writer(root,pid) as folder:
-            latest,_,_=exact_source(root,pid,operation)
-            if latest.head_ref!=source.head_ref:
-                raise InputError("The divider approval is stale. Reopen the current project.")
+        return publish_native_revision(root,pid,work,after,source,lock,
+                                       lambda:exact_source(root,pid,operation)[0],interrupt=interrupt)
+
+def publish_native_revision(root,pid,work,after,source,lock,recheck,*,interrupt=None):
+    def cut(event):
+        if interrupt==event:raise Interrupted(event)
+    n=after["revision"]
+    with lock,writer(root,pid) as folder:
+        latest=recheck()
+        if latest.head_ref!=source.head_ref:
+            raise InputError("The approval is stale. Reopen the current project.")
+        recover_locked(folder,pid,read=source_reference)
+        target=f"revision-{n}"
+        if exists(folder,target):
+            raise InputError("The next revision directory already exists. No overwrite was attempted.")
+        before=source.head_ref
+        atomic_record(root/pid,folder,PENDING_PATH,{"format":PENDING,"id":pid,"before":before,"after":after})
+        cut("after-pending")
+        os.rename(work,target,dst_dir_fd=folder)
+        os.fsync(folder)
+        cut("before-pointer")
+        try:
+            entry=latest._entry(folder,n)
+            if ref(n,entry.raw)!=after:raise LineageError("The staged revision changed before publication.")
+        except (ValueError,TypeError,KeyError):
             recover_locked(folder,pid,read=source_reference)
-            target=f"revision-{n}"
-            if exists(folder,target):
-                raise InputError("The next revision directory already exists. No overwrite was attempted.")
-            before=source.head_ref
-            atomic_record(root/pid,folder,PENDING_PATH,{"format":PENDING,"id":pid,"before":before,"after":after})
-            cut("after-pending")
-            os.rename(work,target,dst_dir_fd=folder)
-            os.fsync(folder)
-            cut("before-pointer")
-            try:
-                entry=latest._entry(folder,n)
-                if ref(n,entry.raw)!=after:raise LineageError("The staged revision changed before publication.")
-            except (ValueError,TypeError,KeyError):
-                recover_locked(folder,pid,read=source_reference)
-                raise
-            try:
-                atomic_record(root/pid,folder,"current",{"format":HEAD,"id":pid,"committed":after})
-            except OSError:
-                # Rename may already be committed even if the subsequent fsync failed;
-                # never report a clean failure unless the old head is independently seen.
-                live,_=source_reference(folder,pid)
-                if live==before:
-                    raise InputError("The move was not published; the original split is still current.") from None
-                raise
-            cut("after-pointer")
-            recover_locked(folder,pid,read=source_reference)
+            raise
+        try:
+            atomic_record(root/pid,folder,"current",{"format":HEAD,"id":pid,"committed":after})
+        except OSError:
+            live,_=source_reference(folder,pid)
+            if live==before:
+                raise InputError("The move was not published; the previous revision is still current.") from None
+            raise
+        cut("after-pointer")
+        recover_locked(folder,pid,read=source_reference)
     return n

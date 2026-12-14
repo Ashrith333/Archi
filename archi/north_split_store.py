@@ -77,8 +77,8 @@ class SplitProject:
         return {"id":self.pid,"title":old["title"],"revision":self.latest,"current_revision":self.latest,
                 "latest_revision":self.latest,"lineage_read_only":True,"profile":"saved-north-split","model":model,"layers":layers,
                 "source":record["source"],"policy":record["policy"],"operation":record["operation"],
-                "export_formats":["step","glb","split-plan","split-plan-dxf"]+(["split-plan-a3"] if fits_a3(geometry,self.latest) else []),"project_features":{"north_divider_review":True,"north_divider_moves_remaining":MAX_DIVIDER_MOVES,"north_divider_moves_limit":MAX_DIVIDER_MOVES},
-                "warnings":["Saved five-room concept. Native Plan, 3D, full geometry exports and one exact North divider move. Other editing, restore and drawing sheets are unavailable."],
+                "export_formats":["step","glb","split-plan","split-plan-dxf"]+(["split-plan-a3"] if fits_a3(geometry,self.latest) else []),"project_features":{"north_divider_review":True,"north_divider_moves_remaining":MAX_DIVIDER_MOVES,"north_divider_moves_limit":MAX_DIVIDER_MOVES,"north_walk_door_review":True,"north_walk_door_moves_remaining":1},
+                "warnings":["Saved five-room concept. Native Plan, 3D, full geometry exports and up to eight measured North divider moves and one measured North walk doorway move. General editing, restore and full drawing sets are unavailable."],
                 "checks":{"solids":len(geometry),"volume_mm3":sum(s.Volume() for s in geometry.values())}}
     def timeline(self,chat=False):
         rec,_,stamp,_=self.head()

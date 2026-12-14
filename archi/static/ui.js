@@ -433,6 +433,7 @@ function setBusy(v){
   syncSix();
   syncOrientedWing();
   syncDividerEdit();
+  syncNorthDoor();
   syncWestDivider();
   $("inspect-dxf-button").disabled=v;
   syncDxfShellControls();
@@ -852,7 +853,7 @@ async function refreshHistory(pinnedComparison=null){
     historyList.replaceChildren(...data.revisions.map(row=>{
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
-      const change={import:"Created",opening_center_shift:"Opening moved",door_aperture_add:"Door opening added",window_aperture_add:"Window opening added",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_entry_window_batch:"Entrance moved and window added together",courtyard_court_resize:"Open court resized",courtyard_north_split:"North room split",courtyard_west_split:"West room split",courtyard_west_divider_move:"West divider moved",courtyard_room_link_add:"Room-to-room passage added",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
+      const change={import:"Created",opening_center_shift:"Opening moved",door_aperture_add:"Door opening added",window_aperture_add:"Window opening added",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_entry_window_batch:"Entrance moved and window added together",courtyard_court_resize:"Open court resized",courtyard_north_split:"North room split",courtyard_north_divider_move:"North divider moved",courtyard_north_walk_door_move:"North walk doorway moved",courtyard_west_split:"West room split",courtyard_west_divider_move:"West divider moved",courtyard_room_link_add:"Room-to-room passage added",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
         partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",layer_lock_update:"Geometry protection changed",courtyard_window_width:"Courtyard aperture width changed",courtyard_interior_screen_add:"Interior screen added",courtyard_interior_passage_move:"Screen passage moved",design_context_update:"Project brief updated",courtyard_restore:"Courtyard geometry restored",courtyard_underlay_add:"Plan reference added",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
@@ -1206,6 +1207,7 @@ async function load(data){
   clearSix();
   loadOrientedWing(data);
   loadDividerEdit(data);
+  loadNorthDoor(data);
   loadWestDivider();
   if(reset){
     $("project-title").textContent=sourceTitle||"Drawing project";
@@ -2519,10 +2521,10 @@ function showNorthSplit(review,proposal){
   list.children[0].prepend("1 · ");list.children[1].prepend("2 · ");
   fig.append(image,html("figcaption","Native plan cut at +1,000 mm · North up · Green: rooms and new divider."));
   const scope=html("p","Saving creates revision "+(review.revision+1)+
-    ". You can view and export it, and save up to eight North divider moves. Other editing and restoring are unavailable. Earlier drawings still open in History; opening one does not revert the project.");
+    ". You can view and export it, and save up to eight North divider moves plus one North walk doorway move. Other editing and restoring are unavailable. Earlier drawings still open in History; opening one does not revert the project.");
   const acknowledgment=document.createElement("label");
   const ack=document.createElement("input");ack.id="north-split-ack";ack.type="checkbox";
-  acknowledgment.append(ack,html("span","I understand: up to eight North divider moves are supported. No other edits or restore."));
+  acknowledgment.append(ack,html("span","I understand: 8 North divider moves, 1 walk doorway move. No restore."));
   ack.addEventListener("change",syncNorthSplit);
   const controls=document.createElement("div");controls.className="chat-review";
   const save=html("button","Save five-room revision"), cancel=html("button","Cancel");
@@ -3078,6 +3080,186 @@ async function applyDividerProposal(proposal){
     await load(next);
     status("Saved the divider move. Both doors and the exterior stayed fixed.");
   }catch(error){resetDivider();dividerSay(error.message);}
+  finally{setBusy(false);}
+}
+
+const northDoorPanel=$("five-room-door"), northDoorForm=$("five-room-door-form");
+const northDoorChoice=$("five-room-door-opening"), northDoorDistance=$("five-room-door-distance");
+const northDoorDirection=$("five-room-door-direction"), northDoorPreview=$("five-room-door-preview");
+const northDoorResult=$("five-room-door-result"), northDoorMsg=$("five-room-door-status");
+const northDoorOptions={portal_north_west:"West",portal_north_east:"East"};
+let northDoorSerial=0,northDoorPending=false,northDoorApproval=null;
+const northDoorType="courtyard_north_walk_door_move";
+const doorIsStation=p=>Array.isArray(p?.station_mm)&&p.station_mm.length===2&&
+  p.station_mm.every(Number.isFinite)&&p.station_mm[0]<p.station_mm[1];
+const northDoorCenter=p=>(p.station_mm[0]+p.station_mm[1])/2;
+const northDoorWidth=p=>p.station_mm[1]-p.station_mm[0];
+const northDoorNumber=new Intl.NumberFormat(undefined,{maximumFractionDigits:6});
+function northDoorPort(view,id){
+  return view?.model?.portals?.find(p=>p.id===id&&p.host==="walk_wall_north"&&p.axis==="x"&&doorIsStation(p));
+}
+function northDoorLabel(view,id){
+  const p=northDoorPort(view,id);
+  const room=view.model.rooms.find(r=>p?.nodes?.[0]===r.id);
+  return northDoorOptions[id]+" door"+(room?" · "+room.name:"");
+}
+function northDoorSay(text){northDoorMsg.textContent=text;northDoorMsg.hidden=!text;}
+function resetNorthDoor(clear=false){
+  northDoorSerial++;northDoorPending=false;northDoorApproval=null;
+  northDoorResult.replaceChildren();northDoorResult.hidden=true;northDoorSay("");
+  if(clear){northDoorForm.reset();northDoorPanel.open=false;}
+}
+function northDoorInfo(){
+  const p=northDoorPort(project,northDoorChoice.value),hint=$("five-room-door-opening-info");
+  hint.textContent=p?"Current center: X "+northDoorNumber.format(northDoorCenter(p))+
+    " mm · clear width "+northDoorNumber.format(northDoorWidth(p))+" mm.":"Choose the actual opening to move.";
+}
+function syncNorthDoor(){
+  const eligible=savedNorthSplit()&&!isHistorical(project)&&!snapshotReview&&
+    project.project_features?.north_walk_door_review===true&&
+    project.project_features.north_walk_door_moves_remaining===1&&
+    Object.keys(northDoorOptions).every(id=>northDoorPort(project,id));
+  northDoorPanel.hidden=!eligible;
+  $("five-room-door-fields").disabled=busy||northDoorPanel.hidden;
+  northDoorPreview.disabled=busy||northDoorPending||northDoorPanel.hidden;
+  for(const button of northDoorResult.querySelectorAll("button"))
+    button.disabled=busy||northDoorPending||northDoorPanel.hidden;
+}
+function loadNorthDoor(view){
+  resetNorthDoor(true);
+  northDoorChoice.replaceChildren(new Option("Choose an opening",""));
+  if(savedNorthSplit(view)){
+    for(const id of Object.keys(northDoorOptions))if(northDoorPort(view,id)){
+      northDoorChoice.append(new Option(northDoorLabel(view,id),id));
+    }
+  }
+  northDoorInfo();syncNorthDoor();
+}
+function northDoorFigure(review,view,opening){
+  const ns="http://www.w3.org/2000/svg";
+  const geom=view.model, host=geom.walls.find(w=>w.id==="walk_wall_north");
+  const original=review.prior_door, proposed=review.door;
+  if(!host||!Array.isArray(review.section?.paths)||review.section.plane?.axis!=="z"||
+     review.section.plane.coordinate_mm!==1000)throw Error("This review does not contain the verified native doorway plan.");
+  const west=geom.rooms.find(r=>r.id==="room_north_west"),east=geom.rooms.find(r=>r.id==="room_north_east");
+  if(!west||!east)throw Error("The saved North room layout no longer matches.");
+  const node=(tag,attrs)=>{
+    const el=document.createElementNS(ns,tag);
+    for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+    return el;
+  };
+  const left=west.rect_mm[0],right=east.rect_mm[2],top=Math.max(west.rect_mm[3],east.rect_mm[3]);
+  const lower=host.rect_mm[1]-1200;
+  const svg=node("svg",{viewBox:[left-250,-top-280,right-left+500,top-lower+540].join(" "),
+    role:"img","aria-label":"North walk native plan at +1,000 mm. W and E locate the west and east walk doorways. Dashed outline is the old opening and blue is the proposed opening."});
+  const box=(r,attr)=>svg.append(node("rect",{x:r[0],y:-r[3],width:r[2]-r[0],height:r[3]-r[1],...attr}));
+  for(const r of [west,east])box(r.rect_mm,{fill:"#e4ede5"});
+  const band=geom.circulation?.bands?.find(b=>b.id==="walk_north");
+  if(band)box(band.rect_mm,{fill:"#f7edd5"});
+  const layers=new Map();
+  for(const path of review.section.paths){
+    if(!Array.isArray(path.points_mm)||path.points_mm.length<4||
+       !path.points_mm.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))
+      throw Error("The returned native plan is incomplete.");
+    const d="M"+path.points_mm.map(([x,y])=>x+","+(-y)).join("L")+"Z";
+    layers.set(path.layer,(layers.get(path.layer)||"")+d);
+  }
+  if(!layers.has("walk_wall_north"))throw Error("The returned native plan has no verified North host.");
+  for(const [id,d] of layers)svg.append(node("path",{d,fill:id==="walk_wall_north"?"#314654":"#53616a","fill-rule":"evenodd"}));
+  const y=host.rect_mm[1],Y=host.rect_mm[3];
+  const markerBox=(p,attr)=>box([p.station_mm[0],y-38,p.station_mm[1],Y+38],attr);
+  markerBox(proposed,{fill:"#59b6da","fill-opacity":.72,stroke:"#005e86","stroke-width":48});
+  markerBox(original,{fill:"none",stroke:"#76501b","stroke-width":42,"stroke-dasharray":"94 64"});
+  const label=(x,y,value,attrs={})=>{
+    const t=node("text",{x,y:-y,"text-anchor":"middle","font-size":490,"font-weight":650,fill:"#223643",...attrs});
+    t.textContent=value;svg.append(t);
+  };
+  label((west.rect_mm[0]+west.rect_mm[2])/2,Y+800,"West room");
+  label((east.rect_mm[0]+east.rect_mm[2])/2,Y+800,"East room");
+  for(const id of Object.keys(northDoorOptions)){
+    const selected=id===opening,p=selected?proposed:northDoorPort(view,id);
+    const x=northDoorCenter(p);
+    svg.append(node("line",{x1:x,x2:x,y1:-y+75,y2:-y+290,stroke:selected?"#005e86":"#596a76","stroke-width":35}));
+    label(x,y-775,northDoorOptions[id],{fill:selected?"#005e86":"#445560"});
+  }
+  const figure=document.createElement("figure"),caption=document.createElement("figcaption");
+  caption.textContent="Native North plan cut, +1,000 mm. Dashed amber: current opening. Solid blue: proposed opening.";
+  figure.append(svg,caption);return figure;
+}
+function exactNorthDoorReview(review,active,operation){
+  const got=review.operation,original=northDoorPort(active,operation.opening);
+  const same=["type","base_revision","opening","delta_mm"].every(k=>got?.[k]===operation[k]);
+  const old=review.prior_door,next=review.door;
+  const stationSame=(p,q)=>doorIsStation(p)&&doorIsStation(q)&&p.station_mm.every((v,i)=>q.station_mm[i]===v);
+  const samePortal=(p)=>p?.id===original.id&&p.host===original.host&&p.axis===original.axis&&
+    p.height_mm===original.height_mm&&p.base_mm===original.base_mm&&
+    Array.isArray(p.nodes)&&p.nodes.join("|")===original.nodes.join("|");
+  return review.kind==="five_room_door_preview"&&review.committed===false&&review.project_id===active.id&&
+    review.base_revision===active.revision&&same&&samePortal(old)&&samePortal(next)&&stationSame(old,original)&&
+    doorIsStation(next)&&next.station_mm.every((v,i)=>v===old.station_mm[i]+operation.delta_mm)&&
+    Array.isArray(review.changed_layers)&&review.changed_layers.length===1&&review.changed_layers[0]==="walk_wall_north"&&
+    /^[0-9a-f]{64}$/.test(review.review_token);
+}
+function showNorthDoor(review,proposal){
+  const el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+  const operation=proposal.body.operation;
+  const old=review.prior_door,proposed=review.door;
+  const direction=operation.delta_mm>0?"east":"west";
+  const heading=el("strong","Unsaved doorway move · from R"+review.base_revision);
+  const summary=el("p",northDoorLabel(proposal.active,operation.opening)+" · "+Math.abs(operation.delta_mm)+" mm "+direction+
+    ". Center X "+northDoorNumber.format(northDoorCenter(old))+" → "+northDoorNumber.format(northDoorCenter(proposed))+" mm.");
+  const note=el("p","The clear opening stays "+northDoorNumber.format(northDoorWidth(proposed))+
+    " × "+northDoorNumber.format(proposed.height_mm)+" mm. The other doorway, divider, exterior and open court stay fixed.");
+  const controls=document.createElement("div");controls.className="chat-review";
+  const save=el("button","Save doorway move"),cancel=el("button","Cancel");
+  save.type=cancel.type="button";save.className="primary";save.id="five-room-door-save";cancel.id="five-room-door-cancel";
+  save.addEventListener("click",()=>applyNorthDoor(proposal));
+  cancel.addEventListener("click",()=>{
+    resetNorthDoor();syncNorthDoor();northDoorSay("Preview discarded. Nothing was saved.");northDoorPreview.focus();
+  });
+  controls.append(save,cancel);
+  northDoorResult.replaceChildren(heading,summary,northDoorFigure(review,proposal.active,operation.opening),note,
+    el("p","Saving adds one revision. Earlier plans remain available in History."),controls);
+  northDoorResult.hidden=false;
+}
+northDoorForm.addEventListener("input",()=>{resetNorthDoor();northDoorInfo();syncNorthDoor();});
+northDoorPanel.addEventListener("toggle",()=>{if(!northDoorPanel.open){resetNorthDoor();syncNorthDoor();}});
+northDoorForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(busy||northDoorPanel.hidden||!northDoorPanel.open||northDoorPending)return;
+  resetNorthDoor();
+  const active=project,serial=northDoorSerial,opening=northDoorChoice.value,direction=northDoorDirection.value;
+  const raw=northDoorDistance.value;
+  if(!/^[0-9]{1,5}$/.test(raw)||Number(raw)<1||Number(raw)>30000||
+     !northDoorPort(active,opening)||!["east","west"].includes(direction)){
+    northDoorSay("Choose the opening, enter a positive whole-mm distance, and pick east or west.");return;
+  }
+  const operation={type:northDoorType,base_revision:active.revision,opening,delta_mm:Number(raw)*(direction==="east"?1:-1)};
+  northDoorPending=true;syncNorthDoor();northDoorSay("Checking the exact doorway move…");
+  const current=()=>active===project&&serial===northDoorSerial&&northDoorPanel.open&&!northDoorPanel.hidden;
+  try{
+    const review=await send(route("/five-room-door/propose"),{operation});
+    if(!current())return;
+    if(!exactNorthDoorReview(review,active,operation))throw Error("This doorway review no longer matches the selected move and revision.");
+    const proposal={active,serial,body:{operation,review_token:review.review_token}};
+    showNorthDoor(review,proposal);northDoorApproval=proposal;
+    northDoorSay("Preview ready. Nothing was saved.");
+  }catch(error){if(current())northDoorSay(error.message);}
+  finally{if(current()){northDoorPending=false;syncNorthDoor();}}
+});
+async function applyNorthDoor(proposal){
+  if(busy||northDoorPending||!northDoorPanel.open||northDoorPanel.hidden||
+    northDoorApproval!==proposal||proposal.active!==project||proposal.serial!==northDoorSerial)return;
+  northDoorApproval=null;setBusy(true);northDoorSay("Saving the doorway move and checking the native STEP…");
+  try{
+    const next=await send(route("/five-room-door/apply"),proposal.body);
+    const op=proposal.body.operation, changed=next.operation;
+    if(!savedNorthSplit(next)||next.id!==proposal.active.id||next.revision!==proposal.active.revision+1||
+       !["type","base_revision","opening","delta_mm"].every(k=>changed?.[k]===op[k]))
+      throw Error("The save result could not be verified. Reopen the latest project.");
+    await load(next);
+    status("Saved the North walk doorway move. The other doorway and exterior stayed fixed.");
+  }catch(error){resetNorthDoor();northDoorSay(error.message);}
   finally{setBusy(false);}
 }
 

@@ -1,4 +1,4 @@
-"""Local-authority five-room reader for at most eight exact divider moves."""
+"""Local-authority five-room reader for up to eight divider moves and one North walk doorway move."""
 import math
 
 from courtyard_lineage import Registry,Entry,LineageError,matching_ref,seals,strict_int
@@ -9,6 +9,7 @@ from north_split_store import ASSETS,ASSET_KIND,raw,parsed
 from project_library import (_root,_directory,_time,_read_regular,_require_id,_BadRecord,ProjectIndexError)
 from section_view import cut_section
 from north_divider_move import MAX_DIVIDER_MOVES,shift
+import north_walk_door_move as door_move
 from five_room_a3_plan import fits_a3
 
 FORMAT="archi-five-room-followon-v1"
@@ -23,33 +24,43 @@ def physical_operation(op,n):
     return op["delta_mm"]
 
 class FiveRoomRegistry(Registry):
+    def used(self,stage):
+        return sum(r.stage==stage for r in self._entries)
+
     def _entry(self,project,n):
         data,_=raw(project,n)
         candidate=parsed(data)
         fmt=candidate.get("format")
         if self._split is None or n<=self._split:
-            if fmt==FORMAT: raise LineageError("A divider edit requires a saved five-room predecessor.")
+            if fmt in (FORMAT,door_move.FORMAT): raise LineageError("An edit requires a saved five-room predecessor.")
             return super()._entry(project,n)
         # A short explicit chain retains the sealed original split.
-        if (not 1<=n-self._split<=MAX_DIVIDER_MOVES or fmt!=FORMAT or set(candidate)!=FIELDS
+        if (not 1<=n-self._split<=MAX_DIVIDER_MOVES+door_move.LIMIT or fmt not in (FORMAT,door_move.FORMAT) or set(candidate)!=FIELDS
             or candidate["id"]!=self.pid or not strict_int(candidate["revision"],n)):
             raise LineageError("Unknown follow-on revision schema.")
         prior=self._entries[n-2]
         split=self._entries[self._split-1]
-        if (prior.stage not in ("split","divider-edit") or prior.schema!=GRAPH
+        if (prior.stage not in ("split","divider-edit","door-edit") or prior.schema!=GRAPH
             or not matching_ref(candidate["previous"],n-1,prior.raw)
             or not matching_ref(candidate["split"],self._split,split.raw)
             or candidate["source"]!=prior.doc["source"] or candidate["policy"]!=prior.doc["policy"]):
             raise LineageError("The edit must preserve the exact sealed source, its provenance and protection.")
-        delta=physical_operation(candidate["operation"],n-1)
         seals(candidate,ASSETS)
+        stage="divider-edit" if fmt==FORMAT else "door-edit"
+        if self.used(stage)>=(MAX_DIVIDER_MOVES if stage=="divider-edit" else door_move.LIMIT):
+            raise LineageError("Saved event exceeded its own independently bounded move quota.")
         try:
-            fresh=shift(prior.doc["model"],side="east" if delta>0 else "west",mm=abs(delta))
-        except (Refused,ValueError,TypeError) as exc:
-            raise LineageError("The saved divider move is outside the checked geometry envelope.") from exc
+            if stage=="divider-edit":
+                delta=physical_operation(candidate["operation"],n-1)
+                fresh=shift(prior.doc["model"],side="east" if delta>0 else "west",mm=abs(delta))
+            else:
+                opening,delta=door_move.operation(candidate["operation"],n-1)
+                fresh=door_move.move(prior.doc["model"],opening,delta)
+        except (Refused,ValueError,TypeError,KeyError) as exc:
+            raise LineageError("The saved operation is outside the checked geometry envelope.") from exc
         if json_bytes(candidate["model"])!=json_bytes(fresh):
-            raise LineageError("The saved graph differs from the independently rebuilt divider move.")
-        return Entry(data,GRAPH,"divider-edit",candidate,candidate["assets"])
+            raise LineageError("The saved graph differs from the independently replayed edit.")
+        return Entry(data,GRAPH,stage,candidate,candidate["assets"])
 
 def geometry(reader,n):
     row=reader._at(n)
@@ -67,6 +78,10 @@ def geometry(reader,n):
         return rect[0]
     total=divider_x(row.doc)-divider_x(prior.doc)
     bodies={**bodies,DIVIDER:bodies[DIVIDER].translate((total,0,0))}
+    def host_portals(doc):
+        return [p for p in doc["model"]["portals"] if p["host"]==door_move.HOST]
+    if host_portals(row.doc)!=host_portals(prior.doc):
+        bodies[door_move.HOST]=door_move.native_host(row.doc["model"])
     cut=cut_section(bodies,axis="z",coordinate_mm=1000,revision=n)
     return {"graph":row.doc["model"],"section":cut},bodies
 
@@ -91,16 +106,18 @@ class ReadProject:
         prior=self.registry.read(self.registry._split-1)
         record=self.registry.read(n)
         _,shapes=geometry(self.registry,n)
-        remaining=MAX_DIVIDER_MOVES-(n-self.registry._split)
+        remaining=MAX_DIVIDER_MOVES-self.registry.used("divider-edit")
+        door_remaining=door_move.LIMIT-self.registry.used("door-edit")
         features={"north_divider_review":remaining>0,"north_divider_moves_remaining":remaining,
-                  "north_divider_moves_limit":MAX_DIVIDER_MOVES} if n==self.latest else {}
+                  "north_divider_moves_limit":MAX_DIVIDER_MOVES,"north_walk_door_review":door_remaining>0,
+                  "north_walk_door_moves_remaining":door_remaining} if n==self.latest else {}
         return {"id":self.pid,"title":prior["title"],"revision":n,"current_revision":self.latest,"latest_revision":self.latest,
                 "lineage_read_only":True,"profile":"saved-north-split","model":record["model"],
                 "layers":[{"id":k,"label":k.replace("_"," ").title()} for k in shapes],
                 "source":record["source"],"policy":record["policy"],"operation":record["operation"],
                 "export_formats":["step","glb","split-plan","split-plan-dxf"]+(["split-plan-a3"] if fits_a3(shapes,n) else []),
                 "project_features":features,
-                "warnings":["Saved five-room concept. Plan, 3D and full CAD exports. Only the North divider supports bounded edits; restore and drawing sheets are unavailable."],
+                "warnings":["Saved five-room concept. Plan, 3D and scoped CAD exports. Only bounded moves of the North divider and one North walk door are available; restore and other editing are unavailable."],
                 "checks":{"solids":len(shapes),"volume_mm3":math.fsum(v.Volume() for v in shapes.values())}}
     def get_asset(self,kind,n):
         name,mime=ASSET_KIND[kind]
@@ -117,6 +134,12 @@ class ReadProject:
                 if op["type"]==OP:
                     east=op["delta_mm"]>0
                     summary=f"Moved the North divider {abs(op['delta_mm'])} mm {'east' if east else 'west'}. Both doors stayed fixed."
+                elif op["type"]==door_move.OP:
+                    delta=op["delta_mm"]
+                    model=row["model"]
+                    portal=next(p for p in model["portals"] if p["id"]==op["opening"])
+                    room=next(r["name"] for r in model["rooms"] if r["id"]==portal["nodes"][0])
+                    summary=f"Moved the {room} walk doorway {abs(delta)} mm {'east' if delta>0 else 'west'}. The other doorway and divider stayed fixed."
                 elif self.is_native(n):
                     summary="Saved two North rooms and their separate walk doorways."
                 else:

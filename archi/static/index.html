@@ -179,7 +179,7 @@
           <div id="north-suggest-result" hidden></div>
         </form></details>
         <form id="north-split-form">
-          <p class="subtle">Try two rooms off the same covered walk. Review the exact geometry first. A separate Save creates a five-room revision and preserves earlier versions. Only the new North divider can be moved in this profile.</p>
+          <p class="subtle">Try two rooms off the same covered walk. Review the exact geometry first. A separate Save creates a five-room revision and preserves earlier versions. The saved North divider and one North walk doorway can be moved within measured limits.</p>
           <p id="north-split-guide" class="subtle"></p>
           <fieldset id="north-split-fields">
             <legend>Explicit measurements</legend>
@@ -287,6 +287,30 @@
         </form>
         <p id="five-room-divider-status" class="subtle" role="status" aria-live="polite" hidden></p>
         <div id="five-room-divider-result" hidden></div>
+      </details>
+            <details id="five-room-door" class="exact-edit-panel" hidden>
+        <summary>Move a North walk doorway</summary>
+        <p id="five-room-door-guide" class="subtle">Pick one opening onto the North covered walk. Enter a distance and direction, then preview before saving.</p>
+        <form id="five-room-door-form">
+          <fieldset id="five-room-door-fields">
+            <legend>Exact doorway move</legend>
+            <label for="five-room-door-opening">Opening
+              <select id="five-room-door-opening" required aria-describedby="five-room-door-opening-info"></select>
+            </label>
+            <p id="five-room-door-opening-info" class="subtle" aria-live="polite"></p>
+            <div class="split-fields">
+              <label for="five-room-door-distance">Distance (whole mm)
+                <input id="five-room-door-distance" type="text" pattern="[0-9]{1,5}" maxlength="5" inputmode="numeric" autocomplete="off" required>
+              </label>
+              <label for="five-room-door-direction">Direction
+                <select id="five-room-door-direction" required><option value="">Choose</option><option value="east">East · +X</option><option value="west">West · −X</option></select>
+              </label>
+            </div>
+            <button type="submit" id="five-room-door-preview">Preview doorway move</button>
+          </fieldset>
+        </form>
+        <p id="five-room-door-status" class="subtle" role="status" aria-live="polite" hidden></p>
+        <div id="five-room-door-result" hidden></div>
       </details>
       <details id="opening-picker" class="exact-edit-panel opening-picker" hidden>
         <summary>Pick an opening</summary>

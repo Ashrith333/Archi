@@ -256,3 +256,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #five-room-divider-result svg{display:block;width:100%;background:#fbfaf8;border:1px solid var(--line);border-radius:6px}
 #five-room-divider-result ul{padding-left:18px}
 #five-room-divider-result li{overflow-wrap:anywhere}
+
+#five-room-door-fields{min-width:0}
+#five-room-door-opening{display:block;width:100%;max-width:100%}
+#five-room-door-result{min-width:0;overflow-wrap:anywhere}
+#five-room-door-result figure{margin:8px 0}
+#five-room-door-result svg{display:block;width:100%;height:auto;background:#fbfaf8;border:1px solid var(--line);border-radius:6px}
+#five-room-door-result figcaption{font-size:.82rem;margin-top:5px}

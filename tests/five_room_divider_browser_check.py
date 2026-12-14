@@ -68,8 +68,10 @@ with tempfile.TemporaryDirectory() as td,sync_playwright() as pw:
             expect(save).to_have_count(0)
             expect(el("#five-room-divider-limit")).to_contain_text("8 of 8")
             assert before==digests(store/pid)
-            instruction.fill("Could you shift the divider between Music Room and Guest Room by 42 cm east?")
-            with page.expect_response(lambda r:r.url.endswith("/five-room-divider/propose")) as response:
+            instruction.fill("Could we nudge the shared wall between Music Room and Guest Room eastward by 42 centimetres?")
+            text=instruction.input_value()
+            with page.expect_response(lambda r:r.url.endswith("/five-room-divider/propose") and
+                                      (r.request.post_data_json or {}).get("instruction")==text) as response:
                 preview.click()
             token=response.value.json()
             assert token["operation"]=={"type":"courtyard_north_divider_move","base_revision":3,"delta_mm":420}
@@ -107,8 +109,10 @@ with tempfile.TemporaryDirectory() as td,sync_playwright() as pw:
             expect(save).to_have_count(0)
             r4_bytes=get(at+"/export/step?revision=4").body()
             before_second=digests(store/pid)
-            instruction.fill("Move the divider between Music Room and Guest Room 90 mm west.")
-            with page.expect_response(lambda r:r.url.endswith("/five-room-divider/propose")) as response:
+            instruction.fill("For Music Room and Guest Room, shift their shared wall by 90 millimetres toward the west.")
+            text=instruction.input_value()
+            with page.expect_response(lambda r:r.url.endswith("/five-room-divider/propose") and
+                                      (r.request.post_data_json or {}).get("instruction")==text) as response:
                 preview.click()
             token=response.value.json()
             assert token["operation"]=={"type":"courtyard_north_divider_move","base_revision":4,"delta_mm":-90}

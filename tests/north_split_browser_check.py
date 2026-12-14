@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as td,sync_playwright() as pw:
             page.goto(origin+"/?project="+pid);el=page.locator
             expect(el("#revision")).to_have_attribute("data-revision","2",timeout=20000)
             form=el("#north-split")
-            form.locator("summary").click()
+            form.locator(":scope > summary").click()
             wanted={"center":8130,"thickness":180}
             for side,name,x in (("west","Music Room",6200),("east","Guest Room",10100)):
                 wanted.update({side+"-name":name,side+"-center":x,side+"-width":930,side+"-height":2130,side+"-sill":0})
@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory() as td,sync_playwright() as pw:
             expect(el("#north-split-apply")).to_be_disabled()
             expect(el("#north-split-ack")).not_to_be_checked()
             acknowledgment=el("#north-split-result label span")
-            expect(acknowledgment).to_contain_text("up to eight North divider moves are supported")
+            expect(acknowledgment).to_contain_text("8 North divider moves, 1 walk doorway move. No restore.")
             caption=acknowledgment.bounding_box()
             assert caption["width"]>150 and caption["height"]<65,caption
             el("#north-split-ack").check()
@@ -92,6 +92,7 @@ with tempfile.TemporaryDirectory() as td,sync_playwright() as pw:
             assert applied.value.status==201,applied.value.text()
             expect(el("#revision")).to_have_attribute("data-revision","3",timeout=20000)
             expect(form).to_be_hidden()
+            expect(el("#five-room-door")).to_be_visible()
             expect(el("#workspace-sheets")).to_be_hidden()
             page.wait_for_function("() => {const i=document.querySelector('#saved-split-plan-image');return i.complete&&i.naturalWidth>0;}")
             el("#saved-split-plan").screenshot(path=str(HERE/f"saved-{width}.png"))

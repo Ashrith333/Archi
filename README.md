@@ -92,8 +92,7 @@ split, **Move the West divider** allows one exact whole-millimetre north/south
 move, separately previewed and approved. Both West walk doorways, the
 exterior and the open court stay fixed. Other West edits and restore are
 unavailable; there is no North divider tool, West A3, DXF or IFC. Earlier
-revisions still reopen in History. North and West candidates cannot be
-combined in this profile.
+revisions still reopen in History. North and West cannot be combined in a saved revision.
 
 **Review an East or South split** offers the same measured read-only
 concept for either eligible wing, with separate openings onto its own
@@ -113,16 +112,24 @@ After reviewing a North split, acknowledge the editing and restore limits, then 
 **Save five-room revision** to append it in the same project. It has a native
 Plan, 3D, STEP, GLB, SVG and up to eight separately approved moves of the same North divider. In **Move the North
 divider**, try “Move the divider between Music Room and Guest Room 420 mm east,”
-using your exact saved room names. If only the unit or only east/west is
+using your exact saved room names. Phrases like “Nudge the shared wall
+between Music Room and Guest Room eastward by 12 centimetres” are also supported.
+If only the unit or only east/west is
 missing, answer that question without retyping the move. A reply applies only
 to the same current locked revision, can be used once, and only opens the
 usual measured Preview. Cancelling, switching revisions or projects, or
 waiting three minutes expires the question. Nothing is saved by a reply.
 **Save divider move** separately appends a revision in the
 same project, or Cancel leaves it unchanged. Both walk doorways, the exterior,
-and the open court stay fixed. This is a narrow sentence format, not a general
-AI editor. The current five-room revision shows its remaining divider moves;
-only successful saves count. At the limit it remains view/export only. For an
+and the open court stay fixed. These bounded sentence formats are not a general AI editor. The current
+five-room revision shows its remaining divider moves; only approved saves count.
+Separately, **Move a North walk doorway** lets you choose either one of the
+two actual openings by its saved room label, provide a positive whole-millimetre
+distance and east/west direction, and separately Preview and Save. One approved
+doorway move is available per saved North split, independent of the eight
+divider moves. It changes only the selected opening in the North walk wall.
+See [North walk doorway move](docs/north_walk_door_move.md).
+For an
 editable 1:1 mm cut of any supported saved five-room revision, use
 [Derived plan (DXF)](docs/five_room_derived_plan.md). It is generated from the
 selected sealed STEP, not a DWG, sheet, or model that can be re-imported to edit

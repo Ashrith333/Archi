@@ -36,6 +36,7 @@ import layer_locks
 import north_split_store
 import five_room_followon_store
 import five_room_divider_save
+import north_walk_door_save
 import west_split_save
 import west_divider_publish
 from five_room_derived_plan import export_plan as derived_five_room_plan, select_saved_parts
@@ -72,6 +73,7 @@ NORTH_SPLIT_KEY=secrets.token_bytes(32)
 WEST_SPLIT_KEY=secrets.token_bytes(32)
 WEST_DIVIDER_KEY=secrets.token_bytes(32)
 FIVE_ROOM_DIVIDER_KEY=secrets.token_bytes(32)
+FIVE_ROOM_DOOR_KEY=secrets.token_bytes(32)
 FIVE_ROOM_DIVIDER_SLOTS=five_room_divider_save.PendingSlots()
 COURTYARD_PLANNER="Deterministic courtyard concept brief"
 COURTYARD_WARNINGS=(
@@ -1851,7 +1853,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|six-room-preview|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|six-room-preview|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -1866,6 +1868,16 @@ class Handler(BaseHTTPRequestHandler):
             updated=west_split_save.project(self.server.data,pid)
             if updated is None or updated.latest!=n:raise FileNotFoundError("Saved West divider revision unavailable.")
             self.json(updated.summary(n),201);return
+        if method=="POST" and action in ("five-room-door/propose","five-room-door/apply"):
+            if west is not None: raise InputError("Select a saved North split, not a West revision.")
+            if u.query: raise InputError("Send the exact North doorway move as JSON.")
+            body=self.get_json(unique_keys=True,limit=2048)
+            if action.endswith("/propose"):
+                self.json(north_walk_door_save.preview(self.server.data,pid,body,FIVE_ROOM_DOOR_KEY,LOCK));return
+            n=north_walk_door_save.apply(self.server.data,pid,body,FIVE_ROOM_DOOR_KEY,LOCK)
+            saved=five_room_followon_store.project(self.server.data,pid)
+            if saved is None or saved.latest<n or not saved.is_native(n): raise FileNotFoundError("Saved doorway revision unavailable.")
+            self.json(saved.summary(n),201);return
         if method=="POST" and action in ("five-room-divider/propose","five-room-divider/apply"):
             if west is not None: raise InputError("This saved West revision supports only view and export.")
             if u.query: raise InputError("Send the exact divider move as JSON.")
