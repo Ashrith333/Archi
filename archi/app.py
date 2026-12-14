@@ -37,6 +37,7 @@ import north_split_store
 import five_room_followon_store
 import five_room_divider_save
 import west_split_save
+import west_divider_publish
 from five_room_derived_plan import export_plan as derived_five_room_plan, select_saved_parts
 from five_room_a3_plan import export_a3 as derived_five_room_a3
 import north_split_save
@@ -69,6 +70,7 @@ CHAT_SIGNING_KEY=secrets.token_bytes(32)
 COURTYARD_REVIEW_KEY=secrets.token_bytes(32)
 NORTH_SPLIT_KEY=secrets.token_bytes(32)
 WEST_SPLIT_KEY=secrets.token_bytes(32)
+WEST_DIVIDER_KEY=secrets.token_bytes(32)
 FIVE_ROOM_DIVIDER_KEY=secrets.token_bytes(32)
 FIVE_ROOM_DIVIDER_SLOTS=five_room_divider_save.PendingSlots()
 COURTYARD_PLANNER="Deterministic courtyard concept brief"
@@ -1849,11 +1851,21 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|oriented-wing-review|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
         west=west_split_save.project(self.server.data,pid)
+        if method=="POST" and action in ("west-divider/propose","west-divider/apply"):
+            if west is None: raise InputError("Select the current saved West split.")
+            if u.query: raise InputError("Submit this measured move as JSON.")
+            body=self.get_json(unique_keys=True,limit=2048)
+            if action.endswith("/propose"):
+                self.json(west_divider_publish.preview(self.server.data,pid,body,WEST_DIVIDER_KEY,LOCK));return
+            n=west_divider_publish.apply(self.server.data,pid,body,WEST_DIVIDER_KEY,LOCK)
+            updated=west_split_save.project(self.server.data,pid)
+            if updated is None or updated.latest!=n:raise FileNotFoundError("Saved West divider revision unavailable.")
+            self.json(updated.summary(n),201);return
         if method=="POST" and action in ("five-room-divider/propose","five-room-divider/apply"):
             if west is not None: raise InputError("This saved West revision supports only view and export.")
             if u.query: raise InputError("Send the exact divider move as JSON.")

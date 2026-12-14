@@ -87,8 +87,11 @@ and jambs must fit entirely onto the existing West walk, not its corners.
 Preview itself never alters the project. If you want to keep the West
 split, use **Prepare a West Save**, acknowledge its limits, and approve
 separately to append a revision in the same project. The saved West revision
-offers its own Plan, STEP and GLB for viewing/export only. It cannot be edited
-or restored and does not get the North divider tool, A3, DXF or IFC. Earlier
+offers its own Plan, STEP and GLB. On an eligible saved South-entry West
+split, **Move the West divider** allows one exact whole-millimetre north/south
+move, separately previewed and approved. Both West walk doorways, the
+exterior and the open court stay fixed. Other West edits and restore are
+unavailable; there is no North divider tool, West A3, DXF or IFC. Earlier
 revisions still reopen in History. North and West candidates cannot be
 combined in this profile.
 

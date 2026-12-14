@@ -432,6 +432,7 @@ function setBusy(v){
   syncWestSplit();
   syncOrientedWing();
   syncDividerEdit();
+  syncWestDivider();
   $("inspect-dxf-button").disabled=v;
   syncDxfShellControls();
   syncPdfWidthControls();
@@ -850,7 +851,7 @@ async function refreshHistory(pinnedComparison=null){
     historyList.replaceChildren(...data.revisions.map(row=>{
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
-      const change={import:"Created",opening_center_shift:"Opening moved",door_aperture_add:"Door opening added",window_aperture_add:"Window opening added",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_entry_window_batch:"Entrance moved and window added together",courtyard_court_resize:"Open court resized",courtyard_north_split:"North room split",courtyard_west_split:"West room split",courtyard_room_link_add:"Room-to-room passage added",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
+      const change={import:"Created",opening_center_shift:"Opening moved",door_aperture_add:"Door opening added",window_aperture_add:"Window opening added",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_entry_window_batch:"Entrance moved and window added together",courtyard_court_resize:"Open court resized",courtyard_north_split:"North room split",courtyard_west_split:"West room split",courtyard_west_divider_move:"West divider moved",courtyard_room_link_add:"Room-to-room passage added",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
         partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",layer_lock_update:"Geometry protection changed",courtyard_window_width:"Courtyard aperture width changed",courtyard_interior_screen_add:"Interior screen added",courtyard_interior_passage_move:"Screen passage moved",design_context_update:"Project brief updated",courtyard_restore:"Courtyard geometry restored",courtyard_underlay_add:"Plan reference added",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
@@ -1203,6 +1204,7 @@ async function load(data){
   loadWestSplit(data);
   loadOrientedWing(data);
   loadDividerEdit(data);
+  loadWestDivider();
   if(reset){
     $("project-title").textContent=sourceTitle||"Drawing project";
     azimuth=INITIAL_AZIMUTH;elevation=INITIAL_ELEVATION;manualCamera();$("view-iso").setAttribute("aria-pressed","true");
@@ -2617,7 +2619,7 @@ westForm.addEventListener("submit",async event=>{
         const ack=document.createElement("input");ack.type="checkbox";ack.id="west-split-save-ack";
         const label=document.createElement("label");
         const text=document.createElement("span");
-        text.textContent="I understand: this West split is view/export only. I cannot edit or restore it. Earlier versions only reopen.";
+        text.textContent="I understand: only an eligible South-entry West divider can move once. No other editing or restore. Earlier versions only reopen.";
         label.append(ack,text);
         const save=document.createElement("button");save.type="button";save.id="west-split-apply";save.textContent="Save West split";
         ack.addEventListener("change",syncWestSplit);
@@ -2726,6 +2728,71 @@ wingForm.addEventListener("submit",async event=>{
     showWing(review);wingSay("Preview ready. Nothing was saved.");
   }catch(error){if(current())wingSay(error.message);}
   finally{if(current()){wingPending=false;syncOrientedWing();}}
+});
+const westMove=$("west-divider-edit"), westMoveForm=$("west-divider-form"), westMoveResult=$("west-divider-result"), westMoveStatus=$("west-divider-status");
+let westMoveSerial=0, westMovePending=false;
+function westMoveSay(text){westMoveStatus.textContent=text;westMoveStatus.hidden=!text;}
+function resetWestMove(){westMoveSerial++;westMovePending=false;westMoveResult.replaceChildren();westMoveResult.hidden=true;westMoveSay("");}
+function syncWestDivider(){
+  westMove.hidden=!savedWestSplit()||isHistorical(project)||project.project_features?.west_divider_move!==true;
+  $("west-divider-fields").disabled=busy||westMove.hidden;
+  $("west-divider-preview").disabled=busy||westMovePending||westMove.hidden;
+  for(const el of westMoveResult.querySelectorAll("button"))el.disabled=busy||westMove.hidden;
+}
+function loadWestDivider(){resetWestMove();westMoveForm.reset();westMove.open=false;syncWestDivider();}
+westMoveForm.addEventListener("input",()=>{resetWestMove();syncWestDivider();});
+westMove.addEventListener("toggle",()=>{if(!westMove.open){resetWestMove();syncWestDivider();}});
+westMoveForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(westMove.hidden||busy||westMovePending||!westMove.open)return;
+  resetWestMove();westMovePending=true;syncWestDivider();
+  const active=project,serial=westMoveSerial,dir=$("west-divider-direction").value;
+  const delta=$("west-divider-distance").valueAsNumber*(dir==="north"?1:-1);
+  const operation={type:"courtyard_west_divider_move",base_revision:active.revision,delta_mm:delta};
+  const current=()=>active===project&&westMove.open&&!westMove.hidden&&westMoveSerial===serial;
+  westMoveSay("Checking the measured West divider and fixed door jambs…");
+  try{
+    const offer=await send(route("/west-divider/propose"),{operation});
+    if(!current())return;
+    if(offer.kind!=="west_divider_move_preview"||offer.committed!==false||offer.project_id!==active.id||
+       offer.base_revision!==active.revision||offer.operation?.delta_mm!==delta||!/^[0-9a-f]{64}$/.test(offer.review_token))
+      throw Error("The West divider preview no longer matches this revision.");
+    const make=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e;};
+    const svg=(tag,attrs)=>{const e=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e;};
+    const points=offer.section.paths.flatMap(p=>p.points_mm);
+    const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys),X=Math.max(...xs),Y=Math.max(...ys);
+    const image=svg("svg",{viewBox:[x-400,-Y-400,X-x+800,Y-y+800].join(" "),role:"img","aria-label":"Native plan preview showing the single West divider move.",width:"100%",height:"auto"});
+    const paths=new Map();
+    for(const row of offer.section.paths){
+      const line=row.points_mm.map((p,i)=>(i?"L":"M")+p[0]+" "+(-p[1])).join(" ")+" Z ";
+      paths.set(row.layer,(paths.get(row.layer)||"")+line);
+    }
+    for(const [layer,d] of paths)image.append(svg("path",{d,fill:layer==="room_divider_west_split"?"#0b7455":"#273743","fill-rule":"evenodd","data-west-moving-layer":layer}));
+    const before=active.model.walls.find(w=>w.id==="room_divider_west_split").rect_mm;
+    image.append(svg("rect",{x:before[0],y:-before[3],width:before[2]-before[0],height:before[3]-before[1],fill:"none",stroke:"#4f8172","stroke-width":65,"stroke-dasharray":"200 120"}));
+    const fig=document.createElement("figure");fig.append(image,make("figcaption","Native +1,000 mm cut · green: proposed divider · dashed: current position."));
+    const roomSizes=make("ul","");
+    for(const room of offer.rooms)roomSizes.append(make("li",room.name+": "+(room.area_mm2/1e6).toFixed(4)+" m² clear"));
+    const save=make("button","Save West divider move"),cancel=make("button","Cancel");
+    save.type=cancel.type="button";save.id="west-divider-apply";cancel.id="west-divider-cancel";
+    cancel.addEventListener("click",()=>{resetWestMove();syncWestDivider();westMoveSay("Preview discarded. Nothing was saved.");});
+    save.addEventListener("click",async()=>{
+      if(busy||!current())return;
+      setBusy(true);
+      try{
+        const next=await send(route("/west-divider/apply"),{operation,review_token:offer.review_token});
+        if(!savedWestSplit(next)||next.id!==active.id||next.revision!==active.revision+1)
+          throw Error("Saved West revision could not be confirmed. Reopen the project.");
+        await load(next);status("West divider moved. Both doors, the exterior and court are unchanged.");
+      }catch(error){resetWestMove();westMoveSay(error.message);}
+      finally{setBusy(false);}
+    });
+    westMoveResult.replaceChildren(make("strong","Unsaved West divider move · from R"+offer.base_revision),fig,roomSizes,
+      make("p","Both West walk doors, the exterior and open court stay fixed."),save,cancel);
+    westMoveResult.hidden=false;
+    westMoveSay("Preview ready. Nothing was saved.");
+  }catch(error){if(current())westMoveSay(error.message);}
+  finally{if(current()){westMovePending=false;syncWestDivider();}}
 });
 const dividerEdit=$("five-room-divider"), dividerForm=$("five-room-divider-form");
 const dividerInput=$("five-room-divider-instruction"), dividerResult=$("five-room-divider-result");

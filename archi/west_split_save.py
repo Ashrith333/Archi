@@ -20,6 +20,8 @@ from intake import InputError
 from section_view import cut_section
 
 FORMAT="archi-west-split:v1"
+MOVE_FORMAT="archi-west-divider-move:v1"
+MOVE_OP="courtyard_west_divider_move"
 OP="courtyard_west_split"
 ACK="acknowledge_west_view_export_only"
 SAVED={"format","id","revision","previous","request","model","policy","source","operation","assets"}
@@ -38,7 +40,22 @@ class WestRegistry(Registry):
         data,_=raw(folder,n)
         row=parsed(data)
         if getattr(self,"west",None):
-            raise LineageError("A saved West split is view/export only.")
+            from west_divider_move import operation,shift
+            if (n!=self.west+1 or row.get("format")!=MOVE_FORMAT or set(row)!=(SAVED-{"request"})|{"split"}
+                or row["id"]!=self.pid or not strict_int(row["revision"],n)):
+                raise LineageError("Only one exact West divider move is supported.")
+            prior=self._entries[-1]
+            if (prior.stage!="west" or not matching_ref(row["previous"],n-1,prior.raw)
+                or not matching_ref(row["split"],self.west,prior.raw)
+                or row["policy"]!=prior.doc["policy"] or row["source"]!=prior.doc["source"]):
+                raise LineageError("West move does not preserve the original split digest and rules.")
+            seals(row,ASSETS)
+            try: exact=shift(prior.doc["model"],operation(row["operation"],n-1))
+            except (InputError,ValueError,TypeError,KeyError) as exc:
+                raise LineageError("West move geometry cannot be re-derived.") from exc
+            if json_bytes(exact)!=json_bytes(row["model"]):
+                raise LineageError("Saved West move does not match the checked model.")
+            return Entry(data,SCHEMA,"west-divider-edit",row,row["assets"])
         if row.get("format")!=FORMAT:
             if "format" in row:raise LineageError("Not a West lineage predecessor.")
             return super()._entry(folder,n)
@@ -120,7 +137,7 @@ def preview(root,pid,draft,key,lock):
 
 def apply(root,pid,body,key,lock,*,interrupt=None):
     if type(body) is not dict or body.keys()!={"draft","review_token",ACK} or body[ACK] is not True:
-        raise InputError("Explicitly acknowledge that West can only be viewed and exported, not edited or restored.")
+        raise InputError("Explicitly acknowledge the West profile limits: no general editing or restore.")
     draft,submitted=body["draft"],body["review_token"]
     if type(submitted) is not str or re.fullmatch(r"[a-f0-9]{64}",submitted) is None:
         raise InputError("Review the exact West measurements before saving.")
@@ -186,19 +203,24 @@ class WestReadProject:
     def head(self):
         return self.reader.read(self.latest)
     def summary(self,n):
-        if n!=self.latest or not self.is_native(n):raise LineageError("Not the saved West revision.")
+        if not self.is_native(n):raise LineageError("Not a saved West revision.")
         row=self.reader.read(n)
-        prior=self.reader.read(n-1)
-        model,bodies=derive(prior,row["request"])
-        return {"id":self.pid,"title":prior["title"],"revision":n,"current_revision":n,"latest_revision":n,
+        prior=self.reader.read(self.reader.west-1)
+        original=self.reader.read(self.reader.west)
+        model,bodies=derive(prior,original["request"])
+        if row["format"]==MOVE_FORMAT:
+            model=row["model"];bodies[DIVIDER]=bodies[DIVIDER].translate((0,row["operation"]["delta_mm"],0))
+        may_edit=n==self.latest==self.reader.west and model["input"]["entry_side"]=="south"
+        return {"id":self.pid,"title":prior["title"],"revision":n,"current_revision":self.latest,"latest_revision":self.latest,
                 "lineage_read_only":True,"profile":"saved-west-split","model":model,"operation":row["operation"],
                 "source":row["source"],"policy":row["policy"],
                 "layers":[{"id":k,"label":k.replace("_"," ").title()} for k in bodies],
-                "export_formats":["step","glb","split-plan"],"project_features":{},
-                "warnings":["This saved West split is view/export only. Earlier revisions can be opened but not restored. No editing, IFC, DXF or drawing sets on this revision."],
+                "export_formats":["step","glb","split-plan"],"project_features":{"west_divider_move":True} if may_edit else {},
+                "warnings":["Only one separately reviewed North/South West divider move is available; no other editing, IFC, DXF, drawing sets or restore." if may_edit else
+                            "This West revision is view/export only. Earlier revisions can be opened, not restored."],
                 "checks":{"solids":len(bodies),"volume_mm3":sum(x.Volume() for x in bodies.values())}}
     def archived(self,n,**unused):
-        if not 1<=n<self.latest:raise LineageError("Select an earlier legacy revision.")
+        if not 1<=n<self.reader.west:raise LineageError("Select an earlier legacy revision.")
         return {**self.reader.read(n),"current_revision":self.latest,"lineage_read_only":True},self._stamp(n)
     def archive_asset(self,n,kind):
         self.archived(n)
@@ -216,15 +238,16 @@ class WestReadProject:
             row=self.reader.read(n)
             if chat:
                 op=row["operation"]
-                summary=("Saved two West rooms and their separate West walk openings."
-                         if n==self.latest else operation_summary(op))
+                summary=(("Moved the West divider "+str(abs(op["delta_mm"]))+" mm "+("north" if op["delta_mm"]>0 else "south")+". Both doors stayed fixed.")
+                         if op["type"]==MOVE_OP else "Saved two West rooms and their separate West walk openings."
+                         if op["type"]==OP else operation_summary(op))
                 items.append({"revision":n,"operation":op,"summary":summary})
             else:items.append({"revision":n,"current":n==self.latest,
                                "operation":row["operation"]["type"],"updated_at":self._stamp(n)})
         return {"id":self.pid,"current_revision":self.latest,"complete":True,
                 **({"turns":items} if chat else {"revisions":items[::-1]})}
     def listing(self):
-        prior=self.reader.read(self.latest-1)
+        prior=self.reader.read(self.reader.west-1)
         with _root(self.root) as store,_directory(self.pid,store) as project:
             stamp=raw(project,self.latest)[1]
         return stamp,{"id":self.pid,"title":prior["title"],"current_revision":self.latest,
@@ -240,7 +263,7 @@ def project(root,pid):
             if not pointer.startswith(b"{"):return None
             head,_=committed_reference(folder,pid)
             candidate=parsed(raw(folder,head["revision"])[0])
-            if candidate.get("format")!=FORMAT:return None
+            if candidate.get("format") not in (FORMAT,MOVE_FORMAT):return None
     except (_BadRecord,ProjectIndexError):
         # Optional classifier: let the existing project reader issue its
         # standard missing/invalid-store response before a West record is known.

@@ -51,7 +51,7 @@ class WestSaved(unittest.TestCase):
         self.assertEqual((actual["profile"],actual["revision"]),("saved-west-split",3))
         self.assertEqual(actual["export_formats"],["step","glb","split-plan"])
         self.assertTrue(actual["lineage_read_only"])
-        self.assertFalse(actual["project_features"])
+        self.assertEqual(actual["project_features"],{"west_divider_move":True})
         self.stop(server);self.launch()
         self.assertEqual(self.call(at)["model"],actual["model"])
         self.assertIn((actual["id"],3),[(r["id"],r["current_revision"]) for r in self.call("/api/projects")["projects"]])
