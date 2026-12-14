@@ -9,6 +9,7 @@ from measured_l_plan_dxf import export_plan
 
 HERE=Path(__file__).resolve().parent
 from app import Handler as ArchiHandler, Server, InputError, mesh_data
+from store_lease import writable_store
 
 PREFIX="/measured-l-shell"
 SCHEMA="measured_orthogonal_l_shell_v1"
@@ -189,14 +190,18 @@ def main():
     p.add_argument("--data",type=Path,required=True,help="Absolute path to a separate, owner-controlled L-shell directory.")
     p.add_argument("--port",type=int,default=0)
     opt=p.parse_args()
-    try: measured=isolated_store(opt.data)
-    except (ValueError,OSError) as exc: p.error(str(exc))
-    with Server(("127.0.0.1",opt.port),MeasuredHandler) as server:
-        server.l_data=measured.resolve()
-        server.l_signing_key=secrets.token_bytes(32)
-        server.l_reviews={}
-        server.l_lock=threading.Lock()
-        print(f"http://127.0.0.1:{server.server_port}",flush=True)
-        server.serve_forever()
+    try:
+        with writable_store(opt.data, experimental=True) as leased:
+            measured=isolated_store(leased)
+            with Server(("127.0.0.1",opt.port),MeasuredHandler) as server:
+                server.l_data=measured.resolve()
+                server.l_signing_key=secrets.token_bytes(32)
+                server.l_reviews={}
+                server.l_lock=threading.Lock()
+                print(f"http://127.0.0.1:{server.server_port}",flush=True)
+                server.serve_forever()
+
+    except (ValueError,OSError) as exc:
+        p.error(str(exc))
 
 if __name__=="__main__": main()

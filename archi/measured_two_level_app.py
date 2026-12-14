@@ -20,6 +20,7 @@ from measured_l_app import MeasuredHandler, encoded
 from measured_two_level_geometry import solids, step, readback, MEASURED
 import measured_two_level_ifc as measured_ifc
 from measured_two_level_ifc_review import MAX_BYTES as MAX_IFC, read_for_review, ifc_intake_available
+from store_lease import writable_store
 
 PREFIX = "/two-level-shell"
 SCHEMA = MEASURED["profile"]
@@ -218,14 +219,18 @@ def main():
     p.add_argument("--data",type=Path,required=True)
     p.add_argument("--port",type=int,default=0)
     opts=p.parse_args()
-    try: store=isolated_store(opts.data)
-    except (InputError,ValueError,OSError) as exc: p.error(str(exc))
-    with Server(("127.0.0.1",opts.port),TwoLevelHandler) as server:
-        server.l_data=store
-        server.review_key=secrets.token_bytes(32)
-        server.l_lock=threading.Lock()
-        server.pending={}
-        print(f"http://127.0.0.1:{server.server_port}{PREFIX}/",flush=True)
-        server.serve_forever()
+    try:
+        with writable_store(opts.data, experimental=True) as leased:
+            store=isolated_store(leased)
+            with Server(("127.0.0.1",opts.port),TwoLevelHandler) as server:
+                server.l_data=store
+                server.review_key=secrets.token_bytes(32)
+                server.l_lock=threading.Lock()
+                server.pending={}
+                print(f"http://127.0.0.1:{server.server_port}{PREFIX}/",flush=True)
+                server.serve_forever()
+
+    except (ValueError,OSError) as exc:
+        p.error(str(exc))
 
 if __name__=="__main__":main()

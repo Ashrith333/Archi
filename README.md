@@ -104,9 +104,11 @@ options do not save revisions or change project files.
 On the eligible locked South-entry profile, the **North + West six-room
 preview** reuses both independently reviewed drafts without retyping.
 It checks six distinct rooms, the four real walk openings and the original
-court and perimeter. This combined concept is read-only: no approval,
-revision or export. The single-wing Save routes remain separate. See
-[the six-room preview scope](docs/six_room_north_west_preview.md).
+court and perimeter. Preview itself never saves, approves or exports.
+The default workspace offers only this combined preview. The separately
+opted-in local [six-room Save](docs/six_room_composite_save.md) creates one
+terminal view-and-export-only revision after a distinct approval. The
+single-wing Save routes remain separate. See [the six-room preview scope](docs/six_room_north_west_preview.md).
 
 After reviewing a North split, acknowledge the editing and restore limits, then select
 **Save five-room revision** to append it in the same project. It has a native

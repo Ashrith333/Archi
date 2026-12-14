@@ -59,7 +59,8 @@ function courtScreenRoom(graph,screen){return graph?.rooms?.find(room=>room.id==
 function wallSide(id){return /^outside_(north|east|south|west)$/.exec(id)?.[1];}
 const savedNorthSplit=(view=project)=>view?.profile==="saved-north-split";
 const savedWestSplit=(view=project)=>view?.profile==="saved-west-split";
-const savedSplitView=(view=project)=>savedNorthSplit(view)||savedWestSplit(view);
+const savedSixRoom=(view=project)=>view?.profile==="saved-six-room-composite";
+const savedSplitView=(view=project)=>savedNorthSplit(view)||savedWestSplit(view)||savedSixRoom(view);
 function modelDimensions(m){const d=(m.input||m.source_input)?.dimensions_mm;return d?{length:d.length,depth:d.depth,height:d.wall_height,slab:d.slab}:m;}
 function layerLabel(id){return layerData.find(l=>l.id===id)?.label||(isPartitionLayer(id)?"Partition "+id.slice(10).toUpperCase():
   isFrameLayer(id)?"Timber grid "+id.slice(9).toUpperCase():id);}
@@ -249,14 +250,16 @@ function updateExports(){
   const visible=shownLayers();
   const split=savedSplitView();
   const scoped=!split&&exportScope.value==="visible";
-  const available=project.export_formats||FORMAT_FALLBACK;
+  const offered=project.export_formats||FORMAT_FALLBACK;
+  const available=savedSixRoom()?offered.filter(name=>["step","glb","split-plan"].includes(name)):offered;
   const framed=hasFrames();
   exportScope.disabled=split||!layerData.length;
-  $("export-split-plan").hidden=!split;
-  if(split){
+  const planAvailable=split&&(!savedSixRoom()||available.includes("split-plan"));
+  $("export-split-plan").hidden=!planAvailable;
+  if(planAvailable){
     exportScope.value="all";
     const plan=$("export-split-plan");plan.href=route("/export/split-plan")+"?revision="+project.revision;
-    plan.download=(savedWestSplit()?"archi-west-split-r":"archi-five-room-r")+project.revision+".svg";
+    plan.download=(savedSixRoom()?"archi-six-room-r":savedWestSplit()?"archi-west-split-r":"archi-five-room-r")+project.revision+".svg";
   }
   else $("export-split-plan").removeAttribute("href");
   const splitDXF=$("export-split-plan-dxf");
@@ -283,6 +286,11 @@ function updateExports(){
     let href=route("/export/"+format)+"?revision="+project.revision;
     if(scoped&&!fullOnly)href+="&layers="+visible.map(encodeURIComponent).join(",");
     link.href=href;
+  }
+  if(savedSixRoom()){
+    $("export-details-text").textContent="STEP contains the saved solids. GLB is a viewer mesh. SVG is the saved native +1,000 mm plan.";
+    $("export-scope-note").textContent="Exports always include the entire six-room revision. No drawing sheets.";
+    return;
   }
   if(split){
     $("export-details-text").textContent="STEP contains the exact saved solids. GLB is a triangulated viewer mesh. The SVG shows the saved +1,000 mm plan. Editable DXF is derived from this revision’s sealed STEP, 1:1 in millimetres, not a drawing sheet or DWG."+
@@ -428,6 +436,8 @@ function loadWorkspaceChrome(reset){
 function status(message,error=false){$("status").textContent=message;$("status").dataset.error=error;$("status").dataset.idle="false";}
 function setBusy(v){
   busy=v;$("upload-button").disabled=v;
+  for(const button of document.querySelectorAll("[data-open-revision]"))button.disabled=v;
+  $("return-latest").disabled=v;
   syncNorthSplit();
   syncWestSplit();
   syncSix();
@@ -792,6 +802,7 @@ function setGalleryOpen(open){
 }
 async function openSavedProject(id,revision,title){
   if(busy)return;
+  clearSix();
   clearPdfWidthReview();
   clearUnderlayReview();
   clearSnapshotReview();
@@ -812,6 +823,8 @@ async function openSavedProject(id,revision,title){
 }
 async function showGallery(){
   if(!gallery.hidden){setGalleryOpen(false);return;}
+  if(busy)return;
+  clearSix();
   clearUnderlayReview();
   clearSnapshotReview();
   clearCourtyardRestore();
@@ -861,6 +874,7 @@ async function refreshHistory(pinnedComparison=null){
       sub.dataset.historySummary=row.revision;
       button.append(label,sub);
       button.dataset.openRevision=row.revision;
+      button.disabled=busy;
       if(row.revision===project.revision)button.setAttribute("aria-current","true");
       button.addEventListener("click",()=>openSavedProject(id,row.revision));
       li.append(button);return li;
@@ -1144,7 +1158,7 @@ async function load(data){
   clearCourtyardRestore();
   layerLockSay("");
   courtyardReview=null;
-  const courtyard=Boolean(courtyardGraph(data)), split=savedSplitView(data), lineage=data.lineage_read_only===true;
+  const courtyard=Boolean(courtyardGraph(data)), split=savedSplitView(data), lineage=data.lineage_read_only===true||savedSixRoom(data);
   document.body.toggleAttribute("data-split-lineage",lineage);
   $("compare-cut").hidden=courtyard||lineage;
   $("compare-tools").hidden=lineage;
@@ -1163,7 +1177,7 @@ async function load(data){
   const groupTip=canMoveCourtyardGroup(data)?"Move both windows on one wall together. ":"";
   const roofTip=canApplyRoomRoof(data)?"Add a concept roof over the rooms. ":"";
   const screenTip=canAddCourtScreen(data)?"Add one interior screen inside a named room. ":data.model.interior_screen?.passage?"Move the named screen passage. ":"";
-  $("edit-capability").textContent=split?"Five-room revision. Open Plan or 3D, or choose an earlier revision in History.":lineage?"Archived four-room revision. Plan, 3D and drawing sheets belong to this revision.":courtyard?(courtyardCanEdit(data)?(data.policy?.exterior_locked?
+  $("edit-capability").textContent=savedSixRoom(data)?"Saved six-room revision. View or export the plan and 3D model. No further editing, restore, or drawing sheets.":split?"Five-room revision. Open Plan or 3D, or choose an earlier revision in History.":lineage?"Archived four-room revision. Plan, 3D and drawing sheets belong to this revision.":courtyard?(courtyardCanEdit(data)?(data.policy?.exterior_locked?
     screenTip+"Exterior stays locked. Review interior changes before saving. ":
     apertureTip+frameTip+glazingTip+groupTip+roofTip+screenTip+"You can also move the entrance. Review before saving. "):"")+
     (courtyardHasSheets(data)?"Ask for the drawing set to download sheets for the saved revision.":"Printable sheets aren’t available for this concept."):
@@ -1248,7 +1262,7 @@ async function load(data){
     else if(reset||viewerMode!=="model")switchViewer("plan");
   }else if(viewerMode==="plan")switchViewer("model");
   else if(viewerMode==="sheets")loadSheets(data);
-  status(split?(isHistorical(data)?`Viewing five-room revision ${data.revision} (read-only). Return to the latest revision to check supported edits.`:"Saved five-room revision · exterior and open court unchanged."):isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${editMmFormat.format(op.from_mm)} → ${editMmFormat.format(op.to_mm)} mm. Revision validated.`:
+  status(savedSixRoom(data)?"Saved six-room revision · exterior and open court unchanged. View or export only.":split?(isHistorical(data)?`Viewing five-room revision ${data.revision} (read-only). Return to the latest revision to check supported edits.`:"Saved five-room revision · exterior and open court unchanged."):isHistorical(data)?`Viewing revision ${data.revision} (read-only). Go back to latest to edit.`:op.type==="opening_center_shift"?`${op.opening}: ${editMmFormat.format(op.from_mm)} → ${editMmFormat.format(op.to_mm)} mm. Revision validated.`:
     op.type==="door_aperture_add"?`Saved concept door opening ${op.aperture.id}. Only the ${op.aperture.wall} wall changed.`:
     op.type==="window_aperture_add"?`Saved unfilled window opening ${op.aperture.id}. Only the ${op.aperture.wall} wall changed.`:
     op.type==="courtyard_entry_relocate"?`Entrance moved from ${op.from_side} to ${op.to_side}. Rooms and canopy unchanged.`:
@@ -2067,8 +2081,8 @@ function showGeometryProposal(show){
   $("preview-toggle").hidden=!hasPreview;
   $("preview-toggle").textContent=showProposedGeometry?"Show saved model":"Show proposed model";
   $("preview-toggle").setAttribute("aria-pressed",String(showProposedGeometry));
-  $("view-section").disabled=!project||project.lineage_read_only||hasPreview;
-  $("view-measure").disabled=!project||project.lineage_read_only||hasPreview;
+  $("view-section").disabled=!project||project.lineage_read_only||savedSixRoom()||hasPreview;
+  $("view-measure").disabled=!project||project.lineage_read_only||savedSixRoom()||hasPreview;
   canvas.dataset.previewLayer=showProposedGeometry?preview.layer_id:"";
   canvas.dataset.previewLayers=showProposedGeometry?[...meshList.keys()].join(","):"";
   $("no-layers").hidden=!project||shownLayers().length!==0||showProposedGeometry;
@@ -2357,7 +2371,22 @@ function clearChatProposal(){
 const sixPanel=$("six-room-preview"), sixSubmit=$("six-room-run"), sixResult=$("six-room-result");
 const sixDraftLabel=$("six-room-drafts"), sixStatus=$("six-room-status"), sixClear=$("six-room-clear");
 const sixDrafts={north:null,west:null};
-let sixSerial=0,sixPending=false;
+const sixSave=$("six-room-save-controls"), sixPrepare=$("six-room-prepare"), sixConfirm=$("six-room-confirm"),
+  sixAck=$("six-room-ack"), sixApply=$("six-room-apply"), sixCancel=$("six-room-cancel");
+let sixSerial=0,sixPending=false,sixPreview=null,sixApproval=null,sixAttempt=null;
+const sixApprovalPattern=/^[a-f0-9]{112}$/;
+const sixSaveURL=(id,action)=>`/api/projects/${id}/six-room-save/${action}`;
+function revokeSixApproval(record){
+  return send(sixSaveURL(record.id,"cancel"),{approval:record.approval});
+}
+function sixSaveEligible(){
+  return Boolean(sixPreview&&sixPreview.active===project&&sixAllowed()&&sixPanel.open&&
+    project.project_features?.six_room_save===true&&
+    sixPreview.north===sixDrafts.north&&sixPreview.west===sixDrafts.west&&sixCurrent("north")&&sixCurrent("west"));
+}
+function sixStillActive(record){
+  return sixSaveEligible()&&sixPreview===record.preview&&record.serial===sixSerial;
+}
 function sixSay(message){
   sixStatus.textContent=message;sixStatus.hidden=!message;
 }
@@ -2374,11 +2403,22 @@ function syncSix(){
   sixPanel.hidden=!sixAllowed();
   const a=sixCurrent("north"),b=sixCurrent("west");
   sixDraftLabel.textContent="North: "+(a?"ready":"preview first")+" · West: "+(b?"ready":"preview first");
-  sixSubmit.disabled=sixPanel.hidden||busy||sixPending||!a||!b;
+  sixSubmit.disabled=sixPanel.hidden||busy||sixPending||Boolean(sixAttempt)||!a||!b;
   sixClear.hidden=sixResult.hidden;
+  sixClear.disabled=busy||Boolean(sixAttempt);
+  sixSave.hidden=!sixSaveEligible();
+  sixConfirm.hidden=!sixApproval;
+  sixPrepare.hidden=Boolean(sixApproval);
+  sixPrepare.disabled=sixSave.hidden||busy||Boolean(sixAttempt);
+  sixAck.disabled=sixSave.hidden||busy||Boolean(sixAttempt);
+  sixApply.disabled=sixAck.disabled||!sixAck.checked||!sixApproval;
+  sixCancel.disabled=sixAck.disabled||!sixApproval;
 }
 function resetSixResult(){
-  sixSerial++;sixPending=false;sixResult.hidden=true;sixResult.replaceChildren();sixSay("");
+  const oldApproval=sixApproval;
+  sixSerial++;sixPending=false;sixPreview=null;sixApproval=null;sixAttempt=null;sixAck.checked=false;
+  if(oldApproval&&!oldApproval.applying) revokeSixApproval(oldApproval).catch(()=>{});
+  sixResult.hidden=true;sixResult.replaceChildren();sixSay("");
 }
 function clearSix(side){
   if(side) sixDrafts[side]=null;
@@ -2436,12 +2476,70 @@ sixSubmit.addEventListener("click",async()=>{
       review.revision!==active.revision||review.rooms.length!==6||review.doors.length!==4||
       review.section.scope!=="unsaved_six_room_candidate"||review.section.plane.coordinate_mm!==1000)
       throw Error("The preview no longer matches this saved revision.");
-    showSix(review);sixSay("Both drafts previewed. Nothing was saved.");
+    showSix(review);
+    sixPreview={active,north:sixDrafts.north,west:sixDrafts.west,rooms:review.rooms};
+    sixSay("Both drafts previewed. Nothing was saved.");
   }catch(error){if(current())sixSay(error.message);}
   finally{if(serial===sixSerial){sixPending=false;syncSix();}}
 });
-sixPanel.addEventListener("toggle",()=>{if(!sixPanel.open){resetSixResult();syncSix();}});
+sixPanel.addEventListener("toggle",()=>{
+  if(!sixPanel.open){
+    if(sixApproval?.applying){sixPanel.open=true;return;}
+    resetSixResult();syncSix();
+  }
+});
 sixClear.addEventListener("click",()=>{resetSixResult();syncSix();sixSay("Preview cleared. Nothing was saved.");});
+sixAck.addEventListener("change",syncSix);
+sixPrepare.addEventListener("click",async()=>{
+  if(!sixSaveEligible()||busy||sixAttempt||sixApproval)return;
+  const record={preview:sixPreview,serial:sixSerial,id:project.id};
+  const draft=structuredClone({north:sixPreview.north.draft,west:sixPreview.west.draft});
+  sixAttempt=record;syncSix();sixSay("Preparing a separate Save review…");
+  try{
+    const offer=await send(sixSaveURL(record.id,"prepare"),draft);
+    const approval=typeof offer.approval==="string"&&sixApprovalPattern.test(offer.approval)?offer.approval:null;
+    const valid=approval&&offer.kind==="six_room_signed_review"&&offer.committed===false&&offer.project_id===record.id&&
+      offer.base_revision===record.preview.active.revision&&offer.scope==="terminal_view_export_only"&&
+      Array.isArray(offer.rooms)&&offer.rooms.length===6&&record.preview.rooms.every((room,i)=>
+        room.id===offer.rooms[i]?.id&&room.name===offer.rooms[i]?.name);
+    if(!valid||!sixStillActive(record)){
+      if(approval) revokeSixApproval({...record,approval}).catch(()=>{});
+      if(sixStillActive(record)) throw Error("The Save review did not match this six-room preview.");
+      return;
+    }
+    sixApproval={...record,approval,draft,applying:false};sixAck.checked=false;
+    sixSay("Save prepared. Nothing was saved yet.");
+  }catch(error){if(sixStillActive(record))sixSay(error.message);}
+  finally{if(sixAttempt===record){sixAttempt=null;syncSix();if(sixApproval)sixAck.focus({preventScroll:true});}}
+});
+sixCancel.addEventListener("click",async()=>{
+  const record=sixApproval;
+  if(!record||!sixStillActive(record)||busy||sixAttempt)return;
+  sixApproval=null;sixAttempt=record;sixAck.checked=false;syncSix();
+  try{
+    await revokeSixApproval(record);
+    if(sixStillActive(record))sixSay("Save review canceled. Nothing was saved.");
+  }catch(error){if(sixStillActive(record))sixSay("Save was not sent. Could not confirm cancellation: "+error.message);}
+  finally{if(sixAttempt===record){sixAttempt=null;syncSix();sixPrepare.focus({preventScroll:true});}}
+});
+sixApply.addEventListener("click",async()=>{
+  const record=sixApproval;
+  if(!record||!sixStillActive(record)||busy||sixAttempt||!sixAck.checked)return;
+  record.applying=true;sixAttempt=record;
+  setBusy(true);syncSix();sixSay("Saving this reviewed six-room revision…");
+  try{
+    const next=await send(sixSaveURL(record.id,"apply"),{
+      draft:record.draft,approval:record.approval,acknowledge_composite_view_export_only:true
+    });
+    if(!savedSixRoom(next)||next.id!==record.id||next.revision!==record.preview.active.revision+1)
+      throw Error("The saved revision could not be verified.");
+    if(project===record.preview.active)await load(next);
+  }catch(error){
+    if(project===record.preview.active){
+      resetSixResult();sixSay(error.message+" Reopen this project in History before trying again.");
+    }
+  }finally{if(sixAttempt===record)sixAttempt=null;setBusy(false);syncSix();}
+});
 
 const northSplit=$("north-split"), northSplitForm=$("north-split-form");
 const northSplitStatus=$("north-split-status"), northSplitResult=$("north-split-result");
@@ -3377,6 +3475,10 @@ function chatSay(message,error=false){
 async function refreshChat(view){
   const token=++chatSerial, list=$("chat-turns"), context=$("chat-context");
   list.replaceChildren();list.hidden=true;context.textContent="";
+  if(savedSixRoom(view)){
+    context.textContent="Use History to view earlier revisions.";
+    return;
+  }
   if(isHistorical(view)){
     context.textContent="This version is read-only. Return to latest to continue the chat.";
     return;
@@ -3959,8 +4061,8 @@ function switchViewer(which,inspectorChange=true){
     document.body.dataset.planReady="true";
     if(split){
       $("saved-split-plan-image").src=route("/export/split-plan")+"?revision="+project.revision;
-      $("saved-split-plan-title").textContent=(savedWestSplit()?"West split plan":"Five-room plan")+" · revision "+project.revision;
-      $("saved-split-plan-rooms").textContent=project.model.rooms.slice(-2).map(room=>room.name).join(" and ")+
+      $("saved-split-plan-title").textContent=(savedSixRoom()?"Six-room plan":savedWestSplit()?"West split plan":"Five-room plan")+" · revision "+project.revision;
+      $("saved-split-plan-rooms").textContent=savedSixRoom()?(project.model.rooms||[]).map(room=>room.name).join(" · "):project.model.rooms.slice(-2).map(room=>room.name).join(" and ")+
         " each open onto the "+(savedWestSplit()?"West":"North")+" covered walk.";
     }else paintCourtyardPlan();
   }else{delete document.body.dataset.planReady;}

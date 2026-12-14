@@ -223,12 +223,21 @@
       </details>
             <details id="six-room-preview" class="exact-edit-panel" hidden>
         <summary>Preview six rooms: North + West</summary>
-        <p class="subtle">Preview the measured North and West drafts above first. This combines them into one unsaved plan. No save or export.</p>
+        <p class="subtle">Preview the measured North and West drafts above first. This combines them into one unsaved plan. Preview does not save or export.</p>
         <p id="six-room-drafts" class="subtle" aria-live="polite"></p>
         <button id="six-room-run" type="button">Preview both drafts</button>
         <button id="six-room-clear" type="button" hidden>Clear combined preview</button>
         <p id="six-room-status" class="subtle" role="status" aria-live="polite" hidden></p>
         <div id="six-room-result" hidden></div>
+        <div id="six-room-save-controls" hidden>
+          <button id="six-room-prepare" type="button">Prepare six-room Save</button>
+          <div id="six-room-confirm" hidden>
+            <p>This creates one new revision. The six-room revision is for viewing and exporting only. No further editing, restore, or drawing sheets.</p>
+            <label for="six-room-ack"><input id="six-room-ack" type="checkbox"> I understand these limits and want to save this exact six-room plan.</label>
+            <button id="six-room-apply" type="button" disabled>Save six-room revision</button>
+            <button id="six-room-cancel" type="button">Cancel Save review</button>
+          </div>
+        </div>
       </details>
       <details id="oriented-wing" class="exact-edit-panel" hidden>
         <summary>Review an East or South room split</summary>

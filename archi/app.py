@@ -54,6 +54,9 @@ from dxf_export import write_dxf_plan, write_dxf_exchange
 from section_dxf import write_a302
 from ifc_import import ifc_intake_available, read_ifc
 from project_library import IFC_PARTITION_MAP_KEYS, list_projects, project_chat, project_history, read_project_revision, read_project_asset
+from store_lease import writable_store
+import composite_authority as six_authority
+import composite_access as six_access
 
 try:
     import ifc_export
@@ -65,6 +68,11 @@ except ModuleNotFoundError as exc:
 LIMIT=12*1024*1024
 APP=Path(__file__).resolve().parent
 LOCK=threading.RLock()
+# Stable striped per-project serialization includes ordinary legacy routes and
+# any new composite publication. No external process shares the writable store.
+PROJECT_REQUEST_LOCKS=tuple(threading.RLock() for _ in range(64))
+SIX_SAVE_ENABLED=False
+SIX_SAVE_APPROVALS=six_authority.Leases()
 # An uncommitted proposal lasts for this service process only. Committed
 # context is independent of this secret and survives an app restart.
 CHAT_SIGNING_KEY=secrets.token_bytes(32)
@@ -220,6 +228,9 @@ def capabilities(revision):
         west=west_review_capability(revision)
         if west:
             response["project_features"]["west_split_review"]=west
+        if (SIX_SAVE_ENABLED and split and west and model["input"].get("entry_side")=="south"
+            and not revision.get("lineage_read_only")):
+            response["project_features"]["six_room_save"]=True
         from oriented_wing_review import capability as wing_review_capability
         wing_review=wing_review_capability(revision)
         if wing_review:
@@ -874,7 +885,8 @@ def chat_geometry_preview(base, candidate, operation, revision):
 
 
 class Server(ThreadingHTTPServer):
-    daemon_threads=True
+    # Drain live handlers before the launcher can release its store lease.
+    daemon_threads=False
 
 class Handler(BaseHTTPRequestHandler):
     def send_bytes(self,data,ctype,status=200,headers=None):
@@ -1815,7 +1827,10 @@ class Handler(BaseHTTPRequestHandler):
         if method=="GET" and u.path=="/api/projects":
             self.no_get_body()
             if u.query: raise InputError("Project listing does not accept query options.")
-            self.json(north_split_store.list_projects(self.server.data,local_authority=lambda root,pid:west_split_save.project(root,pid) or five_room_followon_store.project(root,pid))); return
+            with LOCK:
+                rows=north_split_store.list_projects(self.server.data,local_authority=lambda root,pid:
+                    six_access.open_access(root,pid) or west_split_save.project(root,pid) or five_room_followon_store.project(root,pid))
+            self.json(rows); return
         if method=="POST" and self.headers.get("Origin") not in (None,f"http://{self.headers.get('Host')}"):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
         if method=="POST" and u.path=="/api/dxf-inspection":
@@ -1853,11 +1868,34 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|six-room-preview|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|six-room-preview|six-room-save/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
-        west=west_split_save.project(self.server.data,pid)
+        with LOCK:
+            composite=six_access.open_access(self.server.data,pid)
+        if method=="POST" and action and action.startswith("six-room-save/"):
+            if not SIX_SAVE_ENABLED:raise FileNotFoundError("Composite Save is disabled.")
+            if composite is not None:raise InputError("That project is read-only. Reopen the latest committed revision.")
+            if u.query:raise InputError("Submit only the reviewed six-room JSON approval.")
+            body=self.get_json(unique_keys=True,limit=8192)
+            if action.endswith("/prepare"):
+                self.json(six_authority.prepare(self.server.data,pid,body,LOCK,SIX_SAVE_APPROVALS));return
+            if action.endswith("/cancel"):
+                if type(body) is not dict or set(body)!={"approval"}:raise InputError("Choose the exact pending review to cancel.")
+                self.json(six_authority.cancel(pid,body["approval"],LOCK,SIX_SAVE_APPROVALS));return
+            n=six_authority.apply(self.server.data,pid,body,LOCK,SIX_SAVE_APPROVALS)
+            try:
+                with LOCK:
+                    saved=six_access.open_access(self.server.data,pid)
+                    if saved is None or not saved.is_native(n):raise six_authority.CommitOutcomeUnknown("Reopen the saved project to verify the new revision.")
+                    result=saved.summary(n)
+            except (OSError,ValueError,KeyError,TypeError) as exc:
+                raise six_authority.CommitOutcomeUnknown("The save pointer advanced, but the new view could not be confirmed. Reopen this project.") from exc
+            self.json(result,201);return
+        if method!="GET" and composite is not None:
+            raise InputError("This measured six-room branch is read-only. Edits and restore are unavailable.")
+        west=None if composite is not None else west_split_save.project(self.server.data,pid)
         if method=="POST" and action in ("west-divider/propose","west-divider/apply"):
             if west is None: raise InputError("Select the current saved West split.")
             if u.query: raise InputError("Submit this measured move as JSON.")
@@ -1900,9 +1938,10 @@ class Handler(BaseHTTPRequestHandler):
             saved=west_split_save.project(self.server.data,pid)
             if saved is None or saved.latest!=n: raise FileNotFoundError("Saved West revision unavailable.")
             self.json(saved.summary(n),201);return
-        local=west or five_room_followon_store.project(self.server.data,pid)
+        local=composite or west or five_room_followon_store.project(self.server.data,pid)
         split=local or north_split_store.split_project(self.server.data,pid)
         if action in ("export/split-plan-dxf","export/split-plan-a3"):
+            if composite is not None:raise InputError("The six-room revision has no derived A3 or DXF export.")
             if west is not None: raise InputError("This saved West revision has no A3 or DXF export.")
             if method!="GET" or split is None: raise FileNotFoundError("Saved five-room plan DXF unavailable.")
             self.no_get_body()
@@ -1939,9 +1978,14 @@ class Handler(BaseHTTPRequestHandler):
                 requested=open_revision_query(u.query)
                 n=split.latest if requested is None else requested
                 if local is not None and local.is_native(n):
-                    self.json(local.summary(n));return
+                    if composite is not None:
+                        with LOCK: result=composite.summary(n)
+                    else:
+                        result=local.summary(n)
+                    self.json(result);return
                 if n==split.latest:
-                    self.json(split.summary());return
+                    self.json(capabilities(split.summary()) if composite is not None and composite.pending else split.summary())
+                    return
                 split.head()
                 self.json(capabilities(split.archived(requested)[0]));return
             if action.startswith("export/") and action!="export/archi-snapshot":
@@ -2275,7 +2319,14 @@ class Handler(BaseHTTPRequestHandler):
         host=self.headers.get("Host","").rsplit(":",1)[0]
         if host not in ("localhost","127.0.0.1","[::1]"):
             self.json({"error":"Use the loopback URL."},403); return
-        try: self.dispatch(method)
+        try:
+            scoped=re.match(r"^/api/projects/([0-9a-f]{32})(?:/|$)",urlsplit(self.path).path)
+            if scoped:
+                lane=int(scoped[1][:6],16)%len(PROJECT_REQUEST_LOCKS)
+                with PROJECT_REQUEST_LOCKS[lane]:
+                    self.dispatch(method)
+            else:self.dispatch(method)
+        except six_authority.CommitOutcomeUnknown as exc: self.json({"error":str(exc)},409)
         except (north_split_store._BadRecord,five_room_followon_store.LineageError): self.json({"error":"Saved revision is unavailable."},404)
         except InputError as exc: self.json({"error":str(exc)},422)
         except FileNotFoundError: self.json({"error":"Resource not found."},404)
@@ -2287,16 +2338,25 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self): self.handle_request("POST")
 
 def main():
+    global SIX_SAVE_ENABLED
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--host",choices=["127.0.0.1","localhost"],default="127.0.0.1")
     p.add_argument("--port",type=int,default=8765)
     p.add_argument("--data",type=Path,default=APP/"data")
+    p.add_argument("--enable-measured-composite-save",action="store_true",
+                   help="Enable the private measured six-room Save; loopback only.")
     args=p.parse_args()
-    args.data.mkdir(mode=0o700,parents=True,exist_ok=True)
-    with Server((args.host,args.port),Handler) as server:
-        server.data=args.data.resolve()
-        print(f"Studio CAD at http://{args.host}:{server.server_port}",flush=True)
-        server.serve_forever()
+    SIX_SAVE_ENABLED=args.enable_measured_composite_save
+    try:
+        with writable_store(args.data, parents=True) as store:
+            six_access.recover_at_start(store)
+            with Server((args.host,args.port),Handler) as server:
+                server.data=store
+                print(f"Studio CAD at http://{args.host}:{server.server_port}",flush=True)
+                server.serve_forever()
+
+    except (ValueError,OSError) as exc:
+        p.error(str(exc))
 
 if __name__=="__main__":
     main()

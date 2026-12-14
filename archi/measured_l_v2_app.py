@@ -21,6 +21,7 @@ from measured_l_v2_store import Archive, bundle, unpack, hash_bytes
 import measured_u_v2_routes as patio
 from revision_diff import compare_revisions
 from revision_section import compare_sections
+from store_lease import writable_store
 
 SCHEMA="measured_l_v2_partition"
 PID=re.compile(r"[0-9a-f]{32}",re.ASCII)
@@ -312,22 +313,24 @@ def main():
     parser.add_argument("--port",type=int,default=0)
     args=parser.parse_args()
     try:
-        archive=Archive(args.data)
-    except (ValueError,OSError) as e:
-        parser.error(str(e))
-    try:
-        with Server(("127.0.0.1",args.port),V2Handler) as server:
-            server.l_archive=archive
-            server.l_signing_key=secrets.token_bytes(32)
-            server.l_reviews={}
-            server.l_edit_reviews={}
-            server.l_u_reviews={}
-            server.l_u_partition_reviews={}
-            server.l_lock=threading.Lock()
-            print(f"http://127.0.0.1:{server.server_port}",flush=True)
-            server.serve_forever()
-    finally:
-        archive.close()
+        with writable_store(args.data, experimental=True, shared=True) as leased:
+            archive=Archive(leased)
+            try:
+                with Server(("127.0.0.1",args.port),V2Handler) as server:
+                    server.l_archive=archive
+                    server.l_signing_key=secrets.token_bytes(32)
+                    server.l_reviews={}
+                    server.l_edit_reviews={}
+                    server.l_u_reviews={}
+                    server.l_u_partition_reviews={}
+                    server.l_lock=threading.Lock()
+                    print(f"http://127.0.0.1:{server.server_port}",flush=True)
+                    server.serve_forever()
+            finally:
+                archive.close()
 
+
+    except (ValueError,OSError) as exc:
+        parser.error(str(exc))
 
 if __name__=="__main__": main()
