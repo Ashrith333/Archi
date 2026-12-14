@@ -449,8 +449,96 @@ function loadWorkspaceChrome(reset){
   }
 }
 function status(message,error=false){$("status").textContent=message;$("status").dataset.error=error;$("status").dataset.idle="false";}
+let lockedLayoutEpoch=0;
+const layoutForm=$("locked-layout-form");
+function discardLayout(){
+  lockedLayoutEpoch++;
+  $("layout-status").textContent="";
+  $("layout-options").replaceChildren();
+  $("layout-run").disabled=false;
+}
+function describeLayout(){
+  const m=project?.model,entry=m?.openings?.find(o=>o.id===layoutForm.elements.entry.value);
+  if(!entry)return;
+  const h=["north","south"].includes(entry.wall);
+  const span=(h?m.length:m.depth)-2*m.thickness,run=(h?m.depth:m.length)-2*m.thickness;
+  $("layout-length").textContent="Both rooms span "+span+" mm. Depth A + divider + depth B must total "+run+" mm.";
+}
+function setupLockedLayout(data){
+  discardLayout();
+  const panel=$("locked-layout"),cap=data.project_features?.locked_layout_preview;
+  panel.open=false;
+  layoutForm.reset();
+  layoutForm.elements.entry.replaceChildren();
+  panel.hidden=!cap||isHistorical(data);
+  if(panel.hidden)return;
+  for(const id of cap.entries){
+    const o=data.model.openings.find(row=>row.id===id);
+    layoutForm.elements.entry.add(new Option(id+" · "+o.wall+" · "+o.width+" × "+o.height+" mm",id));
+  }
+  describeLayout();
+}
+function layoutCard(row,number,model){
+  const card=document.createElement("figure"),label=document.createElement("figcaption");
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  const L=model.length,D=model.depth;
+  svg.setAttribute("viewBox","0 0 "+L+" "+D);
+  function add(tag,attrs){
+    const node=document.createElementNS(svg.namespaceURI,tag);
+    for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);
+    svg.append(node);
+    return node;
+  }
+  const [x,y,,X,Y]=row.clear_prism_xyzXYZ_mm;
+  add("rect",{x,y:D-Y,width:X-x,height:Y-y,fill:"#bce9dd"});
+  for(const points of row.outlines){
+    add("polygon",{points:points.map(([u,v])=>u+","+(D-v)).join(" "),fill:"#223b51"});
+  }
+  const notes=[];
+  row.entry_order.forEach((id,i)=>{
+    const [a,b,w,h]=row.room_rects_xywh_mm[id];
+    const mark=i+1;
+    add("text",{x:a+w/2,y:D-b-h/2,"text-anchor":"middle","dominant-baseline":"central",
+      "font-size":Math.min(.07*Math.max(L,D),w*.65,h*.65),fill:"#102d44"}).textContent=mark;
+    notes.push(mark+". "+id+" ("+w+" × "+h+")");
+  });
+  label.textContent="Option "+number+" · "+notes.join(" → ");
+  svg.setAttribute("role","img");svg.setAttribute("aria-label",label.textContent);
+  card.append(label,svg);
+  return card;
+}
+layoutForm.addEventListener("input",()=>{discardLayout();describeLayout();});
+layoutForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const saved=project,cap=saved?.project_features?.locked_layout_preview;
+  if(!cap||busy||isHistorical(saved))return;
+  discardLayout();
+  const token=lockedLayoutEpoch, data={revision:saved.revision,fingerprint:cap.fingerprint};
+  for(const [k,v] of new FormData(layoutForm))data[k]=["first","second","entry"].includes(k)?v:Number(v);
+  const msg=$("layout-status"),area=$("layout-options");
+  msg.textContent="Checking both orders against the saved shell…";
+  $("layout-run").disabled=true;
+  try{
+    const result=await send(route("/locked-layout-preview"),data);
+    if(token!==lockedLayoutEpoch||saved!==project)return;
+    if(result.id!==saved.id||result.revision!==saved.revision||result.fingerprint!==cap.fingerprint||
+       result.committed!==false||result.native_verified!==true||result.entry!==data.entry)throw Error("Reopen the current revision.");
+    msg.textContent="Preview only · revision "+saved.revision+" · cut at 1,000 mm. Green: "+data.path_width+" × "+data.path_height+" mm clear route from "+data.entry+" through D9001. No changes saved.";
+    result.options.forEach((row,i)=>area.append(layoutCard(row,i+1,saved.model)));
+    for(const blocked of result.refused){
+      const note=document.createElement("p");
+      note.textContent=blocked.entry_order.join(" → ")+": "+blocked.reason+".";
+      area.append(note);
+    }
+    area.firstElementChild?.scrollIntoView({block:"nearest"});
+  }catch(error){
+    if(token===lockedLayoutEpoch){area.replaceChildren();msg.textContent=error.message;}
+  }finally{if(token===lockedLayoutEpoch)$("layout-run").disabled=false;}
+});
+
 function setBusy(v){
   busy=v;$("upload-button").disabled=v;
+  if(v)discardLayout();
   $("protect-import").disabled=v||Boolean(pdfWidthReview);
   for(const button of document.querySelectorAll("[data-open-revision]"))button.disabled=v;
   $("return-latest").disabled=v;
@@ -1171,6 +1259,7 @@ async function load(data){
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
   if(reset)orthogonalProject=null;
   project=data;
+  setupLockedLayout(data);
   resetNorthMove();
   resetPickedInterior();
   clearUnderlayReview(false);
@@ -1589,6 +1678,10 @@ $("dxf-shell-create").addEventListener("click",async()=>{
 const dxfInspectionSource=()=>$("pdf-file").files[0];
 function clearDxfInspection(){
   inspectionSerial++;
+  $("measured-l-hint").hidden=true;
+  $("measured-l-fingerprint").textContent="";
+  $("measured-l-instructions").hidden=true;
+  $("measured-l-instructions").open=false;
   clearDxfShell();
   $("inspect-dxf-panel").hidden=true;
   $("inspect-dxf-preview").hidden=true;
@@ -1601,6 +1694,45 @@ function clearDxfInspection(){
   $("inspect-dxf-status").textContent="";
   $("inspect-dxf-status").dataset.error="false";
   $("inspect-dxf-button").hidden=!/\.dxf$/i.test(dxfInspectionSource()?.name||"");
+}
+// Preview only: never use floating point linework to authorize a measured import.
+function looksLikeMeasuredLPair(data){
+  if(data.primitives.length!==2||data.layers.some(layer=>layer.source_off||layer.source_frozen))return false;
+  function shape({kind,closed,points:p}){
+    if(kind!=="LWPOLYLINE"||!closed||p.length!==6||!p.every(([x,y])=>Number.isSafeInteger(x)&&Number.isSafeInteger(y)))return null;
+    const xs=[...new Set(p.map(q=>q[0]))].sort((a,b)=>a-b);
+    const ys=[...new Set(p.map(q=>q[1]))].sort((a,b)=>a-b);
+    if(xs.length!==3||ys.length!==3)return null;
+    const cells=p.map(([x,y])=>3*xs.indexOf(x)+ys.indexOf(y));
+    if(new Set(cells).size!==6||!cells.includes(4))return null;
+    // The six occupied vertices omit one bounding corner and the two midpoints opposite it.
+    const missing=[0,2,6,8].filter(c=>!cells.includes(c));
+    if(missing.length!==1||cells.includes(missing[0]<3?7:1)||cells.includes(missing[0]%3?3:5))return null;
+    const edges=p.map(([x,y],i)=>{
+      const [a,b]=p[(i+1)%6];
+      return x===a?1:y===b?2:0;
+    });
+    if(edges.some((v,i)=>!v||v===edges[(i+1)%6]))return null;
+    return {corner:missing[0],xs,ys};
+  }
+  const [a,b]=data.primitives.map(shape);
+  if(!a||!b||a.corner!==b.corner)return false;
+  const [outer,inner]=a.xs[0]<b.xs[0]?[a,b]:[b,a];
+  const t=inner.xs[0]-outer.xs[0];
+  return t>0&&outer.xs[2]-inner.xs[2]===t&&inner.ys[0]-outer.ys[0]===t&&outer.ys[2]-inner.ys[2]===t&&
+    inner.xs[1]-outer.xs[1]===(a.corner<3?t:-t)&&inner.ys[1]-outer.ys[1]===(a.corner%3?-t:t);
+}
+async function showMeasuredLHint(data,file,current){
+  if(!looksLikeMeasuredLPair(data))return;
+  let digest="";
+  try{
+    const hash=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());
+    digest=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("").match(/.{8}/g).join(" ");
+  }catch{/* The inspection still works when browser hashing is unavailable. */}
+  if(!current())return;
+  $("measured-l-fingerprint").textContent=digest?"File SHA-256: "+digest:"File check unavailable. Inspect again before continuing.";
+  $("measured-l-instructions").hidden=!digest;
+  $("measured-l-hint").hidden=false;
 }
 function renderDxfInspection(data){
   const svg=$("inspect-dxf-preview"),layers=$("inspect-dxf-layers");
@@ -1686,7 +1818,10 @@ $("inspect-dxf-button").addEventListener("click",async()=>{
   setBusy(true);
   try{
     const data=await request("/api/dxf-inspection",{method:"POST",headers:{"Content-Type":"application/dxf"},body:file});
-    if(current())renderDxfInspection(data);
+    if(current()){
+      renderDxfInspection(data);
+      await showMeasuredLHint(data,file,current);
+    }
   }catch(error){
     if(current()){
       $("inspect-dxf-status").textContent=error.message;

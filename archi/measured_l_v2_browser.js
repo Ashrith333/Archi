@@ -162,6 +162,8 @@ el("dxf-inspect").onclick=()=>{
         select.append(new Option(`#${row.index} · ${row.layer} · ${Math.max(...xs)-Math.min(...xs)} × ${Math.max(...ys)-Math.min(...ys)} mm`,String(row.index)));
       }
     }
+    if(!/^[a-f0-9]{64}$/.test(r.source_sha256))throw Error("File check unavailable. Inspect the drawing again.");
+    el("dxf-status").textContent+=" · File SHA-256: "+r.source_sha256.match(/.{8}/g).join(" ");
     inspectedFile=file;inspectedDigest=r.source_sha256;
     el("dxf-form").hidden=false;
     say("Choose the outer and inner contour, then review. Nothing was saved.");

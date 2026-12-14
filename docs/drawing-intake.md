@@ -148,3 +148,18 @@ is not permission to infer measurements.
 including refusal of an exterior change, addition of an interior partition,
 and a fresh read of the saved geometry. It does not test arbitrary real
 villa plans, structural suitability or airflow.
+
+### When inspection suggests an L-shaped shell
+On a supported DXF with two visible matching six-corner outlines, the
+main **Inspect DXF** view can show a measured-L hint. The hint does not
+confirm that either contour is the outside boundary or build a model.
+It is not a general DXF or DWG importer.
+
+Open the separate measured L-v2 workspace as described in its
+[local runbook](measured-l-v2-experimental.md). Choose the original DXF
+yourself, run its inspection, and compare the complete SHA-256 fingerprint
+with the main inspection. Only proceed if they match and the outlines
+are the ones you intended. Choose the outer and inner contours explicitly.
+Nothing is preselected or sent automatically between workspaces. Either
+workspace can still refuse hidden, unmeasured, invalid or unsupported
+drawing data. This is not a cross-workspace project migration.

@@ -60,6 +60,16 @@
           <p id="inspect-dxf-size" hidden></p>
           <ul id="inspect-dxf-layers" class="inspect-dxf-layers" aria-label="Drawing layers"></ul>
           <p id="inspect-dxf-detail" class="subtle" hidden>Preview colors identify layers, not CAD styles. Extents include all inspected layers.</p>
+          <section id="measured-l-hint" hidden aria-labelledby="measured-l-title">
+            <strong id="measured-l-title">Two possible L outlines</strong>
+            <p class="subtle">Preview only. This rectangular shell tool cannot build these outlines. No model was saved or sent to another workspace.</p>
+            <p class="subtle" id="measured-l-fingerprint"></p>
+            <details id="measured-l-instructions" hidden>
+              <summary>How to review a synthetic DXF locally</summary>
+              <p class="subtle">Use only synthetic test drawings. In the separate local Measured L archive (v2), open “Pick contours from an original DXF”. Select the same file and choose “Inspect drawing”. Stop if the SHA-256 differs.</p>
+              <p class="subtle">Select outer and inner contours yourself. Enter measured wall height and slab thickness in whole mm, then review. The archive checks the original coordinates and uniform inset. A new project there has a fixed shell and supports one freestanding partition. No openings are inferred.</p>
+            </details>
+          </section>
           <details id="dxf-shell-controls" hidden>
             <summary>Review shell from two contours</summary>
             <p class="subtle">Choose the two wall-face outlines yourself. Outer is blue, inner is dashed orange. Only those outlines will be used. The new shell has solid walls and a slab, with no openings or inferred interior.</p>
@@ -186,6 +196,31 @@
         <textarea id="instruction" rows="3" maxlength="200" placeholder="Ask to make a change…" required disabled></textarea>
         <div class="composer-tools"><small id="composer-example">Try “Move D01 300 mm east” or “Apply timber grid to W01”</small><button class="primary" id="plan-edit" type="submit" aria-label="Preview instruction" disabled>Preview</button></div>
       </form>
+      <details id="locked-layout" class="exact-edit-panel" hidden>
+        <summary>Compare two-room layouts</summary>
+        <p class="subtle">Preview only · full-width rooms, one divider and a straight route. Measurements in mm.</p>
+        <form id="locked-layout-form">
+          <label>Existing entrance<select name="entry" required></select></label>
+          <p class="subtle" id="layout-length"></p>
+          <div class="six-suggest-grid">
+            <label>Room A · short ID<input name="first" pattern="[A-Za-z][A-Za-z0-9_\-]{0,31}" maxlength="32" required placeholder="Living"></label>
+            <label>Room B · short ID<input name="second" pattern="[A-Za-z][A-Za-z0-9_\-]{0,31}" maxlength="32" required placeholder="Studio"></label>
+            <label>Depth A<input name="first_depth" type="number" min="1" max="100000" required></label>
+            <label>Depth B<input name="second_depth" type="number" min="1" max="100000" required></label>
+            <label>Divider thickness<input name="thickness" type="number" min="1" max="100000" required></label>
+          </div>
+          <p class="subtle">D9001 · opening aligned with the entrance</p>
+          <div class="six-suggest-grid">
+            <label>Opening width<input name="door_width" type="number" min="1" max="100000" required></label>
+            <label>Opening height<input name="door_height" type="number" min="1001" max="100000" required></label>
+            <label>Route width<input name="path_width" type="number" min="1" max="100000" required></label>
+            <label>Route height<input name="path_height" type="number" min="1" max="100000" required></label>
+          </div>
+          <button class="primary" type="submit" id="layout-run">Compare room order</button>
+        </form>
+        <p class="subtle" id="layout-status" role="status" aria-live="polite"></p>
+        <div id="layout-options"></div>
+      </details>
       <details id="six-room-suggestion" class="exact-edit-panel" hidden>
         <summary>Suggest a balanced six-room layout</summary>
         <p class="subtle">Balance clear room area within the North and West wings. Enter four room labels and the same divider and doorway dimensions for both wings.</p>

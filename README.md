@@ -166,7 +166,7 @@ See [exact section viewing](docs/sections.md), [workspace design and handoff](do
 [verification and build choices](docs/engineering-baseline.md), [written brief](docs/written-brief.md), [exact measurements](docs/measurements.md), [saved projects and history](docs/project-history.md), [revision comparison](docs/revision-comparison.md), and
 [public release gates](docs/release-gates.md).
 
-For a local walkthrough, see [the simpler workspace acceptance scenarios](docs/simpler_workspace_acceptance.md). See also [working on a measured villa](docs/integrated_villa_workflow.md).
+For a local walkthrough, see [the simpler workspace acceptance scenarios](docs/simpler_workspace_acceptance.md). See also [working on a measured villa](docs/integrated_villa_workflow.md). For a matching locked rectangular concept, an opt-in [two-room layout preview](docs/locked-layout-preview.md) compares measured alternatives without saving. [DXF intake guidance](docs/drawing-intake.md) explains how to recognize an L-shaped drawing and manually select the same file in the separate measured workspace.
 
 ### Optional local measured workspaces
 
