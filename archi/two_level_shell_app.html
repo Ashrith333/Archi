@@ -16,8 +16,8 @@
 <label>Upper wall height (mm)<input name="wall1" type="number" min="2100" max="4000" step="1" required></label>
 </fieldset>
 <button type="submit">Review measurements</button><button id="example" type="button">Try synthetic example</button></form>
-<p id="status" role="status"></p>
-<section id="preview" hidden><h2>Level elevation preview</h2><p id="footprint"></p>
+<p id="status" role="status" tabindex="-1"></p>
+<section id="preview" hidden><h2 id="preview-heading" tabindex="-1">Level elevation preview</h2><p id="footprint"></p>
 <p id="review-source" hidden></p><div class="preview-columns"><figure class="level-preview">
   <svg id="elevation" viewBox="0 0 520 288" role="img" aria-labelledby="elevation-title">
     <title id="elevation-title">Front elevation preview with lower and upper walls and slabs</title>

@@ -50,6 +50,7 @@
 <div class="view-modes" role="group" aria-label="Saved revisions">
 <button id="show-r1" type="button" aria-pressed="false">Revision 1</button>
 <button id="show-r2" type="button" aria-pressed="false" hidden>Revision 2</button>
+<button id="show-r3" type="button" aria-pressed="false" hidden>Revision 3</button>
 <button id="show-latest" type="button">Latest</button>
 </div>
 </details>
@@ -67,8 +68,14 @@
 </div>
 <button type="submit" id="partition-review">Preview partition</button>
 </form>
+<form id="move-form" hidden>
+<h3>Move the same partition</h3>
+<p id="move-hint"></p>
+<label>New centerline (whole mm)<input id="move-center" type="number" min="1" max="100000" step="1" required></label>
+<button type="submit" id="move-review">Preview partition move</button>
+</form>
 <div id="partition-confirm" hidden>
-<p>Amber shows the proposed solid. Only Save adds revision 2.</p>
+<p id="commit-hint"></p>
 <button type="button" id="partition-save">Save partition</button>
 <button type="button" id="partition-cancel">Cancel partition preview</button>
 </div>

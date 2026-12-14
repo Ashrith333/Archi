@@ -71,14 +71,15 @@ function show(record,fromIfc=false){
   ifcLink.hidden=!(record.id && record.capabilities?.ifc===true);
   if(!ifcLink.hidden) ifcLink.href=prefix+"/p/"+record.id+"/ifc";
 }
-function clear(){generation++; pending=null; output.hidden=true; state.textContent="";}
+function clear(){generation++; pending=null; output.hidden=true; f.hidden=false; state.textContent="";}
+function ifcStatus(message){state.textContent=message;state.focus();}
 f.addEventListener("input",clear);
 fileControl.addEventListener("change",clear);
 document.querySelector("#ifc-review").addEventListener("click",async()=>{
   if(busy)return;
   clear();
   const gen=generation, file=fileControl.files[0];
-  if(!file||!file.size||file.size>256*1024){state.textContent="Choose an IFC4 file up to 256 KiB.";return;}
+  if(!file||!file.size||file.size>256*1024){ifcStatus("Choose an IFC4 file up to 256 KiB.");return;}
   try{
     let binary="";
     const bytes=new Uint8Array(await file.arrayBuffer());
@@ -87,8 +88,9 @@ document.querySelector("#ifc-review").addEventListener("click",async()=>{
     if(gen!==generation)return;
     const r=await call("/review-ifc",{ifc_base64});
     if(gen!==generation)return;
-    pending={measurements:r.preview.measurements,ticket:r.ticket,ifc_base64};show(r.preview,true);
-  }catch(e){if(gen===generation)state.textContent=e.message;}
+    pending={measurements:r.preview.measurements,ticket:r.ticket,ifc_base64};
+    show(r.preview,true);f.hidden=true;document.querySelector("#preview-heading").focus();
+  }catch(e){if(gen===generation)ifcStatus(e.message);}
 });
 document.querySelector("#example").addEventListener("click",()=>{
   if(busy)return;
@@ -108,12 +110,16 @@ f.addEventListener("submit",async e=>{
 async function action(route){
   if(!pending||busy)return;
   busy=true;
+  const fromIfc=Boolean(pending.ifc_base64);
   document.querySelector("#input").disabled=true;fileControl.disabled=true;
   try{
-    const r=await call(route+(pending.ifc_base64?"-ifc":""),pending);clear();fileControl.value="";
-    if(r.id){f.hidden=true;intake.hidden=true;history.replaceState(null,"",prefix+"/p/"+r.id);show(r);}
+    const r=await call(route+(fromIfc?"-ifc":""),pending);clear();fileControl.value="";
+    if(r.id){
+      f.hidden=true;intake.hidden=true;history.replaceState(null,"",prefix+"/p/"+r.id);show(r);
+      if(fromIfc)document.querySelector("#preview-heading").focus();
+    }else if(fromIfc)ifcStatus("Review cancelled. No project was saved.");
     else state.textContent="Review cancelled. No project was saved.";
-  }catch(e){state.textContent=e.message;}
+  }catch(e){if(fromIfc){clear();ifcStatus(e.message);}else state.textContent=e.message;}
   finally{busy=false;document.querySelector("#input").disabled=false;fileControl.disabled=false;}
 }
 save.addEventListener("click",()=>action("/create"));cancel.addEventListener("click",()=>action("/cancel"));

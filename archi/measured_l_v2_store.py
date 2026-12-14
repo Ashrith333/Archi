@@ -16,7 +16,7 @@ from measured_l_app import encoded, InputError
 MARKER="measured-l-v2-archive.json"
 STORE={"schema":"archi_measured_l_native_archive","store_version":2}
 LIMIT=4*1024*1024
-FILE=re.compile(r"[0-9a-f]{32}\.r[12]\.json",re.ASCII)
+FILE=re.compile(r"[0-9a-f]{32}\.r[123]\.json",re.ASCII)
 TEMP=re.compile(r"\.l-v2-stage-[0-9a-f]{32}",re.ASCII)
 
 
@@ -38,12 +38,12 @@ class Archive:
             checked=os.fstat(self.fd)
             if checked.st_uid!=os.getuid() or checked.st_mode&0o077:
                 raise ValueError("Measured-L v2 requires a private owner-only (0700) archive.")
-            entries=os.listdir(self.fd)
+            entries=set(os.listdir(self.fd))
             if MARKER not in entries:
                 if entries:
                     raise ValueError("No automatic migration: choose a new or empty L v2 archive.")
                 self.publish(MARKER,encoded(STORE))
-                entries=os.listdir(self.fd)
+                entries=set(os.listdir(self.fd))
             if self.read(MARKER,512)!=encoded(STORE):
                 raise ValueError("Unsupported L v2 archive marker.")
             if len(entries)>8193:
@@ -52,7 +52,8 @@ class Archive:
                 if entry!=MARKER and not (FILE.fullmatch(entry) or TEMP.fullmatch(entry)):
                     raise ValueError("Refusing foreign entries in the L v2 archive.")
                 self.entry_stat(entry)
-                if entry.endswith(".r2.json") and entry.replace(".r2.json",".r1.json") not in entries:
+                revision=int(entry[-6]) if FILE.fullmatch(entry) else 1
+                if revision>1 and entry[:32]+f".r{revision-1}.json" not in entries:
                     raise ValueError("Refusing orphan L v2 revision bundle.")
         except BaseException:
             self.close()

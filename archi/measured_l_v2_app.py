@@ -1,4 +1,4 @@
-"""Opt-in localhost measured-L v2; new separate store and one R2 edit."""
+"""Opt-in localhost measured-L v2; separate archive and two bounded interior revisions."""
 from __future__ import annotations
 
 import argparse
@@ -18,6 +18,7 @@ from measured_l_plan_dxf import export_plan
 from measured_l_interior_candidate import build, LAYER
 from measured_l_v2_store import Archive, bundle, unpack, hash_bytes
 import measured_u_v2_routes as patio
+from revision_diff import compare_revisions
 
 SCHEMA="measured_l_v2_partition"
 PID=re.compile(r"[0-9a-f]{32}",re.ASCII)
@@ -92,18 +93,55 @@ class V2Handler(MeasuredHandler):
         expected,shapes=self.r2_recipe(pid,r1,parent,record.get("partition"))
         if expected!=record:
             raise InputError("The L v2 revision does not match its exact R1 seal and partition.")
+        return record,shapes,assets,hash_bytes(raw)
+
+    def r3_recipe(self,pid,base,r2,parent,target):
+        current=r2["partition"]
+        if type(target) is not int or not 0<target<=100000 or target==current["centerline_mm"]:
+            raise InputError("Enter a different whole-millimetre centerline within the measured shell.")
+        moved={**current,"centerline_mm":target}
+        try:
+            shapes,evidence=build(base["measurements"],moved)
+        except Refusal as e:
+            raise InputError(str(e)) from None
+        shift=target-current["centerline_mm"]
+        expected=(current["end_mm"]-current["start_mm"])*current["height_mm"]*min(
+            current["thickness_mm"],abs(shift))
+        evidence.update(added_mm3=expected,removed_mm3=expected,
+                        from_centerline_mm=current["centerline_mm"],to_centerline_mm=target,
+                        delta_mm=shift,normal_axis="y" if current["axis"]=="x" else "x")
+        record={**r2,"schema":"measured_l_v2_partition_move","id":pid,"revision":3,
+                "parent_revision":2,"parent_sha256":parent,"partition":moved,"change":evidence}
+        return record,shapes
+
+    def read_r3(self,pid,base,r2,parent):
+        raw=self.archive_read(pid+".r3.json")
+        record,assets=unpack(raw,{"step"})
+        part=record.get("partition")
+        expected,shapes=self.r3_recipe(pid,base,r2,parent,part.get("centerline_mm") if isinstance(part,dict) else None)
+        if expected!=record:
+            raise InputError("The L v2 move does not match its exact R2 seal and partition.")
         return record,shapes,assets
 
-    def r2_exists(self,pid):
+    def revision_exists(self,pid,n):
         try:
-            self.server.l_archive.entry_stat(pid+".r2.json")
+            self.server.l_archive.entry_stat(pid+f".r{n}.json")
             return True
         except FileNotFoundError:
             return False
         except ValueError as e:
             raise InputError(str(e)) from None
 
-    def r2_token(self,pid,nonce,parent,record):
+    def latest(self,pid):
+        second,third=(self.revision_exists(pid,n) for n in (2,3))
+        if third and not second:
+            # An independent process may have sealed R2 then R3 between the two
+            # probes; recheck R2 to distinguish honest progress from an orphan.
+            if not self.revision_exists(pid,2):
+                raise InputError("Saved L v2 revision has no matching parent seal.")
+        return 3 if third else 2 if second else 1
+
+    def review_token(self,pid,nonce,parent,record):
         return hmac.new(self.server.l_signing_key,encoded([EXPERIMENT,pid,nonce,parent,record]),
                         hashlib.sha256).hexdigest()
 
@@ -111,15 +149,24 @@ class V2Handler(MeasuredHandler):
         self.guard_post()
         body=self.get_json(unique_keys=True,limit=8192)
         is_preview=action=="propose"
-        if set(body)!=({"revision","partition"} if is_preview else {"revision","partition","ticket"}):
-            raise InputError("Supply the exact R1 partition and only its signed ticket for cancel or save.")
-        if type(body["revision"]) is not int or body["revision"]!=1:
-            return self.json({"error":"The only supported edit starts at archived revision 1."},409)
+        revision=body.get("revision")
+        if type(revision) is not int or revision not in (1,2):
+            return self.json({"error":"Only the R1 partition and one subsequent R2 move are supported."},409)
+        field="partition" if revision==1 else "centerline_mm"
+        if set(body)!=({"revision",field} if is_preview else {"revision",field,"ticket"}):
+            if revision==2 and set(body)==({"revision","partition"} if is_preview else {"revision","partition","ticket"}):
+                return self.json({"error":"Only a centerline move, not a second partition, is supported at revision 2."},409)
+            raise InputError("Supply the exact partition or new centerline and its ticket only for cancel or save.")
         with self.server.l_lock:
             base,_,_,parent=self.read_r1(pid)
-            if self.r2_exists(pid):
-                return self.json({"error":"A partition revision already exists. No changes were made.","revision":2},409)
-            record,shapes=self.r2_recipe(pid,base,parent,body["partition"])
+            latest=self.latest(pid)
+            if latest!=revision:
+                return self.json({"error":"The saved revision changed. No changes were made.","revision":latest},409)
+            if revision==1:
+                record,shapes=self.r2_recipe(pid,base,parent,body[field])
+            else:
+                saved,prior_shapes,_,parent=self.read_r2(pid,base,parent)
+                record,shapes=self.r3_recipe(pid,base,saved,parent,body[field])
             now=time.monotonic()
             leases=self.server.l_edit_reviews
             for key in [k for k,until in leases.items() if until<=now]:
@@ -127,30 +174,44 @@ class V2Handler(MeasuredHandler):
             if is_preview:
                 if len(leases)>=128:
                     raise InputError("Review limit reached. Cancel a pending review.")
+                if revision==2: self.verify_move(record,prior_shapes,shapes)
                 nonce=secrets.token_hex(16)
                 leases[(pid,nonce)]=now+LEASE
-                return self.json({"kind":"measured_l_partition_review","id":pid,"revision":1,"committed":False,
+                kind="measured_l_partition_review" if revision==1 else "measured_l_partition_move_review"
+                return self.json({"kind":kind,"id":pid,"revision":revision,"committed":False,
                                   "review":record,"mesh":mesh_data(shapes),
-                                  "ticket":{"nonce":nonce,"signature":self.r2_token(pid,nonce,parent,record)}})
+                                  "ticket":{"nonce":nonce,"signature":self.review_token(pid,nonce,parent,record)}})
             ticket=body["ticket"]
             if not isinstance(ticket,dict) or ticket.keys()!={"nonce","signature"}:
                 raise InputError("Supply the exact reviewed revision ticket.")
             nonce,signature=ticket["nonce"],ticket["signature"]
             if (not isinstance(nonce,str) or not PID.fullmatch(nonce) or
                     not isinstance(signature,str) or not SIGNATURE.fullmatch(signature) or
-                    (pid,nonce) not in leases or not hmac.compare_digest(signature,self.r2_token(pid,nonce,parent,record))):
+                    (pid,nonce) not in leases or not hmac.compare_digest(signature,self.review_token(pid,nonce,parent,record))):
                 raise InputError("The partition review changed, was canceled, or expired.")
             if action=="cancel":
                 del leases[(pid,nonce)]
                 return self.json({"cancelled":True})
+            if revision==2: self.verify_move(record,prior_shapes,shapes)
+            next_rev=revision+1
             try:
-                published=self.server.l_archive.publish(pid+".r2.json",bundle(record,{"step":sealed_step(shapes,2)}))
+                published=self.server.l_archive.publish(pid+f".r{next_rev}.json",
+                         bundle(record,{"step":sealed_step(shapes,next_rev)}))
             except (Refusal,ValueError) as e:
                 raise InputError(str(e)) from None
             del leases[(pid,nonce)]
             if not published:
-                return self.json({"error":"A partition revision already exists. No changes were made.","revision":2},409)
+                return self.json({"error":"The next revision already exists. No changes were made.","revision":next_rev},409)
             return self.json(record,201)
+
+    @staticmethod
+    def verify_move(record,before,after):
+        result=compare_revisions(before,after,from_revision=2,to_revision=3)
+        changed=[r for r in result["layers"] if r["status"]!="unchanged"]
+        expected=record["change"]["added_mm3"]
+        if (len(changed)!=1 or changed[0]["layer"]!=LAYER or changed[0]["status"]!="modified" or
+                any(abs(changed[0][k]-expected)>.01 for k in ("added_mm3","removed_mm3"))):
+            raise InputError("The kernel could not verify an exact lateral move of only the selected partition.")
 
     def dispatch(self,method):
         if self.headers.get("Host")!=f"127.0.0.1:{self.server.server_port}":
@@ -179,19 +240,22 @@ class V2Handler(MeasuredHandler):
             return super().dispatch(method)
         if method=="POST" and (m:=re.fullmatch(r"/p/([0-9a-f]{32})/interior/(propose|apply|cancel)",path)):
             return self.edit(*m.groups())
-        if method=="GET" and (m:=re.fullmatch(r"/p/([0-9a-f]{32})/(?:r/([12])/)?(model|mesh|step|plan-dxf|history)",path)):
+        if method=="GET" and (m:=re.fullmatch(r"/p/([0-9a-f]{32})/(?:r/([123])/)?(model|mesh|step|plan-dxf|history)",path)):
             self.no_get_body()
             pid,revision,surface=m.groups()
             base,shapes,assets,parent=self.read_r1(pid)
             if surface=="history":
                 if revision is not None: raise FileNotFoundError
-                second=self.r2_exists(pid)
-                if second: self.read_r2(pid,base,parent)
-                return self.json({"id":pid,"current_revision":2 if second else 1,"revisions":[1,2] if second else [1]})
-            rev=int(revision or (2 if self.r2_exists(pid) else 1))
+                head=self.latest(pid)
+                if head>=2:
+                    r2,_,_,hash2=self.read_r2(pid,base,parent)
+                    if head==3: self.read_r3(pid,base,r2,hash2)
+                return self.json({"id":pid,"current_revision":head,"revisions":list(range(1,head+1))})
+            rev=int(revision or self.latest(pid))
             model=base
-            if rev==2:
-                model,shapes,assets=self.read_r2(pid,base,parent)
+            if rev>=2:
+                model,shapes,assets,hash2=self.read_r2(pid,base,parent)
+                if rev==3: model,shapes,assets=self.read_r3(pid,base,model,hash2)
             if surface=="model": return self.json(model)
             if surface=="mesh": return self.json(mesh_data(shapes))
             if surface not in assets: raise FileNotFoundError
