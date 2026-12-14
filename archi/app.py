@@ -34,6 +34,8 @@ import courtyard_room_link as room_link
 import courtyard_snapshot as snapshot
 import layer_locks
 import north_split_store
+import five_room_followon_store
+import five_room_divider_save
 import north_split_save
 import opening_evidence
 import revision_compare_chat
@@ -63,6 +65,7 @@ LOCK=threading.RLock()
 CHAT_SIGNING_KEY=secrets.token_bytes(32)
 COURTYARD_REVIEW_KEY=secrets.token_bytes(32)
 NORTH_SPLIT_KEY=secrets.token_bytes(32)
+FIVE_ROOM_DIVIDER_KEY=secrets.token_bytes(32)
 COURTYARD_PLANNER="Deterministic courtyard concept brief"
 COURTYARD_WARNINGS=(
     "Single-storey concept: four named rooms, open-to-sky courtyard and a covered walkway. No ground surface is modeled inside the courtyard.",
@@ -1795,7 +1798,7 @@ class Handler(BaseHTTPRequestHandler):
         if method=="GET" and u.path=="/api/projects":
             self.no_get_body()
             if u.query: raise InputError("Project listing does not accept query options.")
-            self.json(north_split_store.list_projects(self.server.data)); return
+            self.json(north_split_store.list_projects(self.server.data,local_authority=five_room_followon_store.project)); return
         if method=="POST" and self.headers.get("Origin") not in (None,f"http://{self.headers.get('Host')}"):
             self.json({"error":"Cross-origin changes are not allowed."},403); return
         if method=="POST" and u.path=="/api/dxf-inspection":
@@ -1833,11 +1836,22 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|north-split-review(?:/apply)?|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
-        split=north_split_store.split_project(self.server.data,pid)
+        if method=="POST" and action in ("five-room-divider/propose","five-room-divider/apply"):
+            if u.query: raise InputError("Send the exact divider move as JSON.")
+            body=self.get_json(unique_keys=True,limit=2048)
+            if action.endswith("/propose"):
+                data=five_room_divider_save.preview(self.server.data,pid,body,FIVE_ROOM_DIVIDER_KEY,LOCK)
+                self.json(data);return
+            n=five_room_divider_save.apply(self.server.data,pid,body,FIVE_ROOM_DIVIDER_KEY,LOCK)
+            saved=five_room_followon_store.project(self.server.data,pid)
+            if saved is None or saved.latest!=n: raise FileNotFoundError("Saved divider revision unavailable.")
+            self.json(saved.summary(n),201);return
+        local=five_room_followon_store.project(self.server.data,pid)
+        split=local or north_split_store.split_project(self.server.data,pid)
         if split:
             if method!="GET":
                 raise InputError("This saved five-room lineage is read-only. Edits and restore are unavailable.")
@@ -1848,18 +1862,21 @@ class Handler(BaseHTTPRequestHandler):
             if action is None:
                 self.no_get_body()
                 requested=open_revision_query(u.query)
-                if requested in (None,split.latest):
+                n=split.latest if requested is None else requested
+                if local is not None and local.is_native(n):
+                    self.json(local.summary(n));return
+                if n==split.latest:
                     self.json(split.summary());return
                 split.head()
                 self.json(capabilities(split.archived(requested)[0]));return
             if action.startswith("export/") and action!="export/archi-snapshot":
                 kind=action.split("/")[-1]
                 n,layers,_=export_query(u.query,split.latest,kind)
-                if n==split.latest:
+                if (local.is_native(n) if local is not None else n==split.latest):
                     self.no_get_body()
                     if kind not in north_split_store.ASSET_KIND or layers is not None:
                         raise InputError("Only complete STEP, GLB and the native Plan are available for this five-room revision.")
-                    content,mime,name=split.get_asset(kind)
+                    content,mime,name=local.get_asset(kind,n) if local is not None else split.get_asset(kind)
                     headers={}
                     if kind=="split-plan":
                         headers={"Content-Security-Policy":"default-src 'none'; sandbox",
@@ -1873,7 +1890,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Existing renderer, only for an explicitly selected V1 revision.
             elif action=="export/archi-snapshot" or action=="drawings" or action.startswith("drawings/"):
                 n=open_revision_query(u.query)
-                if n in (None,split.latest):
+                if n is None or (local.is_native(n) if local is not None else n==split.latest):
                     raise InputError("Drawing sheets and portable snapshots are unavailable for this five-room revision.")
                 split.head()
             else:
@@ -2164,7 +2181,7 @@ class Handler(BaseHTTPRequestHandler):
         if host not in ("localhost","127.0.0.1","[::1]"):
             self.json({"error":"Use the loopback URL."},403); return
         try: self.dispatch(method)
-        except north_split_store._BadRecord: self.json({"error":"Saved revision is unavailable."},404)
+        except (north_split_store._BadRecord,five_room_followon_store.LineageError): self.json({"error":"Saved revision is unavailable."},404)
         except InputError as exc: self.json({"error":str(exc)},422)
         except FileNotFoundError: self.json({"error":"Resource not found."},404)
         except (BrokenPipeError, ConnectionResetError): return

@@ -394,11 +394,15 @@ def _operation(op,n):
     raise _BadRecord("Invalid revision operation.")
 
 
-def _manifest(project, pid, n, *, include_provenance=False):
+def _manifest(project, pid, n, *, include_provenance=False, wrapped=None):
     with _directory(f"revision-{n}",project) as folder:
         data,mtime=_read_regular(folder,"revision.json",_MAX_MANIFEST)
     try:
         doc=json.loads(data.decode("utf-8"),object_pairs_hook=_pairs,parse_constant=_constant)
+        if wrapped is not None:
+            if data!=wrapped or doc.get("model")!={"schema":"archi-wrapped-editable-v1"}:
+                raise _BadRecord("Wrapped revision changed during validation.")
+            doc=doc["v1"]
         if not isinstance(doc,dict) or doc.get("id")!=pid or type(doc.get("revision")) is not int or doc["revision"]!=n:
             raise _BadRecord("Manifest does not match the project and revision.")
         raw=doc["model"]

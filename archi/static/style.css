@@ -250,3 +250,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   body[data-split-lineage] .canvas-tabs{flex-wrap:wrap}
   body[data-split-lineage] .canvas-head .revision-tools{flex-wrap:wrap;justify-content:flex-start}
 }
+#five-room-divider textarea{display:block;width:100%;min-width:0}
+#five-room-divider-form button{margin-top:6px}
+#five-room-divider-result figure{margin:8px 0}
+#five-room-divider-result svg{display:block;width:100%;background:#fbfaf8;border:1px solid var(--line);border-radius:6px}
+#five-room-divider-result ul{padding-left:18px}
+#five-room-divider-result li{overflow-wrap:anywhere}

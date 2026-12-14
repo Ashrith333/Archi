@@ -412,6 +412,7 @@ function status(message,error=false){$("status").textContent=message;$("status")
 function setBusy(v){
   busy=v;$("upload-button").disabled=v;
   syncNorthSplit();
+  syncDividerEdit();
   $("inspect-dxf-button").disabled=v;
   syncDxfShellControls();
   syncPdfWidthControls();
@@ -1140,7 +1141,7 @@ async function load(data){
   const groupTip=canMoveCourtyardGroup(data)?"Move both windows on one wall together. ":"";
   const roofTip=canApplyRoomRoof(data)?"Add a concept roof over the rooms. ":"";
   const screenTip=canAddCourtScreen(data)?"Add one interior screen inside a named room. ":data.model.interior_screen?.passage?"Move the named screen passage. ":"";
-  $("edit-capability").textContent=split?"Read-only five-room revision. Open Plan or 3D, or choose an earlier revision in History.":lineage?"Archived four-room revision. Plan, 3D and drawing sheets belong to this revision.":courtyard?(courtyardCanEdit(data)?(data.policy?.exterior_locked?
+  $("edit-capability").textContent=split?"Five-room revision. Open Plan or 3D, or choose an earlier revision in History.":lineage?"Archived four-room revision. Plan, 3D and drawing sheets belong to this revision.":courtyard?(courtyardCanEdit(data)?(data.policy?.exterior_locked?
     screenTip+"Exterior stays locked. Review interior changes before saving. ":
     apertureTip+frameTip+glazingTip+groupTip+roofTip+screenTip+"You can also move the entrance. Review before saving. "):"")+
     (courtyardHasSheets(data)?"Ask for the drawing set to download sheets for the saved revision.":"Printable sheets aren’t available for this concept."):
@@ -1180,6 +1181,7 @@ async function load(data){
   $("instruction").value="";$("delta").value="";$("exact-edit-panel").open=false;
   loadOpeningPicker(data);
   loadNorthSplit(data);
+  loadDividerEdit(data);
   if(reset){
     $("project-title").textContent=sourceTitle||"Drawing project";
     azimuth=INITIAL_AZIMUTH;elevation=INITIAL_ELEVATION;manualCamera();$("view-iso").setAttribute("aria-pressed","true");
@@ -2391,10 +2393,10 @@ function showNorthSplit(review,proposal){
   list.children[0].prepend("1 · ");list.children[1].prepend("2 · ");
   fig.append(image,html("figcaption","Native plan cut at +1,000 mm · North up · Green: rooms and new divider."));
   const scope=html("p","Saving creates revision "+(review.revision+1)+
-    ". You can view and export it, but editing and restoring this project will be unavailable. Earlier drawings can still be opened in History; opening one does not revert the project.");
+    ". You can view and export it, and make one supported North divider move. Other editing and restoring are unavailable. Earlier drawings still open in History; opening one does not revert the project.");
   const acknowledgment=document.createElement("label");
   const ack=document.createElement("input");ack.id="north-split-ack";ack.type="checkbox";
-  acknowledgment.append(ack,html("span","I understand that I won’t be able to edit or restore this project after saving."));
+  acknowledgment.append(ack,html("span","I understand that only one North divider move is supported after saving, and restore is unavailable."));
   ack.addEventListener("change",syncNorthSplit);
   const controls=document.createElement("div");controls.className="chat-review";
   const save=html("button","Save five-room revision"), cancel=html("button","Cancel");
@@ -2450,6 +2452,129 @@ async function saveNorthSplit(proposal){
     resetNorthSplit();
     splitSay(error.message);
   }finally{setBusy(false);}
+}
+
+const dividerEdit=$("five-room-divider"), dividerForm=$("five-room-divider-form");
+const dividerInput=$("five-room-divider-instruction"), dividerResult=$("five-room-divider-result");
+const dividerMsg=$("five-room-divider-status"), dividerPreviewButton=$("five-room-divider-preview");
+let dividerSerial=0, dividerPending=false, dividerApproval=null;
+function dividerSay(text){dividerMsg.textContent=text;dividerMsg.hidden=!text;}
+function resetDivider(clear=false){
+  dividerSerial++;dividerPending=false;dividerApproval=null;
+  dividerResult.replaceChildren();dividerResult.hidden=true;dividerSay("");
+  if(clear){dividerInput.value="";dividerEdit.open=false;}
+}
+function syncDividerEdit(){
+  dividerEdit.hidden=!savedNorthSplit()||isHistorical(project)||project.project_features?.north_divider_review!==true;
+  dividerInput.disabled=busy||dividerEdit.hidden;
+  dividerPreviewButton.disabled=busy||dividerPending||dividerEdit.hidden;
+  for(const button of dividerResult.querySelectorAll("button"))button.disabled=busy||dividerEdit.hidden;
+}
+function loadDividerEdit(doc){
+  resetDivider(true);
+  syncDividerEdit();
+  if(dividerEdit.hidden)return;
+  const [west,east]=doc.model.rooms.slice(-2).map(room=>room.name);
+  const example='Shift the divider between "'+west+'" and "'+east+'" by 300 mm east.';
+  dividerInput.placeholder=example;
+  $("five-room-divider-guide").textContent="Name "+west+" and "+east+
+    " and give the distance, units and east or west. The doors, exterior and open court stay fixed.";
+}
+function dividerPreviewFigure(review,model){
+  const ns="http://www.w3.org/2000/svg";
+  const [x,y,X,Y]=model.walls.reduce(([a,b,c,d],wall)=>[
+    Math.min(a,wall.rect_mm[0]),Math.min(b,wall.rect_mm[1]),Math.max(c,wall.rect_mm[2]),Math.max(d,wall.rect_mm[3])
+  ],[Infinity,Infinity,-Infinity,-Infinity]);
+  function node(tag,attrs){
+    const n=document.createElementNS(ns,tag);
+    Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));
+    return n;
+  }
+  const svg=node("svg",{viewBox:[x-275,-Y-275,X-x+550,Y-y+550].join(" "),role:"img",
+    "aria-label":"Native cut at plus 1000 millimetres. Green divider has moved; both openings still connect to the covered walk."});
+  const rect=(r,fill)=>svg.append(node("rect",{x:r[0],y:-r[3],width:r[2]-r[0],height:r[3]-r[1],fill}));
+  rect(review.court.rect_mm,"#e7edf6");
+  review.rooms.forEach(r=>rect(r.rect_mm,"#dceade"));
+  const prior=model.walls.find(w=>w.id==="room_divider_north_split").rect_mm;
+  svg.append(node("rect",{x:prior[0],y:-prior[3],width:prior[2]-prior[0],height:prior[3]-prior[1],
+    fill:"#88a49c","fill-opacity":"0.65"}));
+  const layers=new Map();
+  for(const path of review.section.paths){
+    const d="M"+path.points_mm.map(([a,b])=>a+","+(-b)).join("L")+"Z";
+    layers.set(path.layer,(layers.get(path.layer)||"")+d);
+  }
+  for(const [id,d] of layers)svg.append(node("path",{d,fill:id==="room_divider_north_split"?"#007854":"#273743","fill-rule":"evenodd"}));
+  function label(r,text){
+    const n=node("text",{x:(r[0]+r[2])/2,y:-(r[1]+r[3])/2,"font-size":600,
+      "text-anchor":"middle",fill:"#24333e"});
+    n.textContent=text;svg.append(n);
+  }
+  review.rooms.forEach((r,i)=>label(r.rect_mm,String(i+1)));
+  label(review.court.rect_mm,"Open court");
+  const figure=document.createElement("figure"), cap=document.createElement("figcaption");
+  cap.textContent="Native plan cut at +1,000 mm · dark green: proposed divider · pale line: original position";
+  figure.append(svg,cap);return figure;
+}
+function showDividerProposal(review,proposal){
+  const html=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+  const heading=html("strong","Unsaved divider move · from R"+review.base_revision);
+  const direction=review.operation.delta_mm>0?"east":"west";
+  const summary=html("p","Move the North divider "+Math.abs(review.operation.delta_mm)+" mm "+direction+
+    ". Both doors, the exterior and the open court stay fixed.");
+  const list=document.createElement("ul");
+  const fmt=new Intl.NumberFormat(undefined,{maximumFractionDigits:6});
+  for(const [i,room] of review.rooms.entries()){
+    const prior=review.prior_rooms.find(r=>r.id===room.id);
+    list.append(html("li",(i+1)+" · "+room.name+" · "+
+      fmt.format(prior.area_mm2/1000000)+" → "+fmt.format(room.area_mm2/1000000)+" m²"));
+  }
+  const row=document.createElement("div");row.className="chat-review";
+  const save=html("button","Save divider move"), cancel=html("button","Cancel");
+  save.type=cancel.type="button";save.className="primary";save.id="five-room-divider-save";cancel.id="five-room-divider-cancel";
+  save.addEventListener("click",()=>applyDividerProposal(proposal));
+  cancel.addEventListener("click",()=>{resetDivider();syncDividerEdit();dividerSay("Preview discarded. Nothing was saved.");dividerPreviewButton.focus();});
+  row.append(save,cancel);
+  dividerResult.replaceChildren(heading,summary,dividerPreviewFigure(review,proposal.active.model),list,
+    html("p","Saving adds one revision. Earlier plans and exports stay in History."),row);
+  dividerResult.hidden=false;
+}
+dividerInput.addEventListener("input",()=>{resetDivider();syncDividerEdit();});
+dividerEdit.addEventListener("toggle",()=>{if(!dividerEdit.open){resetDivider();syncDividerEdit();}});
+dividerForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(busy||dividerPending||dividerEdit.hidden||!dividerEdit.open)return;
+  resetDivider();dividerPending=true;syncDividerEdit();
+  const serial=dividerSerial, active=project;
+  const current=()=>serial===dividerSerial&&active===project&&!dividerEdit.hidden&&dividerEdit.open;
+  dividerSay("Checking this divider, the two rooms and their door clearances…");
+  try{
+    const review=await send(route("/five-room-divider/propose"),{instruction:dividerInput.value});
+    if(!current())return;
+    if(review.kind==="clarification"){
+      dividerSay("Add the missing "+review.required.join(", ")+". Nothing was changed.");return;
+    }
+    if(review.kind==="unsupported"){dividerSay(review.reason);return;}
+    if(review.kind!=="five_room_divider_preview"||review.committed!==false||
+       review.project_id!==active.id||review.base_revision!==active.revision||
+       !/^[0-9a-f]{64}$/.test(review.review_token))throw Error("The review no longer matches this saved revision.");
+    const proposal={active,serial,body:{operation:review.operation,review_token:review.review_token}};
+    dividerApproval=proposal;showDividerProposal(review,proposal);
+    dividerSay("Preview ready. Nothing was saved.");
+  }catch(error){if(current())dividerSay(error.message);}
+  finally{if(current()){dividerPending=false;syncDividerEdit();}}
+});
+async function applyDividerProposal(proposal){
+  if(busy||dividerEdit.hidden||!dividerEdit.open||proposal!==dividerApproval||
+     proposal.active!==project||proposal.serial!==dividerSerial)return;
+  dividerApproval=null;setBusy(true);dividerSay("Saving the divider move and checking the native STEP…");
+  try{
+    const next=await send(route("/five-room-divider/apply"),proposal.body);
+    if(!savedNorthSplit(next)||next.id!==proposal.active.id||next.revision!==proposal.active.revision+1||
+       next.operation?.type!=="courtyard_north_divider_move")throw Error("The result could not be verified. Reopen the latest project.");
+    await load(next);
+    status("Saved the divider move. Both doors and the exterior stayed fixed.");
+  }catch(error){resetDivider();dividerSay(error.message);}
+  finally{setBusy(false);}
 }
 
 const openingPicker=$("opening-picker"), pickerTarget=$("opening-picker-target");

@@ -174,6 +174,18 @@
         <p id="north-split-status" class="subtle" role="status" aria-live="polite" hidden></p>
         <div id="north-split-result" hidden></div>
       </details>
+      <details id="five-room-divider" class="exact-edit-panel" hidden>
+        <summary>Move the North divider</summary>
+        <form id="five-room-divider-form">
+          <label for="five-room-divider-instruction">Describe one move for the divider between the two North rooms</label>
+          <p id="five-room-divider-guide" class="subtle"></p>
+          <textarea id="five-room-divider-instruction" rows="3" maxlength="260" required
+                    aria-describedby="five-room-divider-guide"></textarea>
+          <button type="submit" id="five-room-divider-preview">Preview divider move</button>
+        </form>
+        <p id="five-room-divider-status" class="subtle" role="status" aria-live="polite" hidden></p>
+        <div id="five-room-divider-result" hidden></div>
+      </details>
       <details id="opening-picker" class="exact-edit-panel opening-picker" hidden>
         <summary>Pick an opening</summary>
         <form id="opening-picker-form">

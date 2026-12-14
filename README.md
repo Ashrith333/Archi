@@ -75,13 +75,18 @@ center/thickness and each door center/width/height/floor sill (0 mm). X stations
 are whole millimetres east from the southwest origin. Preview and Cancel do not
 change the project.
 
-After reviewing, acknowledge that the saved project will become read-only,
-then select **Save five-room revision** to append it in the same project. The
-native Plan, 3D, STEP, GLB and SVG are available, but editing and restore are
-not. History can reopen earlier four-room Plans and drawing sets; opening an
-earlier revision is not a revert. Earlier courtyard drawing sets are generated
-by the V1 renderer from their stored revision, not frozen PDF files. The new
-five-room revision has no PDF sheets, DXF, IFC or portable copy export.
+After reviewing, acknowledge the editing and restore limits, then select
+**Save five-room revision** to append it in the same project. It has a native
+Plan, 3D, STEP, GLB, SVG and one supported follow-on edit. In **Move the North
+divider**, try “Move the divider between Music Room and Guest Room 420 mm east,”
+using your exact saved room names. Missing direction or units never produce an
+approval. Preview the new areas; **Save divider move** appends a revision in the
+same project, or Cancel leaves it unchanged. Both walk doorways, the exterior,
+and the open court stay fixed. This is a narrow sentence format, not a general
+AI editor. After the one move, the current five-room revision is view/export
+only. Neither five-room revision supports restore, PDF sheets, DXF, IFC or a
+portable copy. History still opens prior plans and V1 drawing sets, which are
+generated from their stored revisions rather than frozen as PDF files.
 
 A separate [measured courtyard DXF authoring profile](docs/courtyard-authoring-dxf.md)
 checks independently drawn plan rectangles and explicit height notes before

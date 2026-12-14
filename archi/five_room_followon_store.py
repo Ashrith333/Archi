@@ -1,0 +1,137 @@
+"""Local-authority read-only adapter for one exact saved five-room divider move."""
+import math
+
+from courtyard_lineage import Registry,Entry,LineageError,matching_ref,seals,strict_int
+from courtyard_local_authority import HEAD,MAX,committed_reference,writer
+from north_split_adapter import GRAPH,DIVIDER,render_checked,json_bytes,Refused
+from north_split_review import eligible
+from north_split_store import ASSETS,ASSET_KIND,raw,parsed
+from project_library import (_root,_directory,_time,_read_regular,_require_id,_BadRecord,ProjectIndexError)
+from section_view import cut_section
+from north_divider_move import shift
+
+FORMAT="archi-five-room-followon-v1"
+OP="courtyard_north_divider_move"
+FIELDS={"format","id","revision","previous","split","operation","source","policy","model","assets"}
+OP_FIELDS={"type","base_revision","delta_mm"}
+
+def physical_operation(op,n):
+    if (type(op) is not dict or set(op)!=OP_FIELDS or op["type"]!=OP or not strict_int(op["base_revision"],n)
+        or type(op["delta_mm"]) is not int or not op["delta_mm"] or abs(op["delta_mm"])>30000):
+        raise LineageError("This does not describe one whole-millimetre move of the saved North divider.")
+    return op["delta_mm"]
+
+class FiveRoomRegistry(Registry):
+    def _entry(self,project,n):
+        data,_=raw(project,n)
+        candidate=parsed(data)
+        fmt=candidate.get("format")
+        if self._split is None or n<=self._split:
+            if fmt==FORMAT: raise LineageError("A divider edit requires a saved five-room predecessor.")
+            return super()._entry(project,n)
+        # This reader covers only one edit after the sealed split.
+        if (n!=self._split+1 or fmt!=FORMAT or set(candidate)!=FIELDS
+            or candidate["id"]!=self.pid or not strict_int(candidate["revision"],n)):
+            raise LineageError("Unknown follow-on revision schema.")
+        prior=self._entries[n-2]
+        if (prior.stage!="split" or prior.schema!=GRAPH
+            or not matching_ref(candidate["previous"],n-1,prior.raw)
+            or not matching_ref(candidate["split"],self._split,prior.raw)
+            or candidate["source"]!=prior.doc["source"] or candidate["policy"]!=prior.doc["policy"]):
+            raise LineageError("The edit must preserve the exact sealed source, its provenance and protection.")
+        delta=physical_operation(candidate["operation"],n-1)
+        seals(candidate,ASSETS)
+        try:
+            fresh=shift(prior.doc["model"],side="east" if delta>0 else "west",mm=abs(delta))
+        except (Refused,ValueError,TypeError) as exc:
+            raise LineageError("The saved divider move is outside the checked geometry envelope.") from exc
+        if json_bytes(candidate["model"])!=json_bytes(fresh):
+            raise LineageError("The saved graph differs from the independently rebuilt divider move.")
+        return Entry(data,GRAPH,"divider-edit",candidate,candidate["assets"])
+
+def geometry(reader,n):
+    row=reader._at(n)
+    if row.schema!=GRAPH: raise LineageError("Revision does not use the five-room profile.")
+    old=reader._at(reader._split-1)
+    prior=reader._at(reader._split)
+    base=eligible(old.doc)
+    if base is None: raise LineageError("The saved source is ineligible.")
+    original,bodies=render_checked(base[0],prior.doc["request"],prior.doc["model"])
+    if row.stage=="split":return original,bodies
+    delta=physical_operation(row.doc["operation"],reader._split)
+    bodies={**bodies,DIVIDER:bodies[DIVIDER].translate((delta,0,0))}
+    cut=cut_section(bodies,axis="z",coordinate_mm=1000,revision=n)
+    return {"graph":row.doc["model"],"section":cut},bodies
+
+class ReadProject:
+    def __init__(self,registry):
+        self.registry=registry
+        self.root,self.pid,self.latest=registry.root,registry.pid,registry.latest
+    def is_native(self,n):
+        return self.registry._at(n).schema==GRAPH
+    def _stamp(self,n):
+        with _root(self.root) as store,_directory(self.pid,store) as project:
+            return raw(project,n)[1]
+    def archived(self,n,**unused):
+        if self.is_native(n): raise LineageError("This revision must use its native five-room renderer.")
+        return {**self.registry.read(n),"current_revision":self.latest,"lineage_read_only":True},self._stamp(n)
+    def archive_asset(self,n,name):
+        self.archived(n)
+        return self.registry.asset(n,name)
+    def head(self):
+        return self.registry.read(self.latest)
+    def summary(self,n):
+        prior=self.registry.read(self.registry._split-1)
+        record=self.registry.read(n)
+        _,shapes=geometry(self.registry,n)
+        return {"id":self.pid,"title":prior["title"],"revision":n,"current_revision":self.latest,"latest_revision":self.latest,
+                "lineage_read_only":True,"profile":"saved-north-split","model":record["model"],
+                "layers":[{"id":k,"label":k.replace("_"," ").title()} for k in shapes],
+                "source":record["source"],"policy":record["policy"],"operation":record["operation"],
+                "export_formats":["step","glb","split-plan"],
+                "project_features":{"north_divider_review":True} if n==self.latest==self.registry._split else {},
+                "warnings":["Saved five-room concept. Plan, 3D and full CAD exports only. Editing, restore and drawing sheets are unavailable."],
+                "checks":{"solids":len(shapes),"volume_mm3":math.fsum(v.Volume() for v in shapes.values())}}
+    def get_asset(self,kind,n):
+        name,mime=ASSET_KIND[kind]
+        body=self.registry.asset(n,name)
+        ext={"step":"step","glb":"glb","split-plan":"svg"}.get(kind)
+        return body,mime,f"archi-five-room-r{n}.{ext}" if ext else None
+    def timeline(self,chat=False):
+        entries=[]
+        for n in range(1,self.latest+1):
+            row=self.registry.read(n)
+            op=row["operation"]
+            if chat:
+                from intent import operation_summary
+                if op["type"]==OP:
+                    east=op["delta_mm"]>0
+                    summary=f"Moved the North divider {abs(op['delta_mm'])} mm {'east' if east else 'west'}. Both doors stayed fixed."
+                elif self.is_native(n):
+                    summary="Saved two North rooms and their separate walk doorways."
+                else:
+                    summary=operation_summary(op)
+                entries.append({"revision":n,"operation":op,"summary":summary})
+            else:
+                entries.append({"revision":n,"current":n==self.latest,"operation":op["type"],"updated_at":_time(self._stamp(n))})
+        return {"id":self.pid,"current_revision":self.latest,"complete":True,
+                **({"turns":entries} if chat else {"revisions":entries[::-1]})}
+    def listing(self):
+        old=self.registry.read(self.registry._split-1)
+        stamp=self._stamp(self.latest)
+        return stamp,{"id":self.pid,"title":old["title"],"current_revision":self.latest,
+                      "source_kind":old["source"]["kind"],"updated_at":_time(stamp)}
+
+def project(root,pid):
+    _require_id(pid)
+    try:
+        with _root(root) as store,_directory(pid,store) as directory:
+            pointer=_read_regular(directory,"current",MAX)[0]
+        if not pointer.startswith(b"{"):return None
+        if parsed(pointer).get("format")!=HEAD:return None
+    except (_BadRecord,ProjectIndexError,ValueError,UnicodeError):
+        return None  # integer path stays unchanged and independently rejects malformed JSON pointers
+    with writer(root,pid,exclusive=False):
+        found=FiveRoomRegistry(root,pid,committed_reference=committed_reference)
+        if not found._split: raise LineageError("No five-room lineage is available under this authority.")
+        return ReadProject(found)

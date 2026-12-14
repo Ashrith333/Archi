@@ -75,8 +75,8 @@ class SplitProject:
         return {"id":self.pid,"title":old["title"],"revision":self.latest,"current_revision":self.latest,
                 "latest_revision":self.latest,"lineage_read_only":True,"profile":"saved-north-split","model":model,"layers":layers,
                 "source":record["source"],"policy":record["policy"],"operation":record["operation"],
-                "export_formats":["step","glb","split-plan"],"project_features":{},
-                "warnings":["Saved five-room concept. Exact Plan, 3D, and full geometry exports only. Editing, restore and drawing sheets are not available on this profile."],
+                "export_formats":["step","glb","split-plan"],"project_features":{"north_divider_review":True},
+                "warnings":["Saved five-room concept. Native Plan, 3D, full geometry exports and one exact North divider move. Other editing, restore and drawing sheets are unavailable."],
                 "checks":{"solids":len(geometry),"volume_mm3":sum(s.Volume() for s in geometry.values())}}
     def timeline(self,chat=False):
         rec,_,stamp,_=self.head()
@@ -106,13 +106,18 @@ def split_project(root,pid):
         return None
     return SplitProject(root,pid,n,digest(data))
 
-def list_projects(root):
+def list_projects(root,*,local_authority=None):
     rows=[]
     with _root(root) as store:
         for pid in _names(store):
             if not _UUID4.fullmatch(pid):
                 continue
             try:
+                era=local_authority(root,pid) if local_authority is not None else None
+                if era is not None:
+                    stamp,listing=era.listing()
+                    rows.append((stamp,pid,listing))
+                    continue
                 with _directory(pid,store) as folder:
                     n=_current(folder)
                     data,stamp=raw(folder,n)
