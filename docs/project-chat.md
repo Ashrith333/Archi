@@ -24,6 +24,9 @@ asks for the missing detail, using the directions allowed by that wall.
 For example, **Move D01 east a little** asks for a distance and unit;
 **Move D01 150 east** asks for a unit. Send the complete instruction to
 preview the move. Asking does not save a chat turn or a model revision.
+After a saved move of one opening, **Move it another 150 east** also asks
+only for the missing unit and names that opening. If a newer edit changes
+the context, name the opening again. A clarification never carries approval.
 
 On rectangular projects, choose **Pick an opening** beside chat to find a
 door, window, or interior doorway by its host and center location. Choose an

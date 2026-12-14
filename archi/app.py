@@ -40,6 +40,7 @@ from rules import changed_exterior_rules, policy_for, require_exterior_editable,
 from dxf_import import parse_dxf
 import dxf_inspection
 import dxf_shell_review as dxf_shell
+import dxf_interior_selection as dxf_interior
 from dxf_export import write_dxf_plan, write_dxf_exchange
 from section_dxf import write_a302
 from ifc_import import ifc_intake_available, read_ifc
@@ -453,6 +454,14 @@ def commit(project,draft):
             if (expected!=draft["model"] or registry!=draft.get("partition_registry") or
                     policy_for(draft)!=policy_for(prior) or prior["source"]!=draft["source"]):
                 raise InputError("This edit may add one new interior partition only and must preserve the exterior rule and source.")
+        if op["type"]=="partition_add" and op.get("origin")==dxf_interior.ORIGIN:
+            part=op["partition"]
+            dxf_interior.record(op["selection"],part,prior["source"])
+            expected,_,registry=partition_edit(prior,"partitions",{"revision":n-1,"partition":part})
+            if (expected!=draft["model"] or registry!=draft.get("partition_registry") or
+                    policy_for(draft)!=policy_for(prior) or not policy_for(prior)["exterior_locked"]
+                    or draft["source"]!=prior["source"]):
+                raise InputError("A measured partition must preserve the reviewed source and locked exterior.")
         existing=door_aperture.reservations(prior)
         revised=door_aperture.reservations(draft)
         addition=draft["operation"]["type"]==door_aperture.TYPE
@@ -822,7 +831,8 @@ def chat_geometry_preview(base, candidate, operation, revision):
     by_layer={row["layer"]:row for row in changes}
     change=by_layer[layer]
     if kind=="partition_add":
-        interior_chat.check_preview(change,operation["partition"])
+        (dxf_interior.check_preview if operation.get("origin")==dxf_interior.ORIGIN else
+         interior_chat.check_preview)(change,operation["partition"])
     if kind in (door_aperture.TYPE,rect_window_aperture.TYPE):
         door_aperture.check_preview(change,operation["aperture"],base["thickness"])
     if change["status"] not in ("modified","added"):
@@ -982,6 +992,39 @@ class Handler(BaseHTTPRequestHandler):
                 return
             result=self.create_project(model,list(dxf_shell.WARNINGS),dxf_shell.PLANNER,
                                        {"kind":"dxf","sha256":digest,"dxf_shell_review":evidence},reviewed_id=pid)
+            self.json(capabilities(result),201)
+
+    def dxf_interior_review(self,pid,project,apply):
+        body=self.get_json(unique_keys=True,limit=dxf_shell.MAX_BODY)
+        fields={"revision","dxf_base64","piece_indices","partition_id","door_id","height_mm","door_height_mm"}
+        if body.keys()!=(fields|{"review_token"} if apply else fields):
+            raise InputError("Supply the original DXF, exactly two pieces, marks and heights; a token is required only to save.")
+        target=integer(body["revision"],"revision")
+        with LOCK:
+            head=read_project_revision(self.server.data,pid,include_provenance=True)
+            n=head["revision"]
+            if target!=n:
+                self.json({"error":"Current revision has changed. Review the picked partition again.","revision":n},409)
+                return
+            require_structural_edits(head["model"])
+            if not policy_for(head)["exterior_locked"]:
+                raise InputError("Lock the reviewed exterior before adding the measured partition.")
+            part,evidence=dxf_interior.pick(body,head["source"])
+            old=read_rev(project,n)
+            changed,op,registry=partition_edit(old,"partitions",{"revision":n,"partition":part})
+            op.update(origin=dxf_interior.ORIGIN,partition=part,selection=evidence)
+            proof=chat_token(pid,n,dxf_interior.PROFILE,op,review_models=[head["model"],changed])
+            if apply and (not isinstance(body["review_token"],str) or
+                          not re.fullmatch(r"[0-9a-f]{64}",body["review_token"]) or
+                          not hmac.compare_digest(proof,body["review_token"])):
+                raise InputError("The measured partition selection changed. Review it again before saving.")
+            review=chat_geometry_preview(head["model"],changed,op,n)
+            if not apply:
+                self.json({"kind":"dxf_interior_review","id":pid,"revision":n,"operation":op,
+                           "preview":review,"committed":False,"review_token":proof})
+                return
+            result=commit(project,{**old,"revision":n+1,"model":changed,"operation":op,
+                                   "partition_registry":registry})
             self.json(capabilities(result),201)
 
     def courtyard_authoring(self,apply):
@@ -1303,7 +1346,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(supplied,str) or not re.fullmatch(r"[0-9a-f]{64}",supplied):
                     raise InputError("Apply only an unchanged, reviewed proposal.")
             active=policy_for(head)
-            if not is_courtyard(head["model"]) and (incomplete:=incomplete_chat_move(instruction,head["model"])):
+            if not is_courtyard(head["model"]) and (incomplete:=incomplete_chat_move(instruction,head["model"],head["operation"])):
                 if apply:
                     raise InputError("A clarification is read-only. Supply one complete instruction to review a move.")
                 opening,part,required,allowed=incomplete
@@ -1776,7 +1819,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/orthogonal(?:/A(?:101|30[12]|40[12]))?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4])))?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:archi-snapshot|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -1975,6 +2018,9 @@ class Handler(BaseHTTPRequestHandler):
                 model,op,registry=partition_edit(old,action,body)
                 result=commit(project,{**old,"model":model,"revision":n+1,"operation":op,"partition_registry":registry})
                 self.json(capabilities(result),201); return
+        if method=="POST" and action in ("dxf-interior/propose","dxf-interior/apply"):
+            if u.query: raise InputError("Use the reviewed JSON fields for DXF partition selection.")
+            self.dxf_interior_review(pid,project,action=="dxf-interior/apply"); return
         if method=="POST" and action in ("underlay/propose","underlay/apply"):
             if u.query: raise InputError("Supply the control outline in the reviewed JSON request.")
             self.courtyard_underlay(pid,project,action=="underlay/apply"); return

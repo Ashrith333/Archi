@@ -433,6 +433,7 @@ function setBusy(v){
   $("return-latest").disabled=v||!project;
   syncCourtyardRestore();
   syncUnderlayControls();
+  syncPickedInterior();
 }
 async function request(url,options={}){
   const res=await fetch(url,options);
@@ -1050,6 +1051,7 @@ async function load(data){
   const nextMeshes=await request(`/api/projects/${data.id}/export/mesh?revision=${data.revision}`);
   if(reset)orthogonalProject=null;
   project=data;
+  resetPickedInterior();
   clearUnderlayReview(false);
   $("underlay-file").value="";
   clearSnapshotReview(false);
@@ -3268,6 +3270,116 @@ partitionChange.addEventListener("submit",e=>{
     mutatePartition(root+"/remove",{},"Partition "+id+" removed. Earlier revisions are unchanged.");
   }
 });
+const pickInputs=["picked-first","picked-second","picked-part","picked-door","picked-height","picked-door-height"];
+let pickEpoch=0,pickDrawing=null,pickReview=null;
+function pickEligible(){return Boolean(project?.source?.dxf_shell_review&&project.policy?.exterior_locked&&!isHistorical(project));}
+function pickNote(note="",error=false){
+  $("picked-status").textContent=note;
+  $("picked-status").dataset.error=String(error);
+}
+function pickPayload(){
+  if(!pickEligible()||!pickDrawing||pickDrawing.file!==$("picked-file").files[0])return null;
+  const [a,b,p,d,h,H]=pickInputs.map(k=>$(k).value.trim());
+  if(!pickDrawing.ids.has(a)||!pickDrawing.ids.has(b)||a===b||
+     !/^P[0-9]{1,4}$/i.test(p)||!/^D[0-9]{1,4}$/i.test(d)||
+     !/^[0-9]{4}$/.test(h)||!/^[0-9]{4}$/.test(H))return null;
+  return {revision:project.revision,dxf_base64:pickDrawing.encoded,piece_indices:[Number(a),Number(b)],
+          partition_id:p.toUpperCase(),door_id:d.toUpperCase(),height_mm:Number(h),door_height_mm:Number(H)};
+}
+function syncPickedInterior(){
+  const ok=pickEligible();
+  $("picked-interior").hidden=!ok;
+  $("picked-file").disabled=busy||!ok;
+  $("picked-inspect").disabled=busy||!ok||!$("picked-file").files[0];
+  $("picked-fields").hidden=!pickDrawing;
+  for(const id of pickInputs)$(id).disabled=busy||!ok;
+  $("picked-review").disabled=busy||!pickPayload();
+  $("picked-save").disabled=busy||!ok||!pickReview;
+  $("picked-cancel").disabled=busy||!pickReview;
+  $("picked-confirm").hidden=!pickReview;
+}
+function dropPickedReview(){pickEpoch++;pickReview=null;pickNote();syncPickedInterior();}
+function resetPickedInterior(){
+  pickDrawing=null;
+  $("picked-file").value="";
+  dropPickedReview();
+}
+$("picked-file").addEventListener("change",()=>{pickDrawing=null;dropPickedReview();});
+for(const id of pickInputs)$(id).addEventListener("input",dropPickedReview);
+$("picked-inspect").addEventListener("click",async()=>{
+  const file=$("picked-file").files[0];
+  if(busy||!file||!pickEligible())return;
+  pickDrawing=null;dropPickedReview();
+  const serial=pickEpoch,id=project.id,rev=project.revision;
+  const live=()=>pickEpoch===serial&&project?.id===id&&project?.revision===rev&&$("picked-file").files[0]===file;
+  setBusy(true);pickNote("Inspecting the original linework…");
+  try{
+    if(file.size>1024*1024)throw Error("Choose one ASCII DXF no larger than 1 MiB.");
+    const raw=await file.arrayBuffer(), encoded=await localFileBase64(file);
+    if(!live())return;
+    const report=await request("/api/dxf-inspection",{method:"POST",headers:{"Content-Type":"application/dxf"},body:raw});
+    if(!live())return;
+    if(report.kind!=="dxf_linework_evidence"||!Array.isArray(report.whole_mm_rectangles)||!Array.isArray(report.layers))
+      throw Error("No supported DXF rectangles were measured.");
+    const shell=project.source.dxf_shell_review, ignore=new Set([shell.outer.index,shell.inner.index]);
+    const visible=new Set(report.layers.filter(l=>!l.source_off&&!l.source_frozen).map(l=>l.name));
+    const pieces=report.whole_mm_rectangles.filter(p=>Number.isInteger(p.index)&&!ignore.has(p.index)&&visible.has(p.layer)&&
+                 Array.isArray(p.bounds_mm)&&p.bounds_mm.length===4&&p.bounds_mm.every(Number.isSafeInteger));
+    if(pieces.length<2)throw Error("The file needs two visible wall pieces apart from the shell contours.");
+    pickDrawing={file,encoded,ids:new Set(pieces.map(p=>String(p.index)))};
+    for(const sel of ["picked-first","picked-second"]){
+      $(sel).replaceChildren(new Option("Select a visible rectangle",""),...pieces.map(p=>{
+        const [x,y,X,Y]=p.bounds_mm,[ox,oy]=shell.outer.bounds_mm;
+        return new Option(`#${p.index} · ${p.layer} · X ${x-ox}–${X-ox}, Y ${y-oy}–${Y-oy} mm`,String(p.index));
+      }));
+    }
+    pickNote("Select the two pieces by their local positions. Nothing was saved.");
+  }catch(error){if(live())pickNote(error.message,true);}
+  finally{setBusy(false);syncPickedInterior();}
+});
+$("picked-review").addEventListener("click",async()=>{
+  const payload=pickPayload();
+  if(busy||!payload)return;
+  dropPickedReview();
+  const serial=pickEpoch,id=project.id;
+  const live=()=>pickEpoch===serial&&project?.id===id&&project?.revision===payload.revision;
+  setBusy(true);pickNote("Checking the measured gap…");
+  try{
+    const r=await send(route("/dxf-interior/propose"),payload);
+    if(!live())return;
+    const p=r.operation?.partition,d=p?.doorway;
+    if(r.kind!=="dxf_interior_review"||r.id!==id||r.revision!==payload.revision||r.committed!==false||
+       !/^[0-9a-f]{64}$/.test(r.review_token||"")||p?.id!==payload.partition_id||d?.id!==payload.door_id||
+       r.preview?.layer_id!==`partition_${p.id.toLowerCase()}`)
+      throw Error("Reviewed measurements do not match the selection.");
+    pickReview={id,payload,token:r.review_token};
+    $("picked-dimensions").textContent=`${p.id} · ${p.axis.toUpperCase()} ${p.start}–${p.end} mm · ${p.thickness} mm thick · ${p.height} mm high. ${d.id} · center ${d.center} mm · ${d.width} × ${d.height} mm clear.`;
+    pickNote("Preview only. Exterior and project history are unchanged.");
+  }catch(error){if(live())pickNote(error.message,true);}
+  finally{setBusy(false);syncPickedInterior();}
+});
+$("picked-cancel").addEventListener("click",()=>{
+  if(busy)return;
+  dropPickedReview();
+  pickNote("Preview canceled. Nothing was saved.");
+  $("picked-review").focus();
+});
+$("picked-save").addEventListener("click",async()=>{
+  const r=pickReview;
+  if(busy||!r||!pickEligible()||r.id!==project.id||
+     JSON.stringify(r.payload)!==JSON.stringify(pickPayload()))return;
+  const serial=pickEpoch;
+  setBusy(true);
+  try{
+    const next=await send(route("/dxf-interior/apply"),{...r.payload,review_token:r.token});
+    if(pickEpoch!==serial||project?.id!==r.id)return;
+    if(next.id!==r.id||next.revision!==r.payload.revision+1)throw Error("Saved revision no longer matches the review.");
+    await load(next);
+    pickNote("Partition added. The exterior remains locked.");
+  }catch(error){if(pickEpoch===serial)pickNote(error.message,true);}
+  finally{setBusy(false);syncPickedInterior();}
+});
+
 const measurePanel=$("measure-tools"), measureA=$("measure-first"), measureB=$("measure-second");
 const measureStatus=$("measure-status"), measureRun=$("measure-run");
 let measureCatalog=[], measureSerial=0;

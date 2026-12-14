@@ -273,6 +273,28 @@
           </form>
           <p id="partition-status" class="subtle partition-note" role="status" aria-live="polite"></p>
         </fieldset>
+        <details id="picked-interior" hidden>
+          <summary>Pick partition from original DXF</summary>
+          <p class="subtle">Choose two closed wall rectangles and their one measured doorway gap. The exterior stays locked. No rooms or doors are inferred.</p>
+          <label for="picked-file">Original DXF</label><input id="picked-file" type="file" accept=".dxf">
+          <button id="picked-inspect" type="button">Inspect wall pieces</button>
+          <div id="picked-fields" class="partition-fields" hidden>
+            <div><label for="picked-first">First wall piece</label><select id="picked-first"></select></div>
+            <div><label for="picked-second">Second wall piece</label><select id="picked-second"></select></div>
+            <div><label for="picked-part">Partition mark</label><input id="picked-part" maxlength="5" placeholder="P48"></div>
+            <div><label for="picked-door">Doorway mark</label><input id="picked-door" maxlength="5" placeholder="D48"></div>
+            <div><label for="picked-height">Wall height (mm)</label><input id="picked-height" type="number" min="1800" max="6500" step="1"></div>
+            <div><label for="picked-door-height">Doorway height (mm)</label><input id="picked-door-height" type="number" min="1200" max="6499" step="1"></div>
+          </div>
+          <p id="picked-status" class="subtle" role="status" aria-live="polite"></p>
+          <button id="picked-review" type="button" disabled>Preview partition</button>
+          <div id="picked-confirm" class="instruction-preview" hidden>
+            <strong id="picked-dimensions"></strong>
+            <p class="subtle">Review only. Confirm to add this partition and doorway as one new revision.</p>
+            <button id="picked-cancel" type="button">Cancel preview</button>
+            <button id="picked-save" class="primary" type="button">Save partition</button>
+          </div>
+        </details>
       </details>
     </section>
   </aside>

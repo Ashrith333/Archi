@@ -52,9 +52,8 @@ _CHAT_EXPLICIT = re.compile(
     _CHAT_PREFIX + r"\s+" + _CHAT_AMOUNT + r"\s+(?:to\s+the\s+)?" + _CHAT_DIRECTION + _CHAT_END,
     re.I,
 )
-# Full-match only. A fragment must name one mark and one edit, with no extra predicates.
-_CHAT_INCOMPLETE = tuple((re.compile(_CHAT_PREFIX+tail+_CHAT_END,re.I),required,shape)
-                         for tail,required,shape in (
+# Full-match only: one move, one target, no additional predicates.
+_CHAT_MISSING_TAILS = (
     (r"",("distance","unit","direction"),"bare"),
     (r"\s+(?:to\s+the\s+)?"+_CHAT_DIRECTION+r"(?:\s+(?:a\s+little|slightly))?",
      ("distance","unit"),"direction"),
@@ -62,7 +61,13 @@ _CHAT_INCOMPLETE = tuple((re.compile(_CHAT_PREFIX+tail+_CHAT_END,re.I),required,
      ("unit",),"number"),
     (r"\s+"+_CHAT_AMOUNT+r"(?:\s+(?:left|right|toward\s+the\s+courtyard))?",
      ("direction",),"amount"),
-))
+)
+_CHAT_INCOMPLETE = tuple((re.compile(_CHAT_PREFIX+tail+_CHAT_END,re.I),required,shape)
+                         for tail,required,shape in _CHAT_MISSING_TAILS)
+_CHAT_IT_PREFIX = (r"(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?"
+                   r"(?:move|shift)\s+it(?:\s+another)?")
+_CHAT_IT_INCOMPLETE = tuple((re.compile(_CHAT_IT_PREFIX+tail+_CHAT_END,re.I),required,shape)
+                            for tail,required,shape in _CHAT_MISSING_TAILS if shape!="bare")
 _CHAT_FOLLOW_UP = re.compile(
     r"(?:please\s+)?(?:move|shift)\s+it\s+(?:another\s+)?" + _CHAT_VALUE,
     re.I,
@@ -170,16 +175,25 @@ def _checked_opening_mark(noun, name):
     return name
 
 
-def incomplete_chat_move(instruction, model):
+def incomplete_chat_move(instruction, model, previous_operation=None):
     """Ask for exact missing fields without calculating or minting a proposal."""
     if not isinstance(instruction,str) or len(instruction)>200:
         return None
     text=instruction.strip()
-    for pattern,required,shape in _CHAT_INCOMPLETE:
+    candidates = [(p,r,s,False) for p,r,s in _CHAT_INCOMPLETE]
+    candidates += [(p,r,s,True) for p,r,s in _CHAT_IT_INCOMPLETE]
+    for pattern,required,shape,referential in candidates:
         if not (m:=pattern.fullmatch(text)):
             continue
-        noun,mark,*rest=m.groups()
-        name=_checked_opening_mark(noun,mark)
+        if referential:
+            context=move_context(model,previous_operation or {})
+            if not context or "opening" not in context:
+                raise InputError("There is no current opening for ‘it’. Name the opening explicitly, e.g. Move D01 100 mm east.")
+            name=context["opening"]
+            rest=m.groups()
+        else:
+            noun,mark,*rest=m.groups()
+            name=_checked_opening_mark(noun,mark)
         target,part,axis=_chat_target(model,name)
         if target is None:
             raise InputError(f"Opening {name} was not found in this project revision.")

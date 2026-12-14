@@ -23,6 +23,7 @@ from layer_locks import target as layer_lock_target, catalog as layer_lock_catal
 from short_courtyard_brief import METHOD as SHORT_COURTYARD_METHOD, validate_saved_review
 import door_aperture
 import interior_chat
+import dxf_interior_selection as dxf_interior
 import rect_window_aperture
 from window_assembly import PROFILE, MARK as WINDOW_MARK
 from design_context import context_for
@@ -377,6 +378,10 @@ def _operation(op,n):
                 if row["id"]!=part or op.keys()!={"type","partition_id","partition","origin"}:
                     raise _BadRecord("Invalid signed interior partition operation.")
                 return {"type":kind,"partition_id":part,"partition":row,"origin":"chat"}
+            if kind=="partition_add" and op.get("origin")==dxf_interior.ORIGIN:
+                if op.keys()!={"type","partition_id","origin","partition","selection"}:
+                    raise _BadRecord("Invalid measured partition addition.")
+                return dict(op)
             if kind!="partition_doorway_move":
                 return {"type":kind,"partition_id":part}
             label=op.get("opening")
@@ -543,6 +548,14 @@ def _manifest(project, pid, n, *, include_provenance=False):
                     not all(valid_partition_mark(mark) for mark in parts) or
                     parts!=sorted(set(parts)) or operation["partition_id"] not in parts):
                 raise _BadRecord("Saved interior partition does not match the reviewed model and reserved mark.")
+        if operation["type"]=="partition_add" and operation.get("origin")==dxf_interior.ORIGIN:
+            p=operation["partition"]
+            dxf_interior.record(operation["selection"],p,doc["source"])
+            registry=doc.get("partition_registry",{})
+            if (not rule["exterior_locked"] or p not in model.get("partitions",[]) or
+                    operation["partition_id"]!=p["id"] or p["id"] not in registry.get("parts",[]) or
+                    p["doorway"]["id"] not in registry.get("doors",[])):
+                raise _BadRecord("Saved measured partition does not match the verified model or mark reservations.")
         design=context_for(doc)
         if operation["type"]=="design_context_update" and "design_context" not in doc:
             raise _BadRecord("Context operation lacks saved design context.")
