@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Archi · Measured L shell</title>
+<link rel="stylesheet" href="/measured-l-shell/style.css"><script defer src="/measured-l-shell/app.js"></script>
+</head><body><header><a href="/measured-l-shell">Archi · Measured L shell</a>
+<span>Isolated geometry prototype</span></header><main>
+<section id="inputs">
+<h1>Review a measured shell</h1>
+<p>Enter two six-corner L-shaped loops measured in whole millimetres. List each loop in boundary order; don't repeat the first corner.</p>
+<form id="form">
+<label>Outer contour (one x,y pair per line)<textarea id="outer" rows="6" required></textarea></label>
+<label>Inner contour (one x,y pair per line)<textarea id="inner" rows="6" required></textarea></label>
+<label><input type="checkbox" id="closed" required> I confirm both contours are closed.</label>
+<div class="sizes">
+<label>Wall thickness (mm)<input id="thickness" type="number" step="1" min="1" max="10000" required></label>
+<label>Wall height (mm)<input id="height" type="number" step="1" min="1" max="30000" required></label>
+<label>Slab thickness (mm)<input id="slab" type="number" step="1" min="1" max="10000" required></label>
+</div>
+<button type="submit">Review measured shell</button> <button id="sample" type="button">Fill synthetic sample</button>
+</form>
+</section>
+<section><h2 id="view-title">3D geometry</h2>
+<p id="status" role="status" aria-live="polite">Review measured geometry to see the model.</p>
+<canvas id="view" width="720" height="480" aria-label="Rotatable native shell wireframe"></canvas>
+<p id="mesh-note" hidden>Native CAD tessellation. Blue: wall band. Ochre: floor slab. Hidden edges are visible in this wireframe.</p>
+<div id="orbit" hidden><button id="left">Rotate left</button> <button id="right">Rotate right</button> <button id="tilt">Tilt view</button></div>
+<p id="summary"></p>
+<div id="confirm" hidden><button id="create">Create locked shell</button> <button id="cancel">Cancel review</button></div>
+<a id="step" hidden>Download revision 1 STEP</a>
+<p>Not a survey or structural design. Geometry only: no rooms, openings, drawings, chat edits or other exports.</p>
+</section></main></body></html>
