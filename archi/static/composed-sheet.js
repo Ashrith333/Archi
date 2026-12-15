@@ -4,6 +4,7 @@
   const root = field(""), form = field("form"), title = field("title"), style = field("layout");
   const save = field("save"), download = field("export"), note = field("status");
   const slots = ["first", "second", "third"].map(field);
+  const actualSize = "single-1-50", printNote = field("print");
   const viewIds = ["A101", "A301", "A302", "A401"];
   const pinPattern = /^[a-f0-9]{64}$/;
   const layoutVersion = value => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
@@ -19,12 +20,22 @@
   }
   function valid(v, t) {
     return v && typeof v.title === "string" && v.title === v.title.trim() && titlePattern.test(v.title)
-      && Array.isArray(v.views) && [2, 3].includes(v.views.length)
+      && Array.isArray(v.views) && [1, 2, 3].includes(v.views.length)
       && new Set(v.views).size === v.views.length
       && v.views.every(id => typeof id === "string" && t.views.some(view => view.id === id))
-      && (v.layout === "grid" || v.layout === "stacked" && v.views.length === 2)
+      && (v.layout === actualSize && v.views.length === 1
+          || v.layout === "grid" && v.views.length >= 2 || v.layout === "stacked" && v.views.length === 2)
       && v.revision === t.revision && v.pin === t.pin;
   }
+  function updateMode() {
+    const scaled = style.value === actualSize;
+    for (const slot of slots.slice(1)) {
+      slot.closest("label").hidden = scaled;
+      slot.disabled = scaled;
+    }
+    printNote.hidden = !scaled;
+  }
+  style.addEventListener("change",updateMode);
   function paint(t, selected = null) {
     const views = selected?.views || [t.views[0].id, t.views[1].id];
     title.value = selected?.title || "Design review";
@@ -33,8 +44,9 @@
       slot.replaceChildren();
       if (i === 2) slot.add(new Option("None", ""));
       for (const {id, title: name} of t.views) slot.add(new Option(id + " · " + name, id));
-      slot.value = views[i] || "";
+      slot.value = views[i] || (i === 1 ? t.views.find(v => v.id !== views[0]).id : "");
     }
+    updateMode();
     form.hidden = false;
   }
   async function load() {
@@ -81,10 +93,10 @@
   }
   function selection() {
     if (!same(bound, target) || !root.open || form.hidden) return null;
-    const draft = {title: title.value.trim(), layout: style.value, views:slots.map(s=>s.value).filter(Boolean),
+    const draft = {title: title.value.trim(), layout: style.value, views:(style.value === actualSize ? slots.slice(0,1) : slots).map(s=>s.value).filter(Boolean),
                    revision:bound.revision, pin:bound.pin};
     if (!valid(draft, bound)) {
-      note.textContent = "Use a short title with basic punctuation and two or three different views. Portrait stack uses exactly two views.";
+      note.textContent = "Use a short title with basic punctuation. Actual size uses one view; Fit grid two or three; Fit stack exactly two.";
       return null;
     }
     return draft;
@@ -130,7 +142,10 @@
     try {
       const response = await fetch(route(t,"compose-sheet.pdf"), {method:"POST", cache:"no-store",
         headers:{"Content-Type":"application/json"},body:JSON.stringify(draft)});
-      if (!response.ok) throw await error(response);
+      if (!response.ok) {
+        if (response.status === 409 && epoch === serial) refreshWhenReopened = true;
+        throw await error(response);
+      }
       if (response.headers.get("content-type")?.split(";")[0] !== "application/pdf")
         throw new Error("The server did not return a PDF.");
       const file = await response.blob();
@@ -139,7 +154,8 @@
       a.href = url; a.download = "archi-custom-sheet-r" + t.revision + ".pdf";
       document.body.append(a); a.click(); a.remove();
       setTimeout(()=>URL.revokeObjectURL(url), 30000);
-      note.textContent = "Custom sheet downloaded for revision R" + t.revision + ".";
+      note.textContent = "Custom sheet downloaded for revision R" + t.revision + "." +
+        (draft.layout === actualSize ? " Print Actual Size (100%); turn Fit off." : "");
     } catch (err) {
       if (epoch === serial) note.textContent = err.message;
     } finally {

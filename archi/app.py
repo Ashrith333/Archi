@@ -2374,7 +2374,7 @@ class Handler(BaseHTTPRequestHandler):
             return split.archive_asset(n,name)
         if (method,action) in (("GET","compose-sheet"),("POST","compose-sheet.pdf"),
                                ("POST","compose-sheet/layout")):
-            from composed_sheet import catalog, layout, export as export_composed_sheet
+            from composed_sheet import ACTUAL_SIZE, catalog, layout, export as export_composed_sheet
             import composed_sheet_store as layout_store
             if method=="GET":
                 self.no_get_body()
@@ -2402,6 +2402,11 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         if head!=item["current_revision"]:
                             raise layout_store.StaleLayout("A newer model revision is saved. Close and reopen the composer before saving.")
+                        if draft["layout"]==ACTUAL_SIZE:
+                            if n!=item["current_revision"] or not hmac.compare_digest(draft["pin"],info["pin"]):
+                                raise layout_store.StaleLayout("Actual size 1:50 requires the current matching revision and drawing pin.")
+                            export_composed_sheet(drawing_set_bytes(item,orthogonal=True),index,n,draft["title"],
+                                                  draft["views"],ACTUAL_SIZE,model=item["model"],design=context)
                         saved,version=layout_store.write(self.server.data,info,draft,version)
                     except layout_store.StaleLayout as exc:
                         self.json({"error":str(exc)},409); return
@@ -2409,7 +2414,10 @@ class Handler(BaseHTTPRequestHandler):
                                "layout_version":version,"saved_layout":saved}); return
                 if not hmac.compare_digest(pin,info["pin"]):
                     self.json({"error":"The drawing layout no longer matches this saved revision. Reopen the drawing composer."},409); return
-                data=export_composed_sheet(drawing_set_bytes(item,orthogonal=True),index,n,title,views,style)
+                if style==ACTUAL_SIZE and n!=item["current_revision"]:
+                    self.json({"error":"Actual size 1:50 requires the current matching revision. Open the latest revision or use a Fit layout."},409); return
+                data=export_composed_sheet(drawing_set_bytes(item,orthogonal=True),index,n,title,views,style,
+                                          model=item["model"],design=context)
             self.send_bytes(data,"application/pdf",headers={"Content-Disposition":f'attachment; filename="archi-custom-sheet-r{n}.pdf"'})
             return
         if method=="GET":

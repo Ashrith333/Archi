@@ -358,6 +358,19 @@ canvas picking, a compound-edit interpreter, or a shortcut around locks.
 
 ### Compose an A2 drawing review sheet
 
+For one calibrated drawing, choose **One view at 1:50 (A2 landscape)**.
+Pick A101, A301, A302 or A401 from the **current** eligible rectangular revision.
+The complete A3 source drawing is centered unchanged on A2. Archi checks the
+vector ruler, a model-based dimension and that the drawing has not been resized,
+rotated or clipped. This mode refuses if it cannot verify the original; it never
+silently fits the source. When printing, choose **Actual Size (100%)** and turn
+**Fit** off. The 2.5 m ruler should measure **50 mm** on paper. Printer
+calibration is not certified. The choice can be saved with the project layout;
+if the model advances, use the new revision for 1:50 or select a Fit layout
+to export the archived drawing.
+
+**Fit layouts (not to scale)**
+
 In **Sheets**, open **Compose drawing sheet** for a saved, unframed rectangular
 project. Name the sheet and place two or three different views in order:
 A101 plan, A301 north–south section, A302 east–west section, or A401 approach

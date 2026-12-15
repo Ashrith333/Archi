@@ -6,6 +6,7 @@ import re
 from drawing_set import sheet_index
 from intake import InputError
 from single_sheet import extract_sheet
+from scaled_sheet import MODE as ACTUAL_SIZE, export as export_actual
 
 VIEWS = ("A101", "A301", "A302", "A401")
 VERSION = "archi-composed-sheet-v1"
@@ -37,17 +38,20 @@ def layout(payload):
         raise InputError("Select an exact saved revision and its drawing pin.")
     if not isinstance(title,str) or not TITLE.fullmatch(title) or title != title.strip():
         raise InputError("Use a 1–64 character title with letters, numbers, spaces, or basic punctuation.")
-    if (not isinstance(views,list) or not 2 <= len(views) <= 3
+    if (not isinstance(views,list) or not 1 <= len(views) <= 3
             or not all(isinstance(view,str) and view in VIEWS for view in views)
             or len(views) != len(set(views))):
-        raise InputError("Select two or three different supported drawing views.")
-    if style not in ("grid", "stacked") or style == "stacked" and len(views) != 2:
-        raise InputError("Use the grid, or choose exactly two views for the stacked layout.")
+        raise InputError("Select different supported drawing views.")
+    if not (style == ACTUAL_SIZE and len(views)==1 or style == "grid" and len(views) in (2,3)
+            or style == "stacked" and len(views)==2):
+        raise InputError("Actual size 1:50 requires one view; Fit grid two or three; Fit stack exactly two.")
     return revision, pin, title, views, style
 
 
-def export(raw, index, revision, title, views, style):
+def export(raw, index, revision, title, views, style, *, model=None, design=None):
     """Put intact vector Form XObjects on one A2 sheet. Original scale marks are not the board scale."""
+    if style == ACTUAL_SIZE:
+        return export_actual(raw,index,revision,title,views[0],model,design)
     import fitz
     pt = 72 / 25.4
     w,h = (420 * pt, 594 * pt) if style == "stacked" else (594 * pt, 420 * pt)
