@@ -4649,9 +4649,28 @@ $("plan-form").addEventListener("submit",async e=>{
       return;
     }
     const op=result.operation;
+    const ifcCentered=result.kind==="ifc_partition_center_review";
+    if(ifcCentered){
+      const evidence=result.center_evidence, host=project.model.partitions?.find(p=>p.id===op?.partition_id);
+      const paths=proposalMeshes(result.preview), layer=host?"partition_"+host.id.toLowerCase():null;
+      const mm=v=>Number.isFinite(v)&&v>0&&v<1000000&&Math.abs(v-Math.round(v))<=1e-7;
+      if(project.source?.kind!=="ifc"||project.policy?.exterior_locked!==true||
+        result.id!==project.id||result.revision!==project.revision||result.committed!==false||
+        op?.type!=="partition_doorway_move"||op.origin!=="chat"||!/^D[0-9]{1,4}$/.test(op.opening)||
+        !host?.doorway||host.doorway.id!==op.opening||op.from_mm!==host.doorway.center||
+        !["x","y"].includes(host.axis)||host.axis!==evidence?.axis||
+        ![host.start,host.end,op.from_mm,op.to_mm].every(mm)||host.start>=host.end||
+        Math.round(host.start)!==evidence.start_mm||Math.round(host.end)!==evidence.end_mm||
+        !Number.isSafeInteger(op.to_mm)||op.to_mm!==evidence.center_mm||
+        2*op.to_mm!==evidence.start_mm+evidence.end_mm||
+        op.delta_mm!==op.to_mm-op.from_mm||op.delta_mm===0||
+        result.preview?.base_revision!==project.revision||result.preview.layer_id!==layer||
+        paths.size!==1||!paths.has(layer))throw Error("The IFC doorway midpoint did not match its exact saved host.");
+    }
     if(picked){
       const step=picked.kind==="center"?
-        (["v4_door_center","v4_door_recenter"].includes(op?.type)&&op.steps?.length===1?op.steps[0]:null):
+        (ifcCentered&&op?.type==="partition_doorway_move"?op:
+          ["v4_door_center","v4_door_recenter"].includes(op?.type)&&op.steps?.length===1?op.steps[0]:null):
         (op?.type==="v4_door_offset"&&op.steps?.length===1?op.steps[0]:op?.type==="partition_doorway_move"?op:null);
       if(!step||step.opening!==picked.opening||step.partition_id!==picked.partitionId||
          result.id!==projectId||result.revision!==sourceRevision||result.committed!==false)
@@ -4856,7 +4875,8 @@ $("plan-form").addEventListener("submit",async e=>{
       $("exact-edit-panel").open=!result.preview?.mesh;
     }
     const shiftDirection=groupProposal?(groupAxis==="x"?(op.delta_mm>0?"east":"west"):(op.delta_mm>0?"north":"south")):null;
-    $("instruction-preview-text").textContent=centered?"Center one doorway halfway between the partition ends.":offset?"Move one interior doorway on its partition.":doorPair?"Move both doorways in one revision.":spanMove?spanMove.title:newPartition?`Add freestanding interior partition ${newPartition.id}.`:
+    $("instruction-preview-text").textContent=ifcCentered?"Center the imported doorway halfway between its saved freestanding partition ends.":
+      centered?"Center one doorway halfway between the partition ends.":offset?"Move one interior doorway on its partition.":doorPair?"Move both doorways in one revision.":spanMove?spanMove.title:newPartition?`Add freestanding interior partition ${newPartition.id}.`:
       newAperture?`Cut ${apertureKind} opening ${newAperture.id} in the ${newAperture.wall} exterior wall.`:
       screenAdd?`Add nonstructural screen P01 inside ${courtScreenRoom(screenGraph,proposedScreen)}.`:
       screenMove?`Move passage ${proposedScreen.passage.id} in the ${courtScreenRoom(screenGraph,proposedScreen)} screen.`:
@@ -4880,6 +4900,17 @@ $("plan-form").addEventListener("submit",async e=>{
       list.hidden=false;
       $("chat-save").textContent=centered?"Save centered doorway":offset?"Save doorway move":"Save both moves";
       $("chat-cancel").textContent="Dismiss preview";
+    }else if(ifcCentered){
+      const list=$("preview-members"), e=result.center_evidence, mm=x=>briefFormat.format(x)+" mm";
+      const axis=e.axis==="x"?"east–west (X)":"north–south (Y)";
+      for(const fact of [
+        op.opening+" on "+op.partition_id+" · along "+axis,
+        "Host spans "+mm(e.start_mm)+" to "+mm(e.end_mm)+".",
+        "Opening center: "+mm(op.from_mm)+" → "+mm(op.to_mm)+".",
+        "Exterior and the other IFC doorway remain unchanged."]){
+        const row=document.createElement("li");row.textContent=fact;list.append(row);
+      }
+      list.hidden=false;$("chat-save").textContent="Save centered doorway";$("chat-cancel").textContent="Dismiss preview";
     }else if(newPartition){
       const list=$("preview-members"), mm=n=>briefFormat.format(n)+" mm";
       const axis=newPartition.axis==="x"?"east–west":"north–south";
@@ -5040,7 +5071,7 @@ $("plan-form").addEventListener("submit",async e=>{
     }
     chatSay((newPartition||newAperture||entryProposal||windowProposal||batchProposal||groupProposal||widthProposal||resizeProposal)&&Array.isArray(result.warnings)?result.warnings.join(" "):"");
     status(op.type==="rules_update"?"Proposed: lock exterior. No change yet. Save to apply.":
-      centered?"Preview only. Save the centered doorway or dismiss this preview.":
+      (ifcCentered||centered)?"Preview only. Save the centered doorway or dismiss this preview.":
       offset?"Preview only. Save the doorway move or dismiss this preview.":
       doorPair?"Preview only. Save both moves together or dismiss this preview.":
       spanMove?"Both partitions change together. Preview only until you save.":
@@ -5066,7 +5097,7 @@ $("plan-form").addEventListener("submit",async e=>{
     if(entryClarification?.requestId===requestId)$("entry-clarification-options").querySelector("button")?.focus();
     if(courtOptions?.requestId===requestId)$("court-alternative-options").querySelector("button")?.focus();
     if(roomLinkChoice?.requestId===requestId)$("room-link-choice-station").focus({preventScroll:true});
-    if(requestId===chatProposalSerial&&(["door_aperture_add","window_aperture_add","partition_add","v4_spanning_shift","v4_door_pair","v4_door_center","v4_door_offset","v4_door_recenter"].includes(reviewedChat?.operation.type)||courtyardWidthReview()||courtyardScreenReview()||courtyardRoomLinkReview()||courtyardBatchReview())&&window.matchMedia("(max-width: 700px)").matches)
+    if(requestId===chatProposalSerial&&(reviewedChat?.kind==="ifc_partition_center_review"||["door_aperture_add","window_aperture_add","partition_add","v4_spanning_shift","v4_door_pair","v4_door_center","v4_door_offset","v4_door_recenter"].includes(reviewedChat?.operation.type)||courtyardWidthReview()||courtyardScreenReview()||courtyardRoomLinkReview()||courtyardBatchReview())&&window.matchMedia("(max-width: 700px)").matches)
       $("instruction-preview").scrollIntoView({block:"nearest"});
   }
 });

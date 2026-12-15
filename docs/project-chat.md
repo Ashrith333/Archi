@@ -493,3 +493,18 @@ remain fixed. This proposal itself is read-only. To commit both, select
 the same source and both changes and either publishes one revision or
 neither step. The save uses one North divider move and the one North walk
 doorway move. Opening a prior revision in History remains read-only.
+
+
+### Center a doorway in a supported imported IFC pair
+
+On a current locked IFC4 project with its original two registered
+freestanding partition/doorway pairs, choose an interior doorway under
+**Pick an opening** and ask **Center this door**. Preview checks the exact
+host and its whole-millimetre midpoint on X or Y. Only binary IFC unit
+conversion residue within 0.0000001 mm of a whole millimetre is normalized;
+a real fractional or half-millimetre result is not rounded. A successful save moves
+that aperture only; the exterior and other doorway stay unchanged. A half
+millimetre midpoint, an unlocked or changed exterior, an already-centered
+doorway, altered host identity, or a stale review is refused. Rectangular
+IFC does not gain the separate courtyard per-layer lock controls. This does
+not extend support to arbitrary IFC door objects.

@@ -1466,6 +1466,38 @@ class Handler(BaseHTTPRequestHandler):
         self.json({"kind":interior_options.KIND,"id":pid,"revision":revision,"committed":False,
                    "partition":template,"options":rows})
 
+    def center_ifc_partition(self,pid,project,body,apply,mark,n):
+        import ifc_partition_center as scoped
+        head=read_project_revision(self.server.data,pid,n,include_provenance=True)
+        first=read_project_revision(self.server.data,pid,1,include_provenance=True)
+        old=read_rev(project,n)
+        part,evidence,ids=scoped.resolve(first,head,mark.upper(),partition_registry(old))
+        model,op,_=partition_edit(old,f"partitions/{part['id']}/doorway",
+                                  {"revision":n,"center_mm":evidence["center_mm"]})
+        active=policy_for(head)
+        layer_locks.require_editable(head["model"],model,active.get("layer_locks",[]))
+        scoped.verify(head["model"],model,op,part,evidence)
+        op["origin"]="chat"
+        source=scoped.exact_head(self.server.data,pid,n)
+        anchor=scoped.exact_head(self.server.data,pid,1)
+        token=chat_token(pid,n,body["instruction"],op,
+                       review_models=[scoped.DOMAIN,source,anchor,head["source"],ids,evidence,head["model"],model,active])
+        if apply:
+            supplied=body["proposal_token"]
+            if (type(supplied) is not str or not re.fullmatch(r"[0-9a-f]{64}",supplied)
+                    or not hmac.compare_digest(supplied,token)):
+                raise InputError("Review the exact IFC doorway center on the current saved revision.")
+        review=chat_geometry_preview(head["model"],model,op,n)
+        if review["layer_id"]!=partition_layer_id(part["id"]):
+            raise InputError("Could not verify the single IFC doorway host layer.")
+        if not apply:
+            self.json({"kind":scoped.KIND,"id":pid,"revision":n,"operation":op,"committed":False,
+                       "proposal_token":token,"preview":review,"center_evidence":evidence,
+                       "summary":f"Center {op['opening']} at the exact midpoint of {part['id']}. Exterior and the other doorway unchanged."})
+            return
+        result=commit(project,{**old,"model":model,"revision":n+1,"operation":op,"policy":active})
+        self.json(capabilities(result),201)
+
     def move_pair(self,pid,project,body,apply):
         # chat_edit has already checked the current pointer under LOCK.
         n=body["revision"]
@@ -1539,6 +1571,9 @@ class Handler(BaseHTTPRequestHandler):
                 if n<7 or not from_midpoint():
                     raise InputError("Moving a doorway by divider name requires the saved locked R7 doorway midpoint.")
                 self.move_pair(pid,project,body,apply)
+                return
+            if head["source"].get("kind")=="ifc" and (named_center:=v4_door_pair.center_request(instruction)):
+                self.center_ifc_partition(pid,project,body,apply,named_center,n)
                 return
             if v4_door_pair.requested(instruction) or v4_door_pair.center_request(instruction):
                 if n>=7 and not from_midpoint():
