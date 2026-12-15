@@ -319,7 +319,7 @@ def capabilities(revision):
         response["warnings"]=list(dict.fromkeys([*revision.get("warnings",[]),*dxf_shell.WARNINGS]))
     if model.get("partitions"):
         response["warnings"]=[w for w in revision.get("warnings",[]) if w!=BRIEF_WARNINGS[1]]
-        response["warnings"].append("Partitions are nonstructural concept geometry. IFC re-import accepts an eligible shell with at most one explicitly marked freestanding partition and its supported doorway.")
+        response["warnings"].append("Partitions are nonstructural concept geometry. IFC re-import accepts an eligible shell with up to two separate marked freestanding partitions, each with one supported doorway.")
     if model.get("window_assemblies"):
         if is_courtyard(model):
             if model.get("glazing"):

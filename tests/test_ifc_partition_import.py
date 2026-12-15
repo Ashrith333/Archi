@@ -26,24 +26,11 @@ def boxes(part, shift=0):
         return (a,lo,0,b,hi,h),(dl,lo,0,dr,hi,dh)
     return (lo,a,0,hi,b,h),(lo,dl,0,hi,dr,dh)
 
-def make_partition_source(mode=None, *, short_axis=False):
+def make_partition_source(mode=None, *, short_axis=False, extra_parts=()):
     """Construct IFC4 entities directly in metre units and nested placements."""
     f=q.ifcopenshell.file.from_string(shell.make_source().decode("utf-8"))
     e=f.create_entity
     part=Y if short_axis else X
-    mark,door=part["id"],part["doorway"]["id"]
-    gross,gap=boxes(part)
-    gross=list(gross); gap=list(gap)
-    if mode=="spanning":
-        gross[0],gross[3]=shell.T,shell.L-shell.T
-    if mode=="padded":
-        gap[1]-=1;gap[4]+=1
-    if mode=="short_depth":
-        gap[1]+=1;gap[4]-=1
-    if mode=="raised":
-        gap[2]+=20
-    if mode=="no_jamb":
-        gap[0]=gross[0]
     def root(kind, name=None, **attr):
         return e(kind,GlobalId=q.ifcopenshell.guid.new(),Name=name,**attr)
     def point(*coords):
@@ -64,28 +51,42 @@ def make_partition_source(mode=None, *, short_axis=False):
         rep=e("IfcShapeRepresentation",ContextOfItems=context,RepresentationIdentifier="Body",
               RepresentationType="SweptSolid",Items=[solid])
         return e("IfcProductDefinitionShape",Representations=[rep])
-    x,y,z,Xe,Ye,Ze=gross
-    host=root("IfcWall","Fabricated Screen",Tag=None if mode=="no_tag" else mark,
-              PredefinedType="STANDARD" if mode=="no_partition_type" else "PARTITIONING",
-              ObjectPlacement=place(level.ObjectPlacement,(1200+x)/1000,(200+y)/1000,z/1000),
-              Representation=body(Xe-x,Ye-y,Ze-z))
-    if mode!="not_contained":
-        containment.RelatedElements=[*containment.RelatedElements,host]
-    values=[]
-    for name,flag in [("IsExternal",mode=="external"),("LoadBearing",mode=="bearing")]:
-        if (name,mode)==("LoadBearing","missing_property"):
-            continue
-        values.append(e("IfcPropertySingleValue",Name=name,NominalValue=e("IfcBoolean",flag)))
-    wall_common=root("IfcPropertySet","Pset_WallCommon",HasProperties=values)
-    root("IfcRelDefinesByProperties",RelatedObjects=[host],RelatingPropertyDefinition=wall_common)
-    u,v,w,U,V,W=gap
-    cut=root("IfcOpeningElement","Threshold-free aperture",Tag="D03" if mode=="duplicate_door" else door,
-             PredefinedType="OPENING",ObjectPlacement=place(host.ObjectPlacement,(u-x)/1000,(v-y)/1000,(w-z)/1000),
-             Representation=body(U-u,V-v,W-w))
-    if mode!="missing_relation":
-        north=next(wall for wall in f.by_type("IfcWall") if wall.Name=="Segment 4")
-        root("IfcRelVoidsElement",RelatingBuildingElement=north if mode=="wrong_host" else host,
-             RelatedOpeningElement=cut)
+    for part in (part,*extra_parts):
+        mark,door=part["id"],part["doorway"]["id"]
+        gross,gap=boxes(part)
+        gross=list(gross); gap=list(gap)
+        if mode=="spanning":
+            gross[0],gross[3]=shell.T,shell.L-shell.T
+        if mode=="padded":
+            gap[1]-=1;gap[4]+=1
+        if mode=="short_depth":
+            gap[1]+=1;gap[4]-=1
+        if mode=="raised":
+            gap[2]+=20
+        if mode=="no_jamb":
+            gap[0]=gross[0]
+        x,y,z,Xe,Ye,Ze=gross
+        host=root("IfcWall","Fabricated Screen",Tag=None if mode=="no_tag" else mark,
+                  PredefinedType="STANDARD" if mode=="no_partition_type" else "PARTITIONING",
+                  ObjectPlacement=place(level.ObjectPlacement,(1200+x)/1000,(200+y)/1000,z/1000),
+                  Representation=body(Xe-x,Ye-y,Ze-z))
+        if mode!="not_contained":
+            containment.RelatedElements=[*containment.RelatedElements,host]
+        values=[]
+        for name,flag in [("IsExternal",mode=="external"),("LoadBearing",mode=="bearing")]:
+            if (name,mode)==("LoadBearing","missing_property"):
+                continue
+            values.append(e("IfcPropertySingleValue",Name=name,NominalValue=e("IfcBoolean",flag)))
+        wall_common=root("IfcPropertySet","Pset_WallCommon",HasProperties=values)
+        root("IfcRelDefinesByProperties",RelatedObjects=[host],RelatingPropertyDefinition=wall_common)
+        u,v,w,U,V,W=gap
+        cut=root("IfcOpeningElement","Threshold-free aperture",Tag="D03" if mode=="duplicate_door" else door,
+                 PredefinedType="OPENING",ObjectPlacement=place(host.ObjectPlacement,(u-x)/1000,(v-y)/1000,(w-z)/1000),
+                 Representation=body(U-u,V-v,W-w))
+        if mode!="missing_relation":
+            north=next(wall for wall in f.by_type("IfcWall") if wall.Name=="Segment 4")
+            root("IfcRelVoidsElement",RelatingBuildingElement=north if mode=="wrong_host" else host,
+                 RelatedOpeningElement=cut)
     return f.to_string().encode("utf-8")
 
 

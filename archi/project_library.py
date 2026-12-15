@@ -202,8 +202,8 @@ def _source(raw, model, *, include_provenance=False):
     extra={}
     if IFC_PARTITION_MAP_KEYS & info.keys():
         parts,doors=info.get("partition_global_ids"),info.get("partition_opening_global_ids")
-        if (not isinstance(parts,dict) or len(parts)!=1 or not all(valid_partition_mark(k) for k in parts)
-                or not isinstance(doors,dict) or len(doors)!=1 or not all(valid_partition_door_mark(k) for k in doors)
+        if (not isinstance(parts,dict) or not 1<=len(parts)<=2 or not all(valid_partition_mark(k) for k in parts)
+                or not isinstance(doors,dict) or len(doors)!=len(parts) or not all(valid_partition_door_mark(k) for k in doors)
                 or openings.keys() & doors.keys()):
             return src
         gids+=list(parts.values())+list(doors.values())
@@ -623,9 +623,9 @@ def _manifest(project, pid, n, *, include_provenance=False, wrapped=None):
                 raise _BadRecord("Imported IFC partition provenance is incomplete or malformed.")
             if n==1:
                 parts=model.get("partitions",[])
-                if (len(parts)!=1 or "doorway" not in parts[0] or "topology" in parts[0]
-                        or set(proof["partition_global_ids"])!={parts[0]["id"]}
-                        or set(proof["partition_opening_global_ids"])!={parts[0]["doorway"]["id"]}):
+                if (not 1<=len(parts)<=2 or any("doorway" not in p or "topology" in p for p in parts)
+                        or set(proof["partition_global_ids"])!={p["id"] for p in parts}
+                        or set(proof["partition_opening_global_ids"])!={p["doorway"]["id"] for p in parts}):
                     raise _BadRecord("Imported IFC partition source identities disagree with the first authored model.")
         if doc["operation"].get("type") in v4_door_pair.NEXT:
             if wrapped is not None or n<8:

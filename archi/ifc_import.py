@@ -199,7 +199,7 @@ def opening_mark(item):
 def partition_semantics(wall,f):
     """Require declared occurrence properties; do not guess architectural role."""
     need(wall.is_a()=="IfcWall" and wall.PredefinedType=="PARTITIONING",
-         "The fifth wall must be one explicitly PARTITIONING IfcWall.")
+         "Each interior partition must be an explicitly PARTITIONING IfcWall.")
     known={"IsExternal","LoadBearing"}
     def properties(sets,required):
         found={}
@@ -280,11 +280,10 @@ def graph_from_ifc(f):
     all_walls=list(f.by_type("IfcWall"))
     shell=[w for w in all_walls if w.PredefinedType in (None,"NOTDEFINED","STANDARD")]
     partitions=[w for w in all_walls if w.PredefinedType=="PARTITIONING"]
-    need(len(shell)==4 and len(partitions)<=1 and len(shell)+len(partitions)==len(all_walls)
+    need(len(shell)==4 and len(partitions)<=2 and len(shell)+len(partitions)==len(all_walls)
          and all(w.is_a() in ("IfcWall","IfcWallStandardCase") for w in shell),
-         "Require exactly four supported IfcWall products and at most one explicit freestanding partition.")
-    partition=partitions[0] if partitions else None
-    if partition is not None:
+         "Require exactly four supported IfcWall products and at most two explicit freestanding partitions.")
+    for partition in partitions:
         partition_semantics(partition,f)
     slab=one(f.by_type("IfcSlab"),"Require exactly one IfcSlab.")
     need(slab.is_a()=="IfcSlab" and slab.PredefinedType in (None,"NOTDEFINED","FLOOR"), "Only a single floor slab is supported.")
@@ -336,13 +335,20 @@ def graph_from_ifc(f):
     need(len(voids)==len(by_opening)==len(openings) and by_opening.keys()=={o.id() for o in openings}
          and set(by_opening.values())<=permitted_hosts,
          "Every opening requires exactly one typed wall-to-opening IfcRelVoidsElement.")
-    partition_record=None
-    if partition is not None:
+    partition_records=[]; partition_gids={}; partition_door_gids={}
+    marks=set()
+    for partition in partitions:
         door=one((item for item in openings if by_opening[item.id()]==partition.id()),
-                 "The freestanding partition must host exactly one rectangular doorway void.")
-        partition_record=partition_graph(partition,door,local_bounds(rectangular_body(partition,factor),origin),
-                                         local_bounds(rectangular_body(door,factor),origin),t,length,depth,h)
-    marks={partition_record["doorway"]["id"]} if partition_record is not None else set()
+                 "Each freestanding partition must host exactly one rectangular doorway void.")
+        record=partition_graph(partition,door,local_bounds(rectangular_body(partition,factor),origin),
+                               local_bounds(rectangular_body(door,factor),origin),t,length,depth,h)
+        mark,door_mark=record["id"],record["doorway"]["id"]
+        need(mark not in partition_gids,"Each partition must have a distinct mark.")
+        need(door_mark not in marks,"Duplicate IFC opening mark.")
+        marks.add(door_mark)
+        partition_gids[mark]=partition.GlobalId
+        partition_door_gids[door_mark]=door.GlobalId
+        partition_records.append(record)
     result_openings=[]; opening_gids={}
     shell_openings=[item for item in openings if by_opening[item.id()] in host_by_source]
     need(len(shell_openings)<=60,"Too many exterior IFC openings.")
@@ -381,12 +387,14 @@ def graph_from_ifc(f):
         "wall_global_ids":{host_by_source[w.id()]:w.GlobalId for w in shell},
         "opening_global_ids":opening_gids
     }
-    if partition_record is not None:
+    if partition_records:
         from partition import validate_partitions
-        model["partitions"]=[partition_record]
+        model["partitions"]=sorted(partition_records,key=lambda part:part["id"])
+        # Validate the complete topology, not each wall in isolation. Pairwise
+        # boundary contact and door IDs shared with the shell are never flattened.
         validate_partitions(model)
-        provenance["partition_global_ids"]={partition_record["id"]:partition.GlobalId}
-        provenance["partition_opening_global_ids"]={partition_record["doorway"]["id"]:door.GlobalId}
+        provenance["partition_global_ids"]=partition_gids
+        provenance["partition_opening_global_ids"]=partition_door_gids
     return {"model":model,"provenance":provenance}
 
 

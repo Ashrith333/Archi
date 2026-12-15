@@ -465,7 +465,7 @@ function updateExports(){
   }
   const lockedFormats=Boolean(project.model.partitions?.length);
   if(lockedFormats){
-    const bim=available.includes("ifc")?" IFC includes typed walls and openings. Archi can re-import an eligible shell and one freestanding partition with a doorway.":" IFC export requires the optional IFC backend.";
+    const bim=available.includes("ifc")?" IFC includes typed walls and openings. Archi can re-import an eligible shell and up to two separate freestanding partitions, each with one doorway.":" IFC export requires the optional IFC backend.";
     const geometry=!scoped?"3D geometry: all layers.":visible.length?`3D geometry: ${visible.length} visible layer${visible.length===1?"":"s"}.`:
       "No visible 3D layers. Show a layer or choose Entire model.";
     $("export-scope-note").textContent=geometry+" PDF and both DXF exports include all partitions."+bim;

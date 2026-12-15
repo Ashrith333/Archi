@@ -58,11 +58,11 @@ with one slab, four straight typed walls, and rectangular opening voids
 attached to their exact wall hosts. It validates explicit length units and
 placement/body relationships before modeling.
 
-The same uploader can also recover **one freestanding interior partition
-with one threshold-free doorway**. The source must identify a rectangular
-`PARTITIONING` wall with a `P` mark and explicit non-exterior,
-non-load-bearing properties, plus one rectangular `D`-marked void attached
-to that wall. The floor-level void must cross the exact wall thickness and
+The same uploader can also recover **up to two separate freestanding interior partitions,
+each with one threshold-free doorway**. Each rectangular `PARTITIONING`
+wall requires a distinct `P` mark, explicit non-exterior and non-load-bearing
+properties, plus one distinct rectangular `D`-marked void attached to that
+exact host. The partitions cannot cross, overlap or touch. The floor-level void must cross the exact wall thickness and
 leave room at both ends and above it. Its geometry must identify one
 unambiguous direction for moving the opening. The exterior starts locked;
 you can preview and save interior doorway moves in the same project.
@@ -70,8 +70,8 @@ you can preview and save interior doorway moves in the same project.
 This is not support for arbitrary interiors. An attached divider, more
 walls or voids, a recess, a door-leaf or window-fill object, or contradictory
 relationships are not silently approximated. Use the documented [DXF handoff
-profile](dxf-handoff.md) for supported attached dividers or multiple isolated
-partitions. Unsupported geometry needs a simplified, separately saved copy
+profile](dxf-handoff.md) for supported attached dividers or more than two
+isolated partitions. Unsupported geometry needs a simplified, separately saved copy
 before upload.
 
 The old world coordinates are not the new project coordinates. Archi converts
