@@ -124,9 +124,33 @@
 <section id="move-options-result" hidden aria-labelledby="move-options-title">
 <h3 id="move-options-title">Compared with saved revision 2</h3>
 <p>Both options keep the exterior locked. Moving the partition changes occupied material, not ventilation or code compliance.</p>
-<div class="sizes">
-<div><p id="move-option-a"></p><button id="preview-option-a" type="button">Preview A</button></div>
-<div><p id="move-option-b"></p><button id="preview-option-b" type="button">Preview B</button></div>
+<p id="move-options-dimensions"></p>
+<p id="move-options-visual-key">Dashed: saved P01. Solid: proposed P01. Same model scale in both diagrams; these are not drawing sheets.</p>
+<div class="move-option-figures">
+<figure>
+<strong class="move-option-label">Option A</strong>
+<svg id="move-option-a-plot" role="img" aria-labelledby="move-option-a-title move-option-a-description" preserveAspectRatio="xMidYMid meet">
+<title id="move-option-a-title">Option A top plan</title>
+<desc id="move-option-a-description"></desc>
+<path id="move-option-a-shell" data-outline="shell" fill-rule="evenodd"/>
+<path id="move-option-a-saved" data-outline="saved"/>
+<path id="move-option-a-target" data-outline="target"/>
+</svg>
+<figcaption id="move-option-a"></figcaption>
+<button id="preview-option-a" type="button">Preview A</button>
+</figure>
+<figure>
+<strong class="move-option-label">Option B</strong>
+<svg id="move-option-b-plot" role="img" aria-labelledby="move-option-b-title move-option-b-description" preserveAspectRatio="xMidYMid meet">
+<title id="move-option-b-title">Option B top plan</title>
+<desc id="move-option-b-description"></desc>
+<path id="move-option-b-shell" data-outline="shell" fill-rule="evenodd"/>
+<path id="move-option-b-saved" data-outline="saved"/>
+<path id="move-option-b-target" data-outline="target"/>
+</svg>
+<figcaption id="move-option-b"></figcaption>
+<button id="preview-option-b" type="button">Preview B</button>
+</figure>
 </div>
 </section>
 </details>

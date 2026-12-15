@@ -58,10 +58,52 @@ function measuredOptionTargets(text,record){
     throw Error("Choose two different whole-mm positions, neither the current centerline.");
   return {revision:2,normal_axis:axis,centerlines_mm:centers};
 }
+// Shared plan in local model millimetres, projected with +Y upward. Never a drawn sheet.
+function measuredOptionsPlan(base,options){
+  const m=base?.measurements,p=base?.partition,origin=base?.source_origin_mm;
+  const wrong=()=>{throw Error("The option footprints did not match the saved drawing. Neither option can be previewed.");};
+  const valid=n=>Number.isSafeInteger(n)&&Math.abs(n)<=1000000000;
+  const points=loop=>Array.isArray(loop)&&loop.length===6&&loop.every(v=>Array.isArray(v)&&v.length===2&&v.every(valid));
+  if(base?.revision!==2||base.exterior_locked!==true||m?.units!=="mm"||
+     m.outer_closed!==true||m.inner_closed!==true||!points(m.outer)||!points(m.inner)||
+     !Array.isArray(origin)||origin.length!==2||!origin.every(valid)||
+     !["x","y"].includes(p?.axis)||[p.start_mm,p.end_mm,p.centerline_mm,p.thickness_mm,p.height_mm]
+       .some(n=>!valid(n)||n<=0)||p.end_mm<=p.start_mm||!valid(m.thickness)||m.thickness<=0||
+     !Array.isArray(options)||options.length!==2)wrong();
+  const [ox,oy]=origin;
+  const xs=m.outer.map(q=>q[0]),ys=m.outer.map(q=>q[1]);
+  const w=Math.max(...xs)-ox,d=Math.max(...ys)-oy;
+  if(ox!==Math.min(...xs)||oy!==Math.min(...ys)||!(w>0&&d>0))wrong();
+  const normalize=loop=>loop.map(([x,y])=>[x-ox,y-oy]);
+  if(normalize(m.inner).some(([x,y])=>x<=0||x>=w||y<=0||y>=d))wrong();
+  const polygon=loop=>loop.map(([x,y],i)=>(i?"L":"M")+x+" "+(-y)).join(" ")+" Z";
+  const outline=[m.outer,m.inner].map(loop=>polygon(normalize(loop))).join(" ");
+  const pad=Math.max(w,d)/20;
+  const viewBox=[-pad,-d-pad,w+2*pad,d+2*pad].join(" ");
+  const verifiedBox=(center,raw)=>{
+    if(!valid(center)||center<=0)wrong();
+    const low=center-p.thickness_mm/2,high=center+p.thickness_mm/2;
+    const dims=p.axis==="x"?[p.start_mm,low,0,p.end_mm,high,p.height_mm]
+                           :[low,p.start_mm,0,high,p.end_mm,p.height_mm];
+    if(!Array.isArray(raw)||raw.length!==6||dims.some((n,i)=>n!==raw[i]))wrong();
+    const [x,y,,X,Y]=dims;
+    if(x<=0||y<=0||X>=w||Y>=d)wrong();
+    return polygon([[x,y],[X,y],[X,Y],[x,Y]]);
+  };
+  const saved=verifiedBox(p.centerline_mm,base.change?.bounds_mm);
+  const paths=options.map(o=>verifiedBox(o?.centerline_mm,o?.bounds_mm));
+  return {w,d,wall:m.thickness,viewBox,outline,saved,paths};
+}
 function clearMoveOptions(){
   optionsEpoch++;moveOptions=null;
   el("move-options-result").hidden=true;
   el("move-option-a").textContent=el("move-option-b").textContent="";
+  el("move-options-dimensions").textContent="";
+  for(const key of ["a","b"]){
+    el("move-option-"+key+"-plot").removeAttribute("viewBox");
+    el("move-option-"+key+"-description").textContent="";
+    for(const name of ["shell","saved","target"])el("move-option-"+key+"-"+name).removeAttribute("d");
+  }
 }
 function showMoveOptions(result,payload,base){
   const x=result.options;
@@ -74,11 +116,19 @@ function showMoveOptions(result,payload,base){
         Array.isArray(r.bounds_mm)&&r.bounds_mm.length===6&&r.bounds_mm.every(n=>Number.isFinite(n)&&Math.abs(n)<=1000000)&&
         Number.isSafeInteger(r.added_mm3)&&r.added_mm3>0&&r.removed_mm3===r.added_mm3))
     throw Error("The options did not match this exact saved partition. Nothing was saved.");
+  const plan=measuredOptionsPlan(base,x);
   const fmt=new Intl.NumberFormat(undefined);
   for(const [i,key] of ["a","b"].entries()){
     const o=x[i],delta=(o.delta_mm>0?"+":"")+fmt.format(o.delta_mm);
     el("move-option-"+key).textContent=`${key.toUpperCase()}: ${result.normal_axis.toUpperCase()} ${o.centerline_mm} mm · ${delta} mm from saved · ${fmt.format(o.added_mm3)} mm³ added and removed.`;
+    const prefix="move-option-"+key+"-";
+    el(prefix+"plot").setAttribute("viewBox",plan.viewBox);
+    el(prefix+"shell").setAttribute("d",plan.outline);
+    el(prefix+"saved").setAttribute("d",plan.saved);
+    el(prefix+"target").setAttribute("d",plan.paths[i]);
+    el(prefix+"description").textContent=`Locked ${plan.w} by ${plan.d} millimetre shell. Dashed footprint: saved P01 at ${result.current_centerline_mm} mm. Solid footprint: option ${key.toUpperCase()} at ${o.centerline_mm} mm on model ${result.normal_axis.toUpperCase()}.`;
   }
+  el("move-options-dimensions").textContent=`Same locked shell in both views: ${fmt.format(plan.w)} × ${fmt.format(plan.d)} mm, ${fmt.format(plan.wall)} mm exterior walls.`;
   moveOptions={base,centers:[...payload.centerlines_mm]};
   el("move-options-result").hidden=false;
 }

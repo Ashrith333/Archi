@@ -46,3 +46,15 @@ canvas[hidden],.view-modes[hidden]{display:none}
 #l-move-comparison svg [data-part=before]{fill:#e3e9e5;stroke:#566b61;stroke-width:.7px}
 #l-move-comparison svg [data-part=added]{fill:#077960;stroke:#00614d;stroke-width:1.15px}
 #l-move-comparison svg [data-part=removed]{fill:#ac3d61;stroke:#812244;stroke-width:1.15px}
+
+.move-option-figures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.move-option-figures figure{min-width:0;margin:0;display:grid;align-content:start;gap:8px}
+.move-option-figures svg{width:100%;height:auto;display:block;background:#f6f8fc;border:1px solid #cad7e7;border-radius:6px}
+.move-option-figures [data-outline]{vector-effect:non-scaling-stroke}
+.move-option-figures [data-outline=shell]{fill:#d5e5f6;stroke:#24537d;stroke-width:1.45px}
+.move-option-figures [data-outline=saved]{fill:none;stroke:#46546a;stroke-width:1.45px;stroke-dasharray:3px 2px}
+.move-option-figures [data-outline=target]{fill:#c15d2d;stroke:#6d2e0c;stroke-width:1.25px}
+.move-option-figures .move-option-label{font-size:.9rem;color:#284567}
+.move-option-figures figcaption{font-size:.87rem;overflow-wrap:anywhere}
+.move-option-figures button{justify-self:start}
+@media(max-width:350px){.move-option-figures{grid-template-columns:minmax(0,1fr)}}

@@ -119,8 +119,12 @@ must differ from the saved centerline and from one another.
 Archi checks both against the same sealed revision 2 STEP and locked
 shell. It shows signed displacement and the exact amount of partition
 material added and removed relative to that revision. These are native
-geometry measures, not ventilation or compliance estimates. If either
-position is invalid, neither becomes a choice.
+geometry measures, not ventilation or compliance estimates. Separate A
+and B top plans share the exact same model-unit view and extents. The
+dashed outline shows the saved P01; the solid outline shows that
+option's verified footprint. These previews are neither drawing sheets
+nor two saved alternatives. If either position is invalid, neither
+becomes a choice.
 
 **Preview A** or **Preview B** requests a fresh normal, single-move signed
 preview. Only the existing **Save partition** creates revision 3. Editing
