@@ -3906,7 +3906,9 @@ function showDividerProposal(review,proposal,custom=null){
   const fmt=new Intl.NumberFormat(undefined,{maximumFractionDigits:6});
   for(const [i,room] of review.rooms.entries()){
     const prior=review.prior_rooms.find(r=>r.id===room.id);
-    list.append(html("li",(i+1)+" · "+room.name+" · "+
+    const widths=custom?.widthGoal?[prior,room].map(r=>r.rect_mm[2]-r.rect_mm[0]):null;
+    const clear=widths?fmt.format(widths[0])+" → "+fmt.format(widths[1])+" mm clear east–west · ":"";
+    list.append(html("li",(i+1)+" · "+room.name+" · "+clear+
       fmt.format(prior.area_mm2/1000000)+" → "+fmt.format(room.area_mm2/1000000)+" m²"));
   }
   const row=document.createElement("div");row.className="chat-review";
@@ -6322,6 +6324,7 @@ let ncSerial=0,ncPending=false,ncQuestion=null,ncApproval=null,ncWall=null;
 const ncWallButton=$("north-chat-wall"),ncWallPicker=$("north-chat-wall-picker"),ncWallLabel=$("north-chat-wall-selection");
 const northWallId="room_divider_north_split",northWallRoomIds=["room_north_west","room_north_east"];
 const northWallReference=/\bthis\s+(?:wall|divider|partition)\b/i;
+const northWidthRequest=/^(?:(?:can|could|would) +you +)?(?:please +)?make\b/i;
 const northWallGrammar=/^(?:(?:can|could|would) +you +)?(?:please +)?(?:move|shift) +this +(?:wall|divider|partition) +(?:by +)?([0-9]{1,5}) *(mm|cm|m) +(?:to +the +)?(east|west)[.?]?$/i;
 function northWallTarget(doc){
   if(doc?.project_features?.north_divider_review!==true||!northChatEligible(doc)||doc.policy?.exterior_locked!==true)return null;
@@ -6379,10 +6382,11 @@ function loadNorthChat(doc){
     ncTools.append(...ncPanels);
     const names=doc.model.rooms.slice(-2).map(r=>r.name);
     const help=[];
-    if(doc.project_features.north_divider_review)help.push('Shift the divider between "'+names[0]+'" and "'+names[1]+'" 90 mm west.');
+    if(doc.project_features.north_divider_review)help.push('Make the "'+names[0]+'" 200 mm wider.',
+      'Shift the divider between "'+names[0]+'" and "'+names[1]+'" 90 mm west.');
     if(doc.project_features.north_walk_door_review)help.push('Move the North walk doorway for "'+names[0]+'" 10 cm east.');
     ncInput.placeholder=help[0]||"Enter one exact change";
-    $("north-chat-guide").textContent="Use exact saved room names, distance and east or west. "+help.join(" Try also: ");
+    $("north-chat-guide").textContent="Use exact saved room names. Request one clear east–west width or one measured east/west move. "+help.join(" Try also: ");
   }
   syncNorthChat();
 }
@@ -6431,7 +6435,27 @@ async function ncSave(p){
   }catch(e){resetNorthChat();ncSay(e.message+" Reopen the project to check its latest revision before trying again.");}
   finally{setBusy(false);}
 }
-function ncRender(review,kind,active,serial,wallEdit=null){
+function ncWidthMatches(review,active,goal){
+  const op=review.operation, ids=northWallRoomIds;
+  const valid=room=>Array.isArray(room.rect_mm)&&room.rect_mm.length===4&&
+    room.rect_mm.every(Number.isSafeInteger)&&room.rect_mm[0]<room.rect_mm[2]&&
+    room.rect_mm[1]<room.rect_mm[3]&&room.area_mm2===((room.rect_mm[2]-room.rect_mm[0])*(room.rect_mm[3]-room.rect_mm[1]));
+  const span=room=>room.rect_mm[2]-room.rect_mm[0];
+  if(!goal||typeof goal!=="object"||!ids.includes(goal.room_id)||review.changed_layers?.length!==1||
+    review.changed_layers[0]!==northWallId||
+    ![review.prior_rooms,review.rooms].every(rows=>Array.isArray(rows)&&rows.length===2&&
+      rows.every((r,i)=>r?.id===ids[i]&&valid(r))))return false;
+  for(const [i,id] of ids.entries()){
+    const source=active.model.rooms.find(r=>r.id===id);
+    const prior=review.prior_rooms[i], next=review.rooms[i];
+    const rule=i===0?[0,0,op.delta_mm,0]:[op.delta_mm,0,0,0];
+    if(!source||source.name!==prior.name||source.name!==next.name||
+      !prior.rect_mm.every((v,k)=>source.rect_mm[k]===v&&next.rect_mm[k]===v+rule[k]))return false;
+  }
+  const i=ids.indexOf(goal.room_id),prior=review.prior_rooms[i],next=review.rooms[i];
+  return goal.room_name===prior.name && goal.from_mm===span(prior)&&goal.to_mm===span(next);
+}
+function ncRender(review,kind,active,serial,wallEdit=null,widthGoal=null){
   if(review?.kind==="unsupported"){ncSay(review.reason);return;}
   const op=review?.operation;
   if(!op||review.committed!==false||review.project_id!==active.id||review.base_revision!==active.revision||
@@ -6447,9 +6471,12 @@ function ncRender(review,kind,active,serial,wallEdit=null){
     ![review.rooms,review.prior_rooms].every(rows=>Array.isArray(rows)&&rows.length===2&&
       rows.every((room,i)=>room.id===northWallRoomIds[i]&&room.name===ncWall.rooms[i]&&Number.isSafeInteger(room.area_mm2)))))
     throw Error("The native review does not match the selected divider and its two rooms.");
+  if(widthGoal&&(isDoor||wallEdit||!ncWidthMatches(review,active,widthGoal)))
+    throw Error("The native review does not match this measured room width.");
   const p={active,serial,kind,wallEdit,body:{operation:op,review_token:review.review_token}};
-  const targetLabel=wallEdit?"Selected interior divider: "+wallEdit.selection.rooms.join(" / ")+" · R"+active.revision:null;
-  (isDoor?showNorthDoor:showDividerProposal)(review,p,{target:ncReview,targetLabel,save:()=>ncSave(p),cancel:ncCancel});
+  const targetLabel=wallEdit?"Selected interior divider: "+wallEdit.selection.rooms.join(" / ")+" · R"+active.revision:
+    widthGoal?"Clear width target: "+widthGoal.room_name+" · "+new Intl.NumberFormat().format(widthGoal.to_mm)+" mm east–west":null;
+  (isDoor?showNorthDoor:showDividerProposal)(review,p,{target:ncReview,targetLabel,widthGoal,save:()=>ncSave(p),cancel:ncCancel});
   ncApproval=p;ncSay("Preview ready. Nothing was saved.");
 }
 function ncClarify(review,active,serial){
@@ -6488,8 +6515,9 @@ ncForm.addEventListener("submit",async event=>{
   const raw=ncInput.value;
   if(!raw.trim())return;
   resetNorthChat();
+  const asksWidth=northWidthRequest.test(raw.trim().replace(/ +/g," "));
   let wallEdit;
-  try{wallEdit=selectedNorthWall(raw,project,ncWall);}
+  try{wallEdit=asksWidth?null:selectedNorthWall(raw,project,ncWall);}
   catch(e){ncSay(e.message);syncNorthChat();return;}
   const instruction=wallEdit?.instruction||raw.trim();
   ncPending=true;syncNorthChat();
@@ -6514,7 +6542,8 @@ ncForm.addEventListener("submit",async event=>{
       ncClarify(result,active,serial);return;
     }
     if(packet.kind==="north_chat_preview"&&["door","divider"].includes(packet.edit_kind)){
-      ncRender(result,packet.edit_kind,active,serial,wallEdit);return;
+      if(asksWidth!==Boolean(packet.width_goal))throw Error("The response did not verify the requested width.");
+      ncRender(result,packet.edit_kind,active,serial,wallEdit,packet.width_goal);return;
     }
     throw Error("No supported measured review was returned.");
   }catch(e){if(ncCurrent(active,serial))ncSay(e.message);}

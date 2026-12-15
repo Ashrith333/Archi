@@ -397,3 +397,18 @@ or derived five-/six-room projects in this release.
 ### Move a selected North divider
 
 With the existing opt-in North composer enabled (`--enable-north-room-composer`), open a supported **current five-room North courtyard revision**, choose **Select North divider** under **Ask for a North room change**, then try **Move this wall 50 mm west**. Use one explicit east/west offset (whole numbers in mm, cm, or m). The preview names the exact divider and revision, shows both room areas before and after, and confirms that the two walk doors, exterior and open court stay fixed. Nothing changes until **Save divider move**. Changing the selection or draft discards the preview. Earlier revisions stay read-only in History. This selects the supported shared North divider only, not arbitrary or exterior walls.
+
+
+### Request an exact North-room width in chat
+
+In the enabled North-room composer, open the current saved five-room North
+courtyard and use the room's exact saved name, for example **Make the Music Room
+200 mm wider** or **Make the Music Room 4.0 m wide**. Width means clear
+east–west distance. The second phrasing requests a total width, not a
+4.0 m movement. Use one request and explicit mm, cm or m that resolves to
+whole millimetres. The other North room changes by the opposite amount.
+The preview shows both widths and areas plus the exact shared-divider move;
+the exterior, open court, and both walk doors remain fixed. Impossible
+moves, ambiguous names, multiple edits and no-ops do not write. Only
+**Save divider move** adds a revision. Existing eligibility and move limits
+still apply; this does not resize arbitrary rooms or walls.

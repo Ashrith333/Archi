@@ -7,6 +7,7 @@ from five_room_followon_store import FiveRoomRegistry,OP as DIVIDER_OP,MAX_DIVID
 from intake import InputError
 from north_divider_intent import answer as divider_intent
 from north_split_adapter import GRAPH,DIVIDER
+import north_width_goal as width_goal
 from north_walk_door_intent import resolve as door_intent
 import north_walk_door_move as door
 import north_walk_door_save as door_save
@@ -58,9 +59,17 @@ def preview(root,pid,body,divider_key,door_key,lock,divider_slots=None):
         binding=(pid,n,ref["sha256"])
         # Classify even at a quota limit, so an otherwise valid door command
         # cannot ever fall through to a divider route or vice versa.
-        direct=divider_intent(text,{**head,"current_revision":n,"profile":"saved-north-split",
-                                    "lineage_read_only":True},pid,n)
-        named=door_intent(text,binding,binding,head["model"],door_remaining=1)
+        try:
+            measured=width_goal.resolve(text,head["model"],n)
+        except width_goal.WidthRefused as exc:
+            return no(str(exc))
+        if measured is None:
+            direct=divider_intent(text,{**head,"current_revision":n,"profile":"saved-north-split",
+                                        "lineage_read_only":True},pid,n)
+            named=door_intent(text,binding,binding,head["model"],door_remaining=1)
+        else:
+            direct=measured[0]
+            named=None
         divider=direct.get("type")==DIVIDER_OP or direct.get("kind")=="clarification"
         if bool(named)==divider:
             return no("Use one exact named North divider or walk-door move, with whole millimetres and east or west. The exterior stays locked.")
@@ -89,4 +98,10 @@ def preview(root,pid,body,divider_key,door_key,lock,divider_slots=None):
         result.get("committed") is not False or result.get("operation")!=op or
         result.get("changed_layers")!=layers or not sha(result.get("review_token"))):
         raise InputError("The native review did not match the exact edit and source.")
+    if measured is not None:
+        try:
+            width_goal.verify(measured[1],result)
+        except width_goal.WidthRefused as exc:
+            raise InputError(str(exc)) from None
+        return packet("north_chat_preview",edit_kind=kind,result=result,width_goal=measured[1])
     return packet("north_chat_preview",edit_kind=kind,result=result)
