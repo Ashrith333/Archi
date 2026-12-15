@@ -426,3 +426,16 @@ retain the exact selected revision if a newer revision is saved. This
 compares saved snapshots only; unsaved or cancelled previews are excluded,
 and there is no Save action. Typing a new request in the shared composer discards
 the current unsaved preview or pending question without saving it.
+
+
+### Label a saved North milestone
+
+Open **History → Milestones** on a saved five-room North project. Select a
+saved revision, enter a short title and optional rationale, then **Save
+milestone**. A milestone appears as a pinned link to that exact revision,
+including after newer revisions are saved. Reopen the same project from
+another browser connected to the same local project store to see it. Select
+that revision again to rename, update the rationale, or remove the milestone.
+This is local metadata, not a CAD edit, revision, restore, cloud share, or an
+item that travels to another project. Native History remains available if
+optional milestone metadata cannot be read.

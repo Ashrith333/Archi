@@ -846,6 +846,21 @@
     <section id="history-panel" class="sidebar-section history-section" aria-label="Version history" hidden>
       <p id="history-status" class="subtle" role="status" aria-live="polite"></p>
       <ol id="history-list" class="history-menu"></ol>
+      <details id="north-milestones" class="compare-tools" hidden>
+        <summary>Milestones</summary>
+        <p class="subtle">Label an exact saved revision. Milestones are local to this project store and never change the model.</p>
+        <ul id="north-milestone-list"></ul>
+        <form id="north-milestone-form" hidden>
+          <label>Saved revision <select id="north-milestone-revision"></select></label>
+          <label>Title <input id="north-milestone-title" type="text" maxlength="144" required></label>
+          <label>Rationale <input id="north-milestone-rationale" type="text" maxlength="480"></label>
+          <div class="chat-review">
+            <button type="submit">Save milestone</button>
+            <button id="north-milestone-remove" type="button">Remove milestone</button>
+          </div>
+        </form>
+        <p id="north-milestone-status" class="subtle" role="status" aria-live="polite"></p>
+      </details>
       <section id="courtyard-restore" class="courtyard-restore" aria-labelledby="courtyard-restore-title" hidden>
         <h3 id="courtyard-restore-title">Restore this version</h3>
         <p id="courtyard-restore-note" class="subtle"></p>

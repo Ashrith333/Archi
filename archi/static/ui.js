@@ -1282,9 +1282,115 @@ async function showGallery(){
     }));
   }catch(error){if(token===galleryToken)galleryStatus.textContent=error.message;}
 }
+const northMilestonePanel=$("north-milestones"),northMilestoneForm=$("north-milestone-form");
+const northMilestoneRevision=$("north-milestone-revision"),northMilestoneTitle=$("north-milestone-title");
+const northMilestoneRationale=$("north-milestone-rationale"),northMilestoneRemove=$("north-milestone-remove");
+const northMilestoneStatus=$("north-milestone-status"),northMilestoneList=$("north-milestone-list");
+let northMilestoneEpoch=0,northMilestonePending=false,northMilestoneData=null;
+// Match the server's Unicode code-point limits, not JavaScript UTF-16 units.
+const milestoneLength=value=>[...value].length;
+function northMilestoneValid(row,id){
+  return row&&Number.isSafeInteger(row.revision)&&row.revision>=3&&/^[a-f0-9]{64}$/.test(row.pin||"")&&
+    typeof row.available==="boolean"&&row.open_url==="/?project="+id+"&revision="+row.revision&&
+    (row.version===null||typeof row.version==="string"&&/^[a-f0-9]{32}$/.test(row.version))&&
+    (row.milestone===null||row.available&&row.version!==null&&typeof row.milestone?.title==="string"&&
+      milestoneLength(row.milestone.title)>=1&&milestoneLength(row.milestone.title)<=72&&
+      typeof row.milestone.rationale==="string"&&milestoneLength(row.milestone.rationale)<=240);
+}
+function showMilestoneEditor(){
+  const row=northMilestoneData?.revisions.find(row=>row.revision===Number(northMilestoneRevision.value));
+  northMilestoneTitle.value=row?.milestone?.title||"";
+  northMilestoneRationale.value=row?.milestone?.rationale||"";
+  for(const field of [northMilestoneTitle,northMilestoneRationale,northMilestoneForm.querySelector('[type=submit]')])
+    field.disabled=!row?.available||northMilestonePending;
+  northMilestoneRemove.disabled=!row?.milestone||!row.available||northMilestonePending;
+  if(row&&!row.available)northMilestoneStatus.textContent="Milestone unavailable for this revision. Native history is unchanged.";
+}
+function paintNorthMilestones(data,wanted){
+  northMilestoneData=data;
+  northMilestoneList.replaceChildren(...data.revisions.filter(row=>row.milestone).map(row=>{
+    const item=document.createElement("li"),a=document.createElement("a");
+    a.href=row.open_url;
+    a.textContent=row.milestone.title+" · R"+row.revision;
+    item.append(a);
+    if(row.milestone.rationale){
+      const detail=document.createElement("p");detail.textContent=row.milestone.rationale;item.append(detail);
+    }
+    return item;
+  }));
+  northMilestoneRevision.replaceChildren(...data.revisions.map(row=>
+    new Option("R"+row.revision+(row.available?"":" · metadata unavailable"),String(row.revision))));
+  if(data.revisions.some(r=>r.revision===wanted))northMilestoneRevision.value=String(wanted);
+  northMilestoneForm.hidden=!data.revisions.length;
+  showMilestoneEditor();
+}
+async function loadNorthMilestones(){
+  const t=project,epoch=++northMilestoneEpoch;
+  northMilestoneData=null;northMilestonePending=false;northMilestoneRevision.disabled=false;
+  northMilestoneList.replaceChildren();northMilestoneForm.hidden=true;northMilestoneStatus.textContent="";
+  if(!savedNorthSplit(t)||northMilestonePanel.hidden||!northMilestonePanel.open||historyPanel.hidden)return;
+  northMilestoneStatus.textContent="Loading local milestones…";
+  try{
+    const data=await request("/api/projects/"+t.id+"/north-milestones");
+    if(project!==t||northMilestoneEpoch!==epoch||historyPanel.hidden||!northMilestonePanel.open)return;
+    if(data.project_id!==t.id||!Number.isSafeInteger(data.current_revision)||data.current_revision<t.revision||
+      !Array.isArray(data.revisions)||!data.revisions.length||data.revisions.length>10||
+      data.revisions[0]?.revision!==data.current_revision||
+      data.revisions.some((row,i)=>!northMilestoneValid(row,t.id)||row.revision!==data.current_revision-i))
+      throw Error("The milestone list does not match this saved project.");
+    northMilestoneStatus.textContent=data.revisions.some(r=>!r.available)?"Some milestone metadata is unavailable.":
+      data.revisions.some(r=>r.milestone)?"":"No milestones yet.";
+    paintNorthMilestones(data,t.revision);
+  }catch(error){
+    if(project===t&&epoch===northMilestoneEpoch)northMilestoneStatus.textContent=error.message;
+  }
+}
+async function writeNorthMilestone(remove){
+  if(busy||northMilestonePending||northMilestoneForm.hidden||historyPanel.hidden||!northMilestonePanel.open)return;
+  const data=northMilestoneData,t=project,epoch=northMilestoneEpoch;
+  const row=data?.revisions.find(r=>r.revision===Number(northMilestoneRevision.value));
+  if(data?.project_id!==t?.id||!row?.available||remove&&!row.milestone)return;
+  const milestone=remove?null:{title:northMilestoneTitle.value.trim(),rationale:northMilestoneRationale.value.trim()};
+  if(!remove&&(!milestone.title||milestoneLength(milestone.title)>72||milestoneLength(milestone.rationale)>240)){
+    northMilestoneStatus.textContent="Use a title of 1 to 72 characters and a rationale of up to 240.";
+    return;
+  }
+  northMilestonePending=true;
+  for(const field of northMilestoneForm.querySelectorAll("input,select,button"))field.disabled=true;
+  try{
+    const next=await send("/api/projects/"+t.id+"/north-milestones",{revision:row.revision,pin:row.pin,version:row.version,milestone});
+    if(project!==t||epoch!==northMilestoneEpoch||historyPanel.hidden||!northMilestonePanel.open)return;
+    if(next.project_id!==t.id||!northMilestoneValid(next.row,t.id)||!next.row.available||next.row.revision!==row.revision||
+      next.row.pin!==row.pin||!Number.isSafeInteger(next.current_revision)||next.current_revision<data.current_revision||
+      (milestone===null?next.row.milestone!==null:next.row.milestone?.title!==milestone.title||
+       next.row.milestone?.rationale!==milestone.rationale))throw Error("The milestone result could not be verified.");
+    northMilestonePending=false;
+    paintNorthMilestones({...data,revisions:data.revisions.map(r=>r.revision===row.revision?next.row:r)},row.revision);
+    northMilestoneStatus.textContent=(remove?"Removed milestone from R":"Saved milestone for R")+row.revision+
+      ". The model is unchanged.";
+  }catch(error){
+    if(project===t&&epoch===northMilestoneEpoch)northMilestoneStatus.textContent=error.message;
+  }finally{
+    if(project===t&&epoch===northMilestoneEpoch){
+      northMilestonePending=false;northMilestoneRevision.disabled=false;
+      const active=northMilestoneData?.revisions.find(r=>r.revision===Number(northMilestoneRevision.value));
+      for(const field of [northMilestoneTitle,northMilestoneRationale,northMilestoneForm.querySelector('[type=submit]')])
+        field.disabled=!active?.available;
+      northMilestoneRemove.disabled=!active?.milestone||!active.available;
+    }
+  }
+}
+northMilestonePanel.addEventListener("toggle",loadNorthMilestones);
+northMilestoneRevision.addEventListener("change",()=>{
+  northMilestoneStatus.textContent="";showMilestoneEditor();
+});
+northMilestoneForm.addEventListener("submit",event=>{event.preventDefault();writeNorthMilestone(false);});
+northMilestoneRemove.addEventListener("click",()=>writeNorthMilestone(true));
 async function refreshHistory(pinnedComparison=null){
   if(!project||historyPanel.hidden)return false;
   const token=++historyToken, id=project.id;
+  northMilestonePanel.hidden=!savedNorthSplit(project);
+  loadNorthMilestones();
   historyList.replaceChildren();historyStatus.textContent="Loading history…";
   syncCompareRevisions([]);
   try{
