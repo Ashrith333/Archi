@@ -4214,7 +4214,7 @@ function getOpeningChoices(view){
     if(typeof p?.id!=="string"||!/^P[0-9]{1,4}$/.test(p.id)||!["x","y"].includes(p.axis)||
       typeof d?.id!=="string"||!/^D[0-9]{1,4}$/.test(d.id)||!Number.isFinite(d.center)||
       !Number.isFinite(d.width))continue;
-    doors.push({id:d.id,noun:"doorway",host:"Interior · partition "+p.id,axis:p.axis,center:d.center,
+    doors.push({id:d.id,noun:"doorway",host:"Interior · partition "+p.id,partitionId:p.id,axis:p.axis,center:d.center,
       width:d.width,exterior:false});
   }
   const byMark=new Map();
@@ -4247,12 +4247,48 @@ function samePickerSource(){
 function pickerRow(){return samePickerSource()?openingPickerSource.rows.get(pickerTarget.value):null;}
 function pickerOpenForUse(){return samePickerSource()&&!busy&&!chatNeedsReload()&&!snapshotReview&&!isHistorical(project)&&!courtyardGraph();}
 function pickerEditable(row){return !!row&&(!row.exterior||project.policy?.exterior_locked!==true);}
+// Selected doorway writes: reuse the signed named parser, never guess a target.
+const selectedDoorReference=/\bthis\s+door(?:way)?\b/i;
+const selectedDoorGrammar=/^(?:(?:can|could|would) +you +)?(?:please +)?(?:move|shift) +this +door(?:way)? +(?:by +)?([0-9]{1,6}(?:\.[0-9]{1,6})?) *(mm|cm|m) +(?:to +the +)?(east|west|north|south)[.?]?$/i;
+function exactSelectedDoor(view,source,mark){
+  if(!view||!source||view.id!==source.pid||view.revision!==source.revision||isHistorical(view))return null;
+  const row=source.rows.get(mark);
+  if(!row||row.exterior||row.noun!=="doorway"||!/^D[0-9]{1,4}$/.test(row.id)||
+     !/^P[0-9]{1,4}$/.test(row.partitionId)||!["x","y"].includes(row.axis))return null;
+  const current=getOpeningChoices(view).find(d=>d.id===mark);
+  if(!current||current.exterior||current.partitionId!==row.partitionId||current.axis!==row.axis||
+    current.center!==row.center||current.width!==row.width||
+    view.policy?.layer_locks?.some(lock=>lock.kind==="layer"&&lock.id==="partition_"+row.partitionId.toLowerCase()))return null;
+  return row;
+}
+function resolveSelectedDoor(raw,view,source,mark){
+  if(!selectedDoorReference.test(raw))return null;
+  const row=exactSelectedDoor(view,source,mark);
+  if(!row)throw Error("Choose an available interior doorway in Pick an opening for this saved revision.");
+  const match=raw.length<=200&&!/[\r\n\t]/.test(raw)?selectedDoorGrammar.exec(raw.trim()):null;
+  if(!match||Number(match[1])<=0)throw Error("Use one distance and compass direction, for example Move this door 50 mm west.");
+  const direction=match[3].toLowerCase();
+  if(!pickerDirections[row.axis].includes(direction))throw Error("Move this doorway along its partition: "+pickerDirections[row.axis].join(" or ")+".");
+  return {opening:row.id,partitionId:row.partitionId,instruction:`Move doorway ${row.id} ${match[1]} ${match[2].toLowerCase()} ${direction}`};
+}
+$("selected-chat-door-clear").addEventListener("click",()=>{
+  if(!pickerOpenForUse())return;
+  pickerTarget.value="";
+  pickerTarget.dispatchEvent(new Event("change"));
+  $("instruction").focus();
+});
+// End selected doorway writes.
 function pickerAmount(){
   const value=pickerDistance.value.trim();
   return /^[0-9]{1,6}(?:\.[0-9]{1,6})?$/.test(value)&&Number(value)>0?value:null;
 }
 function syncOpeningPicker(){
   const editable=pickerOpenForUse(), selected=pickerRow();
+  const anchor=exactSelectedDoor(project,openingPickerSource,pickerTarget.value);
+  $("selected-chat-door").hidden=!anchor;
+  $("selected-chat-door-clear").disabled=!editable;
+  $("selected-chat-door-label").textContent=anchor?
+    `Selected doorway ${anchor.id} · partition ${anchor.partitionId} · R${project.revision}`:"";
   const rows=samePickerSource()?[...openingPickerSource.rows.values()]:[];
   const any=rows.some(pickerEditable);
   for(const item of pickerTarget.options)item.disabled=Boolean(item.value&&!pickerEditable(openingPickerSource?.rows.get(item.value)));
@@ -4268,6 +4304,9 @@ function syncOpeningPicker(){
       project?.policy?.exterior_locked?"Exterior openings are locked. Choose an interior doorway.":"";
 }
 pickerTarget.addEventListener("change",()=>{
+  if(selectedDoorReference.test($("instruction").value)||reviewedChat?.selectedDoor){
+    clearChatProposal();chatSay("");
+  }
   const selected=pickerRow();
   const choices=selected&&pickerEditable(selected)?pickerDirections[selected.axis]:[];
   pickerDirection.replaceChildren(new Option("Choose a direction",""),...choices.map(d=>new Option(pickerTitle(d),d)));
@@ -4369,6 +4408,13 @@ async function commitReviewedChat(){
   if(busy||chatNeedsReload()||!project||!reviewedChat||isHistorical(project)||snapshotReview)return;
   const base=project,review=reviewedChat,serial=chatProposalSerial;
   const {id,revision,instruction,proposal_token}=review;
+  if(review.selectedDoor){
+    try{
+      const fresh=resolveSelectedDoor($("instruction").value,base,openingPickerSource,pickerTarget.value);
+      if($("instruction").value!==review.selectedDoorRaw||fresh?.instruction!==instruction||
+         fresh?.opening!==review.selectedDoor.opening||fresh?.partitionId!==review.selectedDoor.partitionId)throw Error();
+    }catch{clearChatProposal();chatSay("Preview the selected doorway again before saving.",true);return;}
+  }
   if(id!==base.id||revision!==base.revision||!proposal_token){
     clearChatProposal();chatSay("Preview this change again before saving.",true);return;
   }
@@ -4406,8 +4452,12 @@ action("edit-form","Regenerating scoped geometry…",()=>{
 $("plan-form").addEventListener("submit",async e=>{
   e.preventDefault();if(busy||!project||isHistorical(project)||snapshotReview)return;
   if(chatNeedsReload())return;
-  const instruction=$("instruction").value;
+  const raw=$("instruction").value;
   clearChatProposal();
+  let picked=null;
+  try{picked=resolveSelectedDoor(raw,project,openingPickerSource,pickerTarget.value);}
+  catch(e){chatSay(e.message,true);return;}
+  const instruction=picked?.instruction??raw;
   const requestId=chatProposalSerial, projectId=project.id, sourceRevision=project.revision;
   setBusy(true);chatSay("Checking this change…");
   try{
@@ -4482,6 +4532,12 @@ $("plan-form").addEventListener("submit",async e=>{
       return;
     }
     const op=result.operation;
+    if(picked){
+      const step=op?.type==="v4_door_offset"&&op.steps?.length===1?op.steps[0]:op?.type==="partition_doorway_move"?op:null;
+      if(!step||step.opening!==picked.opening||step.partition_id!==picked.partitionId||
+         result.id!==projectId||result.revision!==sourceRevision||result.committed!==false)
+        throw Error("The preview is not for the selected doorway on this saved revision.");
+    }
     const newPartition=op?.type==="partition_add"&&op.origin==="chat"?op.partition:null;
     if(op?.type==="partition_add"){
       const preview=result.preview, paths=proposalMeshes(preview), mark=newPartition?.id;
@@ -4674,6 +4730,7 @@ $("plan-form").addEventListener("submit",async e=>{
     const centered=["v4_door_center","v4_door_recenter"].includes(op?.type),offset=op?.type==="v4_door_offset";
     const doorPair=op?.type==="v4_door_pair"?v4DoorPairReview(result,project):(centered||offset)?v4DoorPairReview(result,project):null;
     reviewedChat={...result,instruction};
+    if(picked)Object.assign(reviewedChat,{selectedDoor:picked,selectedDoorRaw:raw});
     if(op.type==="opening_center_shift"){
       $("opening").value=op.opening;
       $("delta").value=op.delta_mm;

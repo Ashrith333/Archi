@@ -203,6 +203,10 @@
       <p id="chat-context" class="subtle chat-context" aria-live="polite"></p>
       <form id="plan-form">
         <label for="instruction">Ask for a change</label>
+        <div id="selected-chat-door" class="selected-chat-door" aria-live="polite" hidden>
+          <span id="selected-chat-door-label"></span>
+          <button type="button" id="selected-chat-door-clear" aria-label="Clear selected doorway">Clear</button>
+        </div>
         <textarea id="instruction" rows="3" maxlength="200" placeholder="Ask to make a change…" required disabled></textarea>
         <div class="composer-tools"><small id="composer-example">Try “Move D01 300 mm east” or “Apply timber grid to W01”</small><button class="primary" id="plan-edit" type="submit" aria-label="Preview instruction" disabled>Preview</button></div>
       </form>

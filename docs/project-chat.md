@@ -336,3 +336,19 @@ Browser storage can be cleared or unavailable. Presets are not synced or
 included in project copies, do not contain attachments, and do not represent
 new editing capabilities. Save generic, reusable instructions only; avoid
 client information or other sensitive text.
+
+
+## Move the selected interior doorway
+
+On a supported current rectangular project, open **Pick an opening** and
+choose an interior doorway by its host and position. The composer names the
+selected doorway, partition and revision; no ID needs to be typed. Enter a
+complete single move such as **Move this door 50 mm west** and choose
+**Preview**. Only cardinal moves along the doorway's partition, in mm, cm or
+m, qualify. The review shows the resolved doorway before you can Save.
+
+Switching projects or revisions clears the selection; changing or clearing
+it invalidates a pending selected-door review. Exterior and ambiguous
+openings are never targets for “this door”. The ordinary signed saved
+revision check still applies. This is element-list selection, not direct
+canvas picking, a compound-edit interpreter, or a shortcut around locks.

@@ -180,6 +180,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .layer-row[data-selected=true],.layer-solo[aria-pressed=true],.history-menu button[aria-current=true]{border-color:#a6b3c9;background:var(--tint)}
 .chat-turns li{background:#f5f4f1}
 #plan-form textarea{width:100%;display:block;min-height:64px;resize:vertical;border:1px solid var(--line-strong);border-radius:7px;background:#fff;color:var(--ink);padding:8px 9px;font:inherit;font-size:13px}
+.selected-chat-door{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:8px 0;padding:5px 7px;background:var(--tint);border:1px solid var(--line-strong);border-radius:6px;font-size:11px}
+.selected-chat-door button{margin:0 0 0 auto;padding:2px 6px;font-size:11px}
 .composer-tools{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
 .composer-tools small{color:var(--muted);font-size:10px}
 .composer-tools button{margin:0;flex:none}
