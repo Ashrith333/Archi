@@ -19,7 +19,11 @@ clients can upload the file in multipart field `ifc` to `POST /api/projects`.
 Clients may download a specific version from
 `GET /api/projects/{id}/export/ifc?revision=N`.
 
-Exterior and interior openings are voids in their exact hosts. A partition
+Exterior and interior openings are voids in their exact hosts. Exported
+opening marks (such as `D03` or `W04`) are stored in the native IFC `Tag`
+as well as `Name`. A non-mark display rename in a BIM application can then
+round-trip without losing the opening mark, provided the `Tag` and supported
+geometry are preserved. Conflicting marks still fail intake. A partition
 is a contained native swept-solid `IfcWall` of type `PARTITIONING`, with
 its Archi mark as the tag, non-exterior and non-load-bearing. The exterior
 walls' load-bearing status is not inferred. Each interior doorway is an

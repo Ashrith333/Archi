@@ -329,3 +329,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .model-view-actions{display:flex;gap:6px}
 .model-view-actions input{flex:1}
 .view-tools .model-view-actions button{border:1px solid var(--line-strong);white-space:nowrap;padding:4px 8px}
+
+#custom-sheet { margin-top: .75rem; }
+#custom-sheet summary { cursor: pointer; }
+#custom-sheet-form:not([hidden]) { display: grid; align-items: start; gap: .45rem; }
+#custom-sheet-form label { display: grid; gap: .2rem; }
+#custom-sheet-form input, #custom-sheet-form select { width: 100%; min-width: 0; }

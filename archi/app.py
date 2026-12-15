@@ -2041,8 +2041,8 @@ class Handler(BaseHTTPRequestHandler):
         self.json(project_names.display(self.server.data,item))
     def dispatch(self,method):
         u=urlsplit(self.path)
-        if method=="GET" and u.path in ("/","/ui.js","/style.css"):
-            name,mime={"/":("index.html","text/html; charset=utf-8"),"/ui.js":("ui.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}[u.path]
+        if method=="GET" and u.path in ("/","/ui.js","/style.css","/composed-sheet.js"):
+            name,mime={"/":("index.html","text/html; charset=utf-8"),"/ui.js":("ui.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/composed-sheet.js":("composed-sheet.js","text/javascript; charset=utf-8")}[u.path]
             self.send_bytes((APP/"static"/name).read_bytes(),mime)
             return
         if method=="GET" and u.path=="/api/health":
@@ -2122,7 +2122,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview(?:/step)?|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section|-sheet/A(?:101|30[12]|401)\.pdf)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/(?:orthogonal/)?A101\.dxf|/orthogonal(?:/A(?:101|30[12]|40[12])(?:\.pdf)?)?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4]))(?:\.pdf)?)?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview(?:/step)?|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section|-sheet/A(?:101|30[12]|401)\.pdf)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|compose-sheet(?:\.pdf)?|drawings(?:/(?:orthogonal/)?A101\.dxf|/orthogonal(?:/A(?:101|30[12]|40[12])(?:\.pdf)?)?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4]))(?:\.pdf)?)?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -2372,6 +2372,29 @@ class Handler(BaseHTTPRequestHandler):
         def project_asset(data,project_id,n,name):
             if not split: return read_project_asset(data,project_id,n,name)
             return split.archive_asset(n,name)
+        if (method,action) in (("GET","compose-sheet"),("POST","compose-sheet.pdf")):
+            from composed_sheet import catalog, layout, export as export_composed_sheet
+            if method=="GET":
+                self.no_get_body()
+                n=open_revision_query(u.query)
+                if n is None: raise InputError("Select a saved revision to compose drawings.")
+            else:
+                if (u.query or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Encoding")
+                        or len(self.headers.get_all("Content-Length",[]))!=1
+                        or len(self.headers.get_all("Content-Type",[]))!=1):
+                    raise InputError("Send one uncompressed drawing layout as JSON, without query options.")
+                n,pin,title,views,style=layout(self.get_json(unique_keys=True,limit=2048))
+            with LOCK:
+                item=project_revision(self.server.data,pid,n)
+                context=context_for(item)
+                info,index=catalog(pid,item,context)
+                if method=="GET":
+                    self.json(info); return
+                if not hmac.compare_digest(pin,info["pin"]):
+                    self.json({"error":"The drawing layout no longer matches this saved revision. Reopen the drawing composer."},409); return
+                data=export_composed_sheet(drawing_set_bytes(item,orthogonal=True),index,n,title,views,style)
+            self.send_bytes(data,"application/pdf",headers={"Content-Disposition":f'attachment; filename="archi-custom-sheet-r{n}.pdf"'})
+            return
         if method=="GET":
             if action=="export/archi-snapshot":
                 self.no_get_body()

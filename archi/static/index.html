@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light">
   <title>Archi | Design workspace</title>
   <link rel="stylesheet" href="/style.css">
+  <script src="/composed-sheet.js" defer></script>
   <script src="/ui.js" defer></script>
   <script src="/ifc-inspection.js" defer></script>
 </head>
@@ -776,6 +777,20 @@
           CAD may substitute the printer profile, paper size or font. Use the vector PDF for exact print.</p>
       </div>
       <a id="sheet-download" class="chat-download" hidden>Download full set · PDF</a>
+      <details id="custom-sheet" hidden>
+        <summary>Compose drawing sheet</summary>
+        <p class="subtle">Combine 2 or 3 saved views on one vector A2 page. Fit to sheet, not to scale. Layouts are saved in this browser only.</p>
+        <form id="custom-sheet-form" hidden>
+          <label>Sheet title <input id="custom-sheet-title" type="text" maxlength="64" required></label>
+          <label>First view <select id="custom-sheet-first"></select></label>
+          <label>Second view <select id="custom-sheet-second"></select></label>
+          <label>Third view (optional) <select id="custom-sheet-third"></select></label>
+          <label>Layout <select id="custom-sheet-layout"><option value="grid">Landscape grid</option><option value="stacked">Portrait stack (2 views)</option></select></label>
+          <button id="custom-sheet-save" type="submit">Save layout</button>
+          <button id="custom-sheet-export" type="button">Download custom sheet · PDF</button>
+        </form>
+        <p id="custom-sheet-status" class="subtle" role="status" aria-live="polite"></p>
+      </details>
       <a id="section-dxf-download" class="chat-download" hidden>Download section DXF</a>
     </section>
     <section id="context-panel" class="sidebar-section" aria-label="Project brief" hidden>

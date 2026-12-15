@@ -355,3 +355,21 @@ it invalidates a pending selected-door review. Exterior and ambiguous
 openings are never targets for “this door”. The ordinary signed saved
 revision check still applies. This is element-list selection, not direct
 canvas picking, a compound-edit interpreter, or a shortcut around locks.
+
+### Compose an A2 drawing review sheet
+
+In **Sheets**, open **Compose drawing sheet** for a saved, unframed rectangular
+project. Name the sheet and place two or three different views in order:
+A101 plan, A301 north–south section, A302 east–west section, or A401 approach
+elevation. Choose the landscape grid (two or three views) or portrait stack
+(two views), then download one vector A2 PDF. All drawings are fitted to the
+board. **The composition is not to scale**; source A3 title blocks may still
+show the original drawing scale. For scale printing, use the original fixed
+sheet PDF instead.
+
+**Save layout** stores one layout per project and saved revision in this
+browser only. Open that same project and revision and expand the composer to
+restore it. A different browser or a cleared browser profile does not carry
+the layout. Layouts do not edit or advance project history; the original fixed
+sheets and exports are unchanged. Compositions do not support courtyard,
+framed-wall or derived five-/six-room projects in this release.

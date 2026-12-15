@@ -123,10 +123,12 @@ class IfcImportWorkflow(unittest.TestCase):
             blob=response.read()
             return json.loads(blob) if response.headers.get_content_type()=="application/json" else blob
 
-    def upload(self,body):
+    def upload(self,body,*,lock_exterior=False):
         boundary="independent-authored-metre-ifc"
+        lock=(f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="lock_exterior"\r\n\r\ntrue'.encode()
+              if lock_exterior else b"")
         form=(f'--{boundary}\r\nContent-Disposition: form-data; name="ifc"; filename="studio.ifc"\r\n'
-              'Content-Type: application/octet-stream\r\n\r\n').encode()+body+f"\r\n--{boundary}--\r\n".encode()
+              'Content-Type: application/octet-stream\r\n\r\n').encode()+body+lock+f"\r\n--{boundary}--\r\n".encode()
         return self.req("/api/projects",form,f"multipart/form-data; boundary={boundary}")
 
     def refuses(self,raw,anchor):
@@ -178,6 +180,42 @@ class IfcImportWorkflow(unittest.TestCase):
                     self.assertAlmostEqual(actual[field],expected[field],places=6)
         self.verify_step(self.req("/api/projects/"+restored["id"]+"/export/step"))
         self.assertEqual(len(list(self.store.iterdir())),2)
+
+    @unittest.skipIf(ifcopenshell is None,"Optional IfcOpenShell dependency is not installed")
+    def test_rectangular_opening_tags_survive_bim_display_renaming(self):
+        source=self.upload(make_source(),lock_exterior=True)
+        self.assertEqual(source["revision"],1)
+        self.assertTrue(source["policy"]["exterior_locked"])
+        at="/api/projects/"+source["id"]
+        raw=self.req(at+"/export/ifc?revision=1")
+        original={p:p.read_bytes() for p in (self.store/source["id"]).rglob("*") if p.is_file()}
+        f=ifcopenshell.file.from_string(raw.decode("utf-8"))
+        expected={"D03":"South wall","W04":"East wall"}
+        voids=f.by_type("IfcRelVoidsElement")
+        self.assertEqual(len(voids),2)
+        self.assertEqual({x.RelatedOpeningElement.Name:x.RelatingBuildingElement.Name for x in voids},expected)
+        for rel in voids:
+            item=rel.RelatedOpeningElement
+            item.Name=f"Architectural opening {item.Name[1:]} - {rel.RelatingBuildingElement.Name}"
+        reopened=self.upload(f.to_string().encode("utf-8"),lock_exterior=True)
+        self.assertNotEqual(reopened["id"],source["id"])
+        self.assertEqual(reopened["revision"],1)
+        self.assertTrue(reopened["policy"]["exterior_locked"])
+        self.assertEqual({x.RelatedOpeningElement.Tag:x.RelatingBuildingElement.Name for x in voids},expected)
+        self.assertEqual(reopened["source"]["ifc"]["opening_global_ids"],
+                         {x.RelatedOpeningElement.Tag:x.RelatedOpeningElement.GlobalId for x in voids})
+        self.assertEqual(len(reopened["model"]["openings"]),len(source["model"]["openings"]))
+        for expected_opening,actual in zip(source["model"]["openings"],reopened["model"]["openings"]):
+            self.assertEqual((actual["id"],actual["wall"]),(expected_opening["id"],expected_opening["wall"]))
+            for field in ("center","width","height","base"):
+                self.assertAlmostEqual(actual[field],expected_opening[field],places=6)
+        self.verify_step(self.req("/api/projects/"+reopened["id"]+"/export/step?revision=1"))
+        # A real disagreement between native Tag and a structured Name still
+        # fails closed instead of selecting a different cut or creating a project.
+        voids[0].RelatedOpeningElement.Name="W999"
+        self.refuses(f.to_string().encode("utf-8"),"unambiguous mark")
+        self.assertTrue(original)
+        self.assertEqual({p:p.read_bytes() for p in (self.store/source["id"]).rglob("*") if p.is_file()},original)
 
     def verify_step(self,raw):
         reopened=read_step(raw,self.folder)

@@ -5046,6 +5046,7 @@ function switchViewer(which,inspectorChange=true){
     if(project)loadSheets(project);
   }else{
     sheetSeq++;
+    globalThis.archiComposedSheet?.choose(null);
     singleSheetLink();
     if(inspectorChange&&workspace.dataset.inspector==="sheets")showInspector(returnInspector);
     draw();
@@ -5111,6 +5112,7 @@ function selectSheet(item){
   $("sheet-scroll").scrollTo(0,0);
 }
 async function loadSheets(view){
+  globalThis.archiComposedSheet?.choose(view);
   const serial=++sheetSeq;
   const image=$("sheet-image");
   image.hidden=true;image.removeAttribute("src");

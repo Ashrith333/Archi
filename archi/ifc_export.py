@@ -110,7 +110,7 @@ def build_ifc(model, *, project_id=None):
             pos, size = (-pad,lo-thickness,sill), (thickness+2*pad,width,op_height)
         host = walls[side]
         opening = root(
-            "IfcOpeningElement", name=label, PredefinedType="OPENING",
+            "IfcOpeningElement", name=label, Tag=label, PredefinedType="OPENING",
             ObjectType="Door void" if label.startswith("D") else "Window void",
             ObjectPlacement=place(host.ObjectPlacement, pos), Representation=representation(*size),
         )
