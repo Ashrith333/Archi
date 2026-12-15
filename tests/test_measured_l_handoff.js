@@ -5,9 +5,11 @@ const source=fs.readFileSync(join(__dirname,"..","archi","static","ui.js"),"utf8
 function setup(crypto=webcrypto){
   const dom={};
   const $=name=>dom[name]??={hidden:true,textContent:"",dataset:{},setAttribute(){},replaceChildren(){}};
-  const ctx=vm.createContext({crypto,$,inspectionSerial:0,clearDxfShell(){},dxfInspectionSource(){return null;}});
+  const copied=[];
+  const ctx=vm.createContext({crypto,$,inspectionSerial:0,clearDxfShell(){},dxfInspectionSource(){return null;},
+    navigator:{clipboard:{async writeText(value){copied.push(value);}}}});
   vm.runInContext(source.slice(source.indexOf("function clearDxfInspection(){"),source.indexOf("function renderDxfInspection(data){")),ctx);
-  return {...ctx,$};
+  return {...ctx,$,copied};
 }
 const outer=[[-640,235],[9550,235],[9550,4145],[6010,4145],[6010,7415],[-640,7415]];
 const inner=[[-460,7235],[5830,7235],[5830,3965],[9370,3965],[9370,415],[-460,415]];
@@ -32,7 +34,7 @@ test("ignore rectangles, open, hidden, duplicates, diagonal, fractional, crossed
 });
 test("hash entirely locally, never publish a stale result, clear on change, refuse continuation without digest",async()=>{
   const file=new Blob(["synthetic bytes"]);
-  const {showMeasuredLHint:show,clearDxfInspection:clear,$}=setup();
+  const {showMeasuredLHint:show,clearDxfInspection:clear,$,copied}=setup();
   await show(pair(),file,()=>false);
   assert.equal($("measured-l-hint").hidden,true);
   await show(pair(),file,()=>true);
@@ -40,7 +42,11 @@ test("hash entirely locally, never publish a stale result, clear on change, refu
   assert.equal($("measured-l-fingerprint").textContent,"File SHA-256: "+digest);
   assert.equal($("measured-l-hint").hidden,false);
   assert.equal($("measured-l-instructions").hidden,false);
+  assert.equal($("measured-l-copy").disabled,false);
+  await $("measured-l-copy").onclick();
+  assert.deepEqual(copied,[digest.replaceAll(" ","")]);
   clear();
+  assert.equal($("measured-l-copy").onclick,null);
   assert.equal($("measured-l-fingerprint").textContent,"");
   assert.equal($("measured-l-hint").hidden,true);
   const no=setup(null);
@@ -54,7 +60,7 @@ test("archive compares the same local fingerprint without preselecting contours"
   el("dxf-file").files=[file];
   let task;
   const digest=createHash("sha256").update("synthetic bytes").digest("hex");
-  const context=vm.createContext({el,project:null,draftShell:null,inspectedFile:null,inspectedDigest:null,
+  const context=vm.createContext({el,project:null,draftShell:null,inspectedFile:null,inspectedDigest:null,inspectedMatch:null,
     run:(message,action)=>task=action(),say(){},Option:class{constructor(label,value){this.value=value;}},btoa,
     call:async(route,data)=>{
       assert.equal(route,"/inspect-dxf");
@@ -70,4 +76,17 @@ test("archive compares the same local fingerprint without preselecting contours"
   el("dxf-file").onchange();
   assert.equal(el("dxf-status").textContent,"");
   assert.equal(context.inspectedDigest,null);
+  el("dxf-match-main").checked=true;
+  el("dxf-match-main").onchange();
+  el("dxf-expected").value=digest.match(/.{8}/g).join(" ").toUpperCase();
+  el("dxf-inspect").onclick();await task;
+  assert.equal(context.inspectedMatch,digest);
+  assert.match(el("dxf-status").textContent,/Original file matched/);
+  el("dxf-expected").oninput();
+  assert.equal(el("dxf-form").hidden,true);
+  el("dxf-expected").value="0".repeat(64);
+  el("dxf-inspect").onclick();
+  await assert.rejects(task,/same original DXF/);
+  assert.equal(el("dxf-form").hidden,true);
+  assert.equal(context.inspectedMatch,null);
 });

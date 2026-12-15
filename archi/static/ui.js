@@ -2178,6 +2178,9 @@ function clearDxfInspection(){
   inspectionSerial++;
   $("measured-l-hint").hidden=true;
   $("measured-l-fingerprint").textContent="";
+  $("measured-l-copy").disabled=true;
+  $("measured-l-copy").onclick=null;
+  $("measured-l-copy-status").textContent="";
   $("measured-l-instructions").hidden=true;
   $("measured-l-instructions").open=false;
   clearDxfShell();
@@ -2225,10 +2228,20 @@ async function showMeasuredLHint(data,file,current){
   let digest="";
   try{
     const hash=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());
-    digest=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("").match(/.{8}/g).join(" ");
+    digest=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
   }catch{/* The inspection still works when browser hashing is unavailable. */}
   if(!current())return;
-  $("measured-l-fingerprint").textContent=digest?"File SHA-256: "+digest:"File check unavailable. Inspect again before continuing.";
+  $("measured-l-fingerprint").textContent=digest?"File SHA-256: "+digest.match(/.{8}/g).join(" "):"File check unavailable. Inspect again before continuing.";
+  $("measured-l-copy").disabled=!digest;
+  $("measured-l-copy").onclick=digest?async()=>{
+    if(!current())return;
+    try{
+      await navigator.clipboard.writeText(digest);
+      if(current())$("measured-l-copy-status").textContent="Fingerprint copied. No file was sent.";
+    }catch{
+      if(current())$("measured-l-copy-status").textContent="Clipboard unavailable. Select and copy the eight fingerprint groups above.";
+    }
+  }:null;
   $("measured-l-instructions").hidden=!digest;
   $("measured-l-hint").hidden=false;
 }

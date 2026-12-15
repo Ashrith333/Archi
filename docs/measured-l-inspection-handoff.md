@@ -10,10 +10,14 @@ test drawings only**. It is not a project import into the main workspace.
    off/frozen layers and other shapes deliberately suppress this narrow hint.
    Preview floats can lose precision. Neither the hint nor matching hashes
    confirms exact geometry, eligibility, units, source visibility or suitability.
-2. To continue, use the separate local archive described above. Re-select the
-   original synthetic file under **Pick contours from an original DXF**, then
-   **Inspect drawing**. Compare all eight SHA-256 groups. Stop if unavailable
-   or different. A match checks bytes only, not permissions or project identity.
+2. Choose **Copy file fingerprint**. In the separate local archive, open
+   **Pick contours from an original DXF**, turn on **Match original from
+   Archi**, paste the fingerprint, and explicitly select the original file.
+   Choose **Inspect drawing**. A missing or nonmatching fingerprint cannot
+   open contour review in this mode. A match checks bytes only, not
+   permissions or project identity. No file or fingerprint is transferred
+   automatically. Changing the selected file or pasted fingerprint clears
+   the match and requires another inspection.
 3. Choose both contours explicitly, supply measured wall height and slab
    thickness, and review before saving a new fixed-exterior shell. Only the
    archive checks the original precise coordinates and validates the native
@@ -26,3 +30,7 @@ or persistent browser storage. Ordinary same-origin drawing inspection still
 sends the selected file to the workspace where you explicitly inspect it.
 The main preview computes its own SHA-256 locally. The archive displays the
 digest from its existing independent inspection response.
+
+The pasted comparison value is not sent as an additional API field, saved, or
+put in links. The archive's existing source provenance records its own independently
+computed digest of the reviewed source. The separate archive's standalone input remains available.

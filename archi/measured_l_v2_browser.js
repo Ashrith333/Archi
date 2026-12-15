@@ -3,7 +3,7 @@ const api="/measured-l-v2", workspace=api+"/workspace";
 const el=id=>document.getElementById(id);
 const path=location.pathname.match(/^\/measured-l-v2\/workspace(\/p\/([0-9a-f]{32}))$/);
 const project=path?.[1], projectId=path?.[2];
-let busy=false, sealed=null, draftShell=null, draftPartition=null, latest=0, inspectedFile=null, inspectedDigest=null;
+let busy=false, sealed=null, draftShell=null, draftPartition=null, latest=0, inspectedFile=null, inspectedDigest=null, inspectedMatch=null;
 const sizeFields=["start_mm","end_mm","centerline_mm","thickness_mm","height_mm"];
 function say(text){el("status").textContent=text;}
 async function call(route,data){
@@ -60,7 +60,7 @@ function controls(){
   el("partition-confirm").hidden=!draftPartition;
   const toggles=(list,condition)=>list.forEach(id=>{el(id).disabled=condition;});
   toggles(["sample","outer","inner","closed","height","thickness","slab","shell-review"],busy||Boolean(draftShell));
-  toggles(["dxf-file","dxf-inspect","dxf-outer","dxf-inner","dxf-height","dxf-slab","dxf-review"],busy||Boolean(draftShell));
+  toggles(["dxf-file","dxf-inspect","dxf-outer","dxf-inner","dxf-height","dxf-slab","dxf-review","dxf-match-main","dxf-expected"],busy||Boolean(draftShell));
   toggles(["shell-create","shell-cancel"],busy||!draftShell);
   toggles(["partition-review","axis",...sizeFields],busy||!partitionEnabled||Boolean(draftPartition));
   toggles(["move-review","move-center","move-instruction"],busy||!moveEnabled||Boolean(draftPartition));
@@ -130,7 +130,7 @@ el("sample").onclick=()=>{
   el("closed").checked=true;el("thickness").value=210;el("height").value=3020;el("slab").value=174;
 };
 function clearDxfInspection(){
-  inspectedFile=inspectedDigest=null;
+  inspectedFile=inspectedDigest=inspectedMatch=null;
   el("dxf-form").hidden=true;
   el("dxf-status").textContent="";
   for(const id of ["dxf-outer","dxf-inner"])el(id).replaceChildren();
@@ -143,16 +143,37 @@ async function localDxf(file){
   for(let i=0;i<bytes.length;i+=8192)plain+=String.fromCharCode(...bytes.subarray(i,i+8192));
   return btoa(plain);
 }
+function expectedHandoff(){
+  if(!el("dxf-match-main").checked)return null;
+  const raw=el("dxf-expected").value.trim();
+  if(!/^(?:[a-f0-9]{64}|[a-f0-9]{8}(?: [a-f0-9]{8}){7})$/i.test(raw))
+    throw Error("Paste the complete SHA-256 from Archi before inspecting.");
+  return raw.replace(/ /g,"").toLowerCase();
+}
+function syncHandoff(){
+  const enabled=el("dxf-match-main").checked;
+  el("dxf-expected-row").hidden=!enabled;
+  el("dxf-match-guidance").hidden=!enabled;
+  if(!enabled)el("dxf-expected").value="";
+  clearDxfInspection();
+}
+el("dxf-match-main").onchange=syncHandoff;
+el("dxf-expected").oninput=clearDxfInspection;
 el("dxf-file").onchange=clearDxfInspection;
 el("dxf-inspect").onclick=()=>{
   if(project||draftShell)return;
   run("Inspecting the selected local DXF…",async()=>{
     clearDxfInspection();
-    const file=selectedDxf(),dxf_base64=await localDxf(file);
+    const expected=expectedHandoff(),file=selectedDxf(),dxf_base64=await localDxf(file);
     const r=await call("/inspect-dxf",{dxf_base64});
-    if(file!==selectedDxf())throw Error("Drawing changed. Inspect the selected file again.");
+    if(file!==selectedDxf()||expected!==expectedHandoff())throw Error("Drawing or fingerprint changed. Inspect the selected file again.");
     el("dxf-status").textContent=`${r.dxf_version} · Source units: ${r.source_length_unit} · ${r.contours.length} eligible contours`+
       (r.ambiguous_contours?` · ${r.ambiguous_contours} duplicate contours excluded`:"");
+    if(!/^[a-f0-9]{64}$/.test(r.source_sha256))throw Error("File check unavailable. Inspect the drawing again.");
+    if(expected&&expected!==r.source_sha256){
+      el("dxf-status").textContent+=" · Original file fingerprint does not match.";
+      throw Error("Select the same original DXF you inspected in Archi. No review was opened.");
+    }
     if(r.contours.length<2){say("This drawing does not provide two individually selectable L contours.");return;}
     for(const id of ["dxf-outer","dxf-inner"]){
       const select=el(id);
@@ -162,9 +183,9 @@ el("dxf-inspect").onclick=()=>{
         select.append(new Option(`#${row.index} · ${row.layer} · ${Math.max(...xs)-Math.min(...xs)} × ${Math.max(...ys)-Math.min(...ys)} mm`,String(row.index)));
       }
     }
-    if(!/^[a-f0-9]{64}$/.test(r.source_sha256))throw Error("File check unavailable. Inspect the drawing again.");
+    if(expected)el("dxf-status").textContent+=" · Original file matched";
     el("dxf-status").textContent+=" · File SHA-256: "+r.source_sha256.match(/.{8}/g).join(" ");
-    inspectedFile=file;inspectedDigest=r.source_sha256;
+    inspectedFile=file;inspectedDigest=r.source_sha256;inspectedMatch=expected;
     el("dxf-form").hidden=false;
     say("Choose the outer and inner contour, then review. Nothing was saved.");
   });
@@ -174,11 +195,13 @@ el("dxf-form").onsubmit=event=>{
   if(project||draftShell||!inspectedFile)return;
   run("Checking exact selected contours…",async()=>{
     const file=selectedDxf();
-    if(file!==inspectedFile)throw Error("Drawing changed. Inspect the selected file again.");
+    if(file!==inspectedFile||expectedHandoff()!==inspectedMatch)throw Error("Drawing or fingerprint changed. Inspect the selected file again.");
     const dxf={dxf_base64:await localDxf(file),outer_index:Number(el("dxf-outer").value),
       inner_index:Number(el("dxf-inner").value),height:Number(el("dxf-height").value),slab:Number(el("dxf-slab").value)};
     const r=await call("/review-dxf",dxf);
-    if(r.review?.dxf_source?.source_sha256!==inspectedDigest||file!==selectedDxf()){
+    let currentMatch;
+    try{currentMatch=expectedHandoff();}catch{currentMatch=undefined;}
+    if(r.review?.dxf_source?.source_sha256!==inspectedDigest||file!==selectedDxf()||currentMatch!==inspectedMatch){
       if(r.ticket)await call("/cancel",{dxf,ticket:r.ticket});
       clearDxfInspection();
       throw Error("Drawing changed. Inspect the selected file again.");
@@ -206,7 +229,9 @@ el("shell-cancel").onclick=()=>{
 el("shell-create").onclick=()=>{
   if(!draftShell)return;
   run("Sealing the original STEP and plan DXF…",async()=>{
-    if(draftShell.dxf&&(selectedDxf()!==inspectedFile||
+    let currentMatch;
+    try{currentMatch=expectedHandoff();}catch{currentMatch=undefined;}
+    if(draftShell.dxf&&(selectedDxf()!==inspectedFile||currentMatch!==inspectedMatch||
        await localDxf(selectedDxf())!==draftShell.dxf.dxf_base64)){
       await call("/cancel",draftShell);
       draftShell=null;clearDxfInspection();draw(null);

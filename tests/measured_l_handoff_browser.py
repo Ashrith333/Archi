@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "archi"))
 import app
 import measured_l_v2_app as lv
 from test_measured_l_dxf_selection import MARKER, source
+from test_measured_l_v2_experimental import PART
 
 
 def snapshot(root):
@@ -80,6 +81,7 @@ def run(browser, width, main, archive, root, server, proof, file, variant):
         assert layout[0]==width and layout[1]<=width and bool(layout[2])==touch
     def posts():return [u for method,u in browserlog if method=='POST']
     before=snapshot(root)
+    tickets=(set(server.l_reviews),set(server.l_edit_reviews))
     try:
         a=visit(main,'/')
         a.locator('#pdf-file').set_input_files(file)
@@ -93,6 +95,11 @@ def run(browser, width, main, archive, root, server, proof, file, variant):
         expect(a.locator('#measured-l-fingerprint')).to_have_text(label)
         assert len(ctx.pages)==1
         act(a,'#measured-l-instructions summary')
+        ctx.grant_permissions(['clipboard-read','clipboard-write'],origin=main)
+        act(a,'#measured-l-copy')
+        expect(a.locator('#measured-l-copy-status')).to_have_text('Fingerprint copied. No file was sent.')
+        copied=a.evaluate('navigator.clipboard.readText()')
+        assert copied==digest
         check(a,'#measured-l-hint','main')
         expect(a.locator('#dxf-shell-controls')).to_be_hidden()
         expect(a.locator('#revision')).to_have_text('NO REVISION')
@@ -102,6 +109,8 @@ def run(browser, width, main, archive, root, server, proof, file, variant):
         act(b,'#source-picker summary')
         assert b.locator('#dxf-file').evaluate('e=>e.files.length')==0
         expect(b.locator('#dxf-form')).to_be_hidden()
+        act(b,'#dxf-match-main')
+        b.locator('#dxf-expected').fill(copied)
         b.locator('#dxf-file').set_input_files(file)
         assert posts()==[main+'/api/dxf-inspection']
         with b.expect_response(archive+'/measured-l-v2/inspect-dxf') as result:act(b,'#dxf-inspect')
@@ -110,6 +119,14 @@ def run(browser, width, main, archive, root, server, proof, file, variant):
         assert len(received)==2 and base64.b64decode(json.loads(received[1][1])['dxf_base64'])==raw
         print('Verified both actual localhost POST bodies byte-for-byte against synthetic source')
         expect(b.locator('#dxf-status')).to_contain_text(label)
+        expect(b.locator('#dxf-status')).to_contain_text('Original file matched')
+        expect(b.locator('#dxf-form')).to_be_visible()
+        b.locator('#dxf-expected').fill('0'*64)
+        expect(b.locator('#dxf-form')).to_be_hidden()
+        b.locator('#dxf-expected').fill(copied)
+        expect(b.locator('#dxf-form')).to_be_hidden()
+        with b.expect_response(archive+'/measured-l-v2/inspect-dxf'):
+            act(b,'#dxf-inspect')
         expect(b.locator('#dxf-form')).to_be_visible()
         for id in ['dxf-inner','dxf-outer','dxf-height','dxf-slab']:
             expect(b.locator('#'+id)).to_have_value('')
@@ -121,22 +138,73 @@ def run(browser, width, main, archive, root, server, proof, file, variant):
         b.locator('#dxf-file').set_input_files([])
         expect(b.locator('#dxf-status')).to_have_text('')
         b.locator('#dxf-file').set_input_files(variant)
-        assert posts() == [main + '/api/dxf-inspection', archive + '/measured-l-v2/inspect-dxf']
+        assert posts() == [main + '/api/dxf-inspection'] + [archive + '/measured-l-v2/inspect-dxf'] * 2
         with b.expect_response(archive + '/measured-l-v2/inspect-dxf') as result:
             act(b, '#dxf-inspect')
         assert result.value.status == 200
         assert sent[-1]['source_sha256'] == alternate
         assert sent[-1]['contours'] == sent[1]['contours']
         assert base64.b64decode(json.loads(received[-1][1])['dxf_base64']) == changed
-        expect(b.locator('#dxf-status')).to_contain_text(fingerprint_label(alternate))
-        expect(b.locator('#dxf-status')).not_to_contain_text(label)
-        expect(b.locator('#dxf-inner')).to_have_value('')
-        expect(b.locator('#dxf-outer')).to_have_value('')
-        assert posts() == [main + '/api/dxf-inspection'] + [archive + '/measured-l-v2/inspect-dxf'] * 2
+        expect(b.locator('#dxf-status')).to_contain_text('Original file fingerprint does not match')
+        expect(b.locator('#dxf-form')).to_be_hidden()
+        assert alternate not in b.url and digest not in b.url
+        assert posts() == [main + '/api/dxf-inspection'] + [archive + '/measured-l-v2/inspect-dxf'] * 3
         assert len(ctx.pages)==2 and not errors,errors
         assert snapshot(root)==before
-        assert not server.l_reviews and not server.l_edit_reviews
-        print('PASS',width,'No writes, no tickets, no automatic requests across origins; POSTs',posts())
+        assert (set(server.l_reviews),set(server.l_edit_reviews))==tickets
+        print('PASS',width,'Matched original then refused same-geometry byte change; no implicit request, writes or tickets')
+        b.locator('#dxf-file').set_input_files(file)
+        with b.expect_response(archive+'/measured-l-v2/inspect-dxf'):
+            act(b,'#dxf-inspect')
+        expect(b.locator('#dxf-form')).to_be_visible()
+        b.locator('#dxf-outer').select_option('1')
+        b.locator('#dxf-inner').select_option('2')
+        b.locator('#dxf-height').fill('2810')
+        b.locator('#dxf-slab').fill('150')
+        with b.expect_response(archive+'/measured-l-v2/review-dxf') as review:
+            act(b,'#dxf-review')
+        assert review.value.status==200 and snapshot(root)==before
+        expect(b.locator('#shell-confirm')).to_be_visible()
+        with b.expect_response(archive+'/measured-l-v2/create') as made:
+            act(b,'#shell-create')
+        model=sent[-1]  # The create response immediately navigates this page.
+        assert made.value.status==201 and model['exterior_locked'] and model['revision']==1
+        expect(b.locator('#state')).to_contain_text('Revision 1')
+        original={k:model[k] for k in ('measurements','exterior_locked','dxf_source')}
+        url=b.url
+        assert digest not in url
+        def pinned(p, selector):
+            route=p.locator(selector).get_attribute('href')
+            response=ctx.request.get(archive+route)
+            assert response.status==200
+            return route,hashlib.sha256(response.body()).hexdigest()
+        old=tuple(pinned(b,select) for select in ('#step','#dxf'))
+        for key,val in PART.items():
+            if key=='axis':b.locator('#axis').select_option(val)
+            else:b.locator('#'+key).fill(str(val))
+        with b.expect_response(lambda res:res.url.startswith(archive+'/measured-l-v2/p/') and res.url.endswith('/interior/propose')) as proposal:
+            act(b,'#partition-review')
+        assert proposal.value.status==200
+        expect(b.locator('#plan-panel')).to_have_attribute('data-partition','preview')
+        with b.expect_response(lambda res:res.url.startswith(archive+'/measured-l-v2/p/') and res.url.endswith('/interior/apply')) as saved:
+            act(b,'#partition-save')
+        updated=saved.value.json()
+        assert saved.value.status==201 and updated['revision']==2 and updated['id']==model['id']
+        assert {k:updated[k] for k in original}==original
+        b.close()
+        again=visit(archive,url.removeprefix(archive))
+        expect(again.locator('#state')).to_contain_text('Revision 2 · Exterior locked')
+        expect(again.locator('#plan-panel')).to_have_attribute('data-partition','saved')
+        check(again,'#plan-panel','r2')
+        for route,sha in old:
+            got=ctx.request.get(archive+route)
+            assert got.status==200 and hashlib.sha256(got.body()).hexdigest()==sha
+        assert snapshot(root/'main')=={}
+        assert all(digest not in req_url for _,req_url in browserlog)
+        for route,payload in received:
+            if route.endswith(('/inspect-dxf','/review-dxf','/create')):
+                assert digest.encode() not in payload and alternate.encode() not in payload
+        print('PASS',width,'Signed R1, protected R2 Preview/Save, reopened, old STEP+DXF byte-identical')
     except Exception:
         for i,p in enumerate(ctx.pages):
             print('FAIL',width,i,p.locator('body').inner_text()[:1800],errors)

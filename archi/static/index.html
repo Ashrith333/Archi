@@ -78,7 +78,9 @@
             <p class="subtle" id="measured-l-fingerprint"></p>
             <details id="measured-l-instructions" hidden>
               <summary>How to review a synthetic DXF locally</summary>
-              <p class="subtle">Use only synthetic test drawings. In the separate local Measured L archive (v2), open “Pick contours from an original DXF”. Select the same file and choose “Inspect drawing”. Stop if the SHA-256 differs.</p>
+              <button id="measured-l-copy" type="button" disabled>Copy file fingerprint</button>
+              <p id="measured-l-copy-status" class="subtle" role="status" aria-live="polite"></p>
+              <p class="subtle">Use a synthetic drawing. In the separate local Measured L archive, open “Pick contours from an original DXF”, turn on “Match original from Archi”, paste the fingerprint, select the same file, then choose “Inspect drawing”.</p>
               <p class="subtle">Select outer and inner contours yourself. Enter measured wall height and slab thickness in whole mm, then review. The archive checks the original coordinates and uniform inset. A new project there has a fixed shell and supports one freestanding partition. No openings are inferred.</p>
             </details>
           </section>

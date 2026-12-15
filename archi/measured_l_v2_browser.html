@@ -13,6 +13,10 @@
 <details id="source-picker">
 <summary>Pick contours from an original DXF</summary>
 <p>Choose a local ASCII DXF with declared units. Select only the two closed orthogonal L outlines. The drawing itself is not stored.</p>
+<label><input id="dxf-match-main" type="checkbox"> Match original from Archi</label>
+<label id="dxf-expected-row" hidden>Archi file fingerprint
+<input id="dxf-expected" type="text" maxlength="71" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="dxf-match-guidance"></label>
+<p id="dxf-match-guidance" hidden>Paste the copied SHA-256 and explicitly select the original DXF. Matching checks file bytes only.</p>
 <label>Original DXF<input id="dxf-file" type="file" accept=".dxf"></label>
 <button id="dxf-inspect" type="button">Inspect drawing</button>
 <p id="dxf-status" role="status"></p>
