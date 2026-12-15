@@ -133,6 +133,8 @@ body[data-stage=start][data-plan-ready] .canvas-panel .model-info{display:none}
 .compare-tools{margin-top:11px;padding-top:9px;border-top:1px solid var(--line)}
 .compare-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px}
 .compare-fields button{justify-self:start;grid-column:1/-1}
+#compare-sheet{display:grid;gap:5px;margin:12px 0}
+#compare-sheet-download{justify-self:start}
 .compare-results{list-style:none;padding:0;margin:6px 0;font-size:12px}
 .compare-results li{padding:4px 6px;border-radius:5px;background:var(--tint)}
 #compare-status[data-error=true]{color:#7e2419}

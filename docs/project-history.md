@@ -124,3 +124,16 @@ revision with edit controls disabled, and downloaded a STEP that matched the
 original geometry. Returning to latest produced no additional revision.
 Independent storage tests verify that linked, altered, or uncommitted entries
 do not become visible as legitimate project history.
+
+### Download the same drawing from two saved revisions
+
+In a supported rectangular project, open **History → Compare saved revisions**.
+Choose two different saved revisions and choose one drawing: A101 plan,
+A301 north–south section, A302 east–west section, or A401 approach elevation.
+**Download revision sheets · PDF** keeps the chosen order, with a bookmark
+for each page. The file contains the two original vector landscape A3
+sheets at their saved 1:50 scale. It does not overlay, rescale, or annotate
+the drawings. Print actual size on A3, not Fit to page. For A401, both
+revisions must show the same approach façade; otherwise choose a section
+or plan. The two revisions may both be archived. The download does not
+change project geometry or history and does not include courtyard projects.

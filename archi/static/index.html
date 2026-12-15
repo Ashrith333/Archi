@@ -828,7 +828,7 @@
       </form>
       </details>
       <details id="compare-tools" class="compare-tools">
-        <summary>Compare geometry</summary>
+        <summary>Compare saved revisions</summary>
         <form id="compare-form" class="compare-fields">
           <div><label for="compare-from">From saved revision</label><select id="compare-from" required></select></div>
           <div><label for="compare-to">Compare with</label><select id="compare-to" required></select></div>
@@ -838,6 +838,17 @@
         <div id="compare-schedule" class="compare-schedule" hidden></div>
         <ul id="compare-layers" class="compare-results" hidden></ul>
         <button id="compare-download" type="button" hidden>Download geometry report</button>
+        <div id="compare-sheet" hidden>
+          <label for="compare-sheet-id">Drawing to compare</label>
+          <select id="compare-sheet-id">
+            <option value="A101">A101 · Ground floor plan</option>
+            <option value="A301">A301 · North–south section</option>
+            <option value="A302">A302 · East–west section</option>
+            <option value="A401">A401 · Approach elevation</option>
+          </select>
+          <button id="compare-sheet-download" type="button" aria-describedby="compare-sheet-note" hidden>Download revision sheets · PDF</button>
+          <p id="compare-sheet-note" class="subtle" role="status" aria-live="polite">Two separate vector A3 pages in the selected order. Elevations must show the same side.</p>
+        </div>
         <section id="compare-cut" class="compare-cut" aria-labelledby="compare-cut-title" hidden>
           <h4 id="compare-cut-title">See changes on a plan cut</h4>
           <p class="subtle">Shows changes only at the chosen height in both saved models, not total volume. North is up.</p>

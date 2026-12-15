@@ -1323,6 +1323,59 @@ const compareFrom=$("compare-from"), compareTo=$("compare-to"), compareRun=$("co
 const compareStatus=$("compare-status"), compareLayers=$("compare-layers");
 const compareSchedule=$("compare-schedule");
 const compareDownload=$("compare-download");
+const compareSheet=$("compare-sheet"), compareSheetId=$("compare-sheet-id");
+const compareSheetDownload=$("compare-sheet-download"), compareSheetNote=$("compare-sheet-note");
+let compareSheetSerial=0;
+function compareSheetSelection(){
+  const from=Number(compareFrom.value), to=Number(compareTo.value), sheet=compareSheetId.value;
+  if(compareSheet.hidden||!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<1||to<1||
+    from===to||!["A101","A301","A302","A401"].includes(sheet))return null;
+  return {from,to,sheet};
+}
+function syncCompareSheet(){
+  compareSheetSerial++;
+  compareSheet.hidden=!project||Boolean(courtyardGraph());
+  const pair=compareSheetSelection();
+  compareSheetDownload.hidden=!pair;
+  compareSheetDownload.disabled=!pair;
+  compareSheetNote.dataset.error="false";
+  compareSheetNote.textContent=pair?
+    `R${pair.from} then R${pair.to}. Two separate vector A3 pages. Elevations must show the same side.`:
+    "Choose two different saved revisions to download their drawing sheets.";
+}
+compareSheetId.addEventListener("change",syncCompareSheet);
+compareSheetDownload.addEventListener("click",async()=>{
+  const pair=compareSheetSelection();
+  if(!pair||compareSheetDownload.disabled)return;
+  const {from,to,sheet}=pair, pid=project.id, token=++compareSheetSerial;
+  const current=()=>token===compareSheetSerial&&pid===project?.id;
+  compareSheetDownload.disabled=true;
+  compareSheetNote.dataset.error="false";
+  compareSheetNote.textContent=`Preparing ${sheet}: R${from} then R${to}…`;
+  const query=new URLSearchParams({from_revision:from,to_revision:to});
+  try{
+    const response=await fetch(route(`/compare-sheet/${sheet}.pdf`)+"?"+query,{cache:"no-store"});
+    if(!current())return;
+    if(!response.ok){
+      const result=await response.json();
+      throw Error(typeof result.error==="string"?result.error:"The revision sheets are unavailable.");
+    }
+    if(!/^application\/pdf(?:;|$)/i.test(response.headers.get("Content-Type")||""))
+      throw Error("The download was not a PDF.");
+    const blob=await response.blob();
+    if(!current())return;
+    if(!blob.size)throw Error("The PDF was empty.");
+    const uri=URL.createObjectURL(blob), link=document.createElement("a");
+    link.href=uri;link.download=`archi-${sheet}-r${from}-to-r${to}.pdf`;
+    document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(uri),30000);
+    compareSheetNote.textContent=`Downloaded ${sheet}: R${from} then R${to}.`;
+  }catch(error){
+    if(current()){compareSheetNote.textContent=error.message;compareSheetNote.dataset.error="true";}
+  }finally{
+    if(current())compareSheetDownload.disabled=false;
+  }
+});
 let compareLatest=null;
 let compareToken=0;
 let comparisonReport=null;
@@ -1432,6 +1485,7 @@ function clearCompare(){
   compareToken++;
   clearCompareCut();
   comparisonReport=null;compareDownload.hidden=true;
+  syncCompareSheet();
   compareLayers.replaceChildren();compareLayers.hidden=true;
   compareSchedule.replaceChildren();compareSchedule.hidden=true;
   delete compareStatus.dataset.addedMm3;delete compareStatus.dataset.removedMm3;

@@ -2122,7 +2122,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview(?:/step)?|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/(?:orthogonal/)?A101\.dxf|/orthogonal(?:/A(?:101|30[12]|40[12])(?:\.pdf)?)?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4]))(?:\.pdf)?)?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview(?:/step)?|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section|-sheet/A(?:101|30[12]|401)\.pdf)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|drawings(?:/(?:orthogonal/)?A101\.dxf|/orthogonal(?:/A(?:101|30[12]|40[12])(?:\.pdf)?)?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4]))(?:\.pdf)?)?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -2447,6 +2447,33 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     _,_,result=saved_revision_comparison(self.server.data,pid,before,after)
                 self.json(result); return
+            if action and action.startswith("compare-sheet/"):
+                self.no_get_body()
+                first,second=revision_compare_query(u.query)
+                if first==second:
+                    raise InputError("Choose two different saved revisions.")
+                sheet=action.rsplit("/",1)[1].removesuffix(".pdf")
+                from single_sheet import extract_sheet
+                from sheet_revision_pair import revision_pair_pdf
+
+                with LOCK:
+                    items=[project_revision(self.server.data,pid,n) for n in (first,second)]
+                    if any(is_courtyard(item["model"]) for item in items):
+                        raise InputError("Revision sheet comparison supports rectangular projects only.")
+                    orthogonal=sheet=="A302"
+                    catalogs=[sheet_index(item["model"],context_for(item),orthogonal=orthogonal)
+                              for item in items]
+                    labels=[dict(index).get(sheet) for index in catalogs]
+                    if not all(labels):
+                        raise FileNotFoundError("This sheet is not available in both revisions.")
+                    if labels[0]!=labels[1]:
+                        raise InputError("The revisions use different elevation façades. Select a plan or section.")
+                    pages=[(item["revision"],extract_sheet(drawing_set_bytes(item,orthogonal=orthogonal),
+                           sheet,index,item["revision"])) for item,index in zip(items,catalogs,strict=True)]
+                    body=revision_pair_pdf(sheet,*pages)
+                name=f"archi-{sheet}-r{first}-to-r{second}.pdf"
+                self.send_bytes(body,"application/pdf",headers={"Content-Disposition":f'attachment; filename="{name}"'})
+                return
             if action=="compare-section":
                 self.no_get_body()
                 before,after,z=compare_section_query(u.query)
