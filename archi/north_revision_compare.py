@@ -3,7 +3,7 @@ from math import isfinite
 
 from courtyard_lineage import LineageError
 from intake import InputError
-from north_split_adapter import GRAPH,DIVIDER,json_bytes
+from north_split_adapter import NATIVE_STAGES,GRAPH,DIVIDER,json_bytes
 from north_divider_move import ROOMS, DOORS, HOST
 
 OUTSIDE=("outside_north","outside_south","outside_west","outside_east")
@@ -68,7 +68,7 @@ def compare(reader,pid,earlier,later):
         raise InputError("Compare from the first saved five-room North split, not a prior four-room revision.")
     try:
         a,b=(reader._at(n) for n in (earlier,later))
-        need(all(r.schema==GRAPH and r.stage in ("split","divider-edit","door-edit")
+        need(all(r.schema==GRAPH and r.stage in NATIVE_STAGES
                  and r.doc["id"]==pid and r.doc["revision"]==n and r.doc["policy"]=={"exterior_locked":True}
                  for r,n in ((a,earlier),(b,later))))
         old,new=(r.doc["model"] for r in (a,b))

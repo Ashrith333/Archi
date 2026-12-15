@@ -3,19 +3,22 @@ import math
 
 from courtyard_lineage import Registry,Entry,LineageError,matching_ref,seals,strict_int
 from courtyard_local_authority import HEAD,MAX,committed_reference,writer
-from north_split_adapter import GRAPH,DIVIDER,render_checked,json_bytes,Refused
+from north_split_adapter import GRAPH,DIVIDER,render_checked,json_bytes,Refused,NATIVE_STAGES
 from north_split_review import eligible
 from north_split_store import ASSETS,ASSET_KIND,raw,parsed
 from project_library import (_root,_directory,_time,_read_regular,_require_id,_BadRecord,ProjectIndexError)
 from section_view import cut_section
 from north_divider_move import MAX_DIVIDER_MOVES,shift
 import north_walk_door_move as door_move
+import north_compound_review as compound
 from five_room_a3_plan import fits_a3
 
 FORMAT="archi-five-room-followon-v1"
 OP="courtyard_north_divider_move"
 FIELDS={"format","id","revision","previous","split","operation","source","policy","model","assets"}
 OP_FIELDS={"type","base_revision","delta_mm"}
+STAGES={FORMAT:"divider-edit",door_move.FORMAT:"door-edit",compound.FORMAT:"compound-edit"}
+QUOTAS={"divider-edit":MAX_DIVIDER_MOVES,"door-edit":door_move.LIMIT}
 
 def physical_operation(op,n):
     if (type(op) is not dict or set(op)!=OP_FIELDS or op["type"]!=OP or not strict_int(op["base_revision"],n)
@@ -25,37 +28,41 @@ def physical_operation(op,n):
 
 class FiveRoomRegistry(Registry):
     def used(self,stage):
-        return sum(r.stage==stage for r in self._entries)
+        return sum(r.stage==stage or (r.stage=="compound-edit" and stage in QUOTAS) for r in self._entries)
 
     def _entry(self,project,n):
         data,_=raw(project,n)
         candidate=parsed(data)
         fmt=candidate.get("format")
+        edit_format=isinstance(fmt,str) and fmt in STAGES
         if self._split is None or n<=self._split:
-            if fmt in (FORMAT,door_move.FORMAT): raise LineageError("An edit requires a saved five-room predecessor.")
+            if edit_format: raise LineageError("An edit requires a saved five-room predecessor.")
             return super()._entry(project,n)
         # A short explicit chain retains the sealed original split.
-        if (not 1<=n-self._split<=MAX_DIVIDER_MOVES+door_move.LIMIT or fmt not in (FORMAT,door_move.FORMAT) or set(candidate)!=FIELDS
+        if (not 1<=n-self._split<=MAX_DIVIDER_MOVES+door_move.LIMIT or not edit_format or set(candidate)!=FIELDS
             or candidate["id"]!=self.pid or not strict_int(candidate["revision"],n)):
             raise LineageError("Unknown follow-on revision schema.")
         prior=self._entries[n-2]
         split=self._entries[self._split-1]
-        if (prior.stage not in ("split","divider-edit","door-edit") or prior.schema!=GRAPH
+        if (prior.stage not in NATIVE_STAGES or prior.schema!=GRAPH
             or not matching_ref(candidate["previous"],n-1,prior.raw)
             or not matching_ref(candidate["split"],self._split,split.raw)
             or candidate["source"]!=prior.doc["source"] or candidate["policy"]!=prior.doc["policy"]):
             raise LineageError("The edit must preserve the exact sealed source, its provenance and protection.")
         seals(candidate,ASSETS)
-        stage="divider-edit" if fmt==FORMAT else "door-edit"
-        if self.used(stage)>=(MAX_DIVIDER_MOVES if stage=="divider-edit" else door_move.LIMIT):
+        stage=STAGES[fmt]
+        charges=QUOTAS if stage=="compound-edit" else (stage,)
+        if any(self.used(kind)>=QUOTAS[kind] for kind in charges):
             raise LineageError("Saved event exceeded its own independently bounded move quota.")
         try:
             if stage=="divider-edit":
                 delta=physical_operation(candidate["operation"],n-1)
                 fresh=shift(prior.doc["model"],side="east" if delta>0 else "west",mm=abs(delta))
-            else:
+            elif stage=="door-edit":
                 opening,delta=door_move.operation(candidate["operation"],n-1)
                 fresh=door_move.move(prior.doc["model"],opening,delta)
+            else:
+                fresh,_=compound.replay(candidate["operation"],prior.doc["model"],n-1)
         except (Refused,ValueError,TypeError,KeyError) as exc:
             raise LineageError("The saved operation is outside the checked geometry envelope.") from exc
         if json_bytes(candidate["model"])!=json_bytes(fresh):
@@ -140,6 +147,9 @@ class ReadProject:
                     portal=next(p for p in model["portals"] if p["id"]==op["opening"])
                     room=next(r["name"] for r in model["rooms"] if r["id"]==portal["nodes"][0])
                     summary=f"Moved the {room} walk doorway {abs(delta)} mm {'east' if delta>0 else 'west'}. The other doorway and divider stayed fixed."
+                elif op["type"]==compound.OP:
+                    room=next(r["name"] for r in row["model"]["rooms"] if r["id"]==op["room"])
+                    summary=f"Widened {room} to {op['target_width_mm']} mm clear and centered its walk doorway in one revision."
                 elif self.is_native(n):
                     summary="Saved two North rooms and their separate walk doorways."
                 else:

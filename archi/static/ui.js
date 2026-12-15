@@ -1404,7 +1404,7 @@ async function refreshHistory(pinnedComparison=null){
     historyList.replaceChildren(...data.revisions.map(row=>{
       const li=document.createElement("li");
       const button=document.createElement("button");button.type="button";
-      const change={import:"Created",opening_center_shift:"Opening moved",door_aperture_add:"Door opening added",window_aperture_add:"Window opening added",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_entry_window_batch:"Entrance moved and window added together",courtyard_court_resize:"Open court resized",courtyard_north_split:"North room split",courtyard_north_divider_move:"North divider moved",courtyard_north_walk_door_move:"North walk doorway moved",courtyard_west_split:"West room split",courtyard_west_divider_move:"West divider moved",courtyard_room_link_add:"Room-to-room passage added",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
+      const change={import:"Created",opening_center_shift:"Opening moved",door_aperture_add:"Door opening added",window_aperture_add:"Window opening added",courtyard_entry_relocate:"Courtyard entrance moved",courtyard_entry_window_batch:"Entrance moved and window added together",courtyard_court_resize:"Open court resized",courtyard_north_split:"North room split",courtyard_north_divider_move:"North divider moved",courtyard_north_walk_door_move:"North walk doorway moved",courtyard_north_compound_width_center:"North width and centered doorway saved together",courtyard_west_split:"West room split",courtyard_west_divider_move:"West divider moved",courtyard_room_link_add:"Room-to-room passage added",courtyard_window_add:"Courtyard window aperture added",courtyard_window_frame_apply:"Courtyard timber grid added",courtyard_window_group_move:"Courtyard windows moved together",courtyard_window_glaze:"Courtyard glazing added",courtyard_room_roof_apply:"Concept room roof added",partition_add:"Partition added",
         v4_door_center:"Interior doorway centered",v4_door_recenter:"Interior doorway centered",v4_door_offset:"Interior doorway moved",v4_door_pair:"Two interior doorways moved",v4_spanning_shift:"Partition moved with attached divider",partition_doorway_move:"Interior doorway moved",window_group_shift:"Window group moved",partition_remove:"Partition removed",rules_update:"Project rule changed",layer_lock_update:"Geometry protection changed",courtyard_window_width:"Courtyard aperture width changed",courtyard_interior_screen_add:"Interior screen added",courtyard_interior_passage_move:"Screen passage moved",design_context_update:"Project brief updated",courtyard_restore:"Courtyard geometry restored",courtyard_underlay_add:"Plan reference added",restore:"Restored"}[row.operation];
       const label=document.createElement("strong"), sub=document.createElement("small");
       label.textContent=["Revision "+row.revision,row.current?"Latest":null].filter(Boolean).join(" · ");
@@ -6439,6 +6439,18 @@ const nc=$("north-chat"), ncForm=$("north-chat-form"), ncInput=$("north-chat-inp
 const ncPanels=[dividerEdit,northDoorPanel], ncAnchor=document.createComment("North measured tools");
 dividerEdit.before(ncAnchor);
 let ncSerial=0,ncPending=false,ncQuestion=null,ncApproval=null,ncWall=null;
+const ncCompoundActions=$("north-compound-actions"),ncCompoundPrepare=$("north-compound-prepare"),
+      ncCompoundApply=$("north-compound-apply");
+let ncCompoundDraft=null;
+function syncCompoundActions(){
+  const state=ncCompoundDraft,enabled=!!state&&ncCurrent(state.active,state.serial)&&
+    state.active.project_features?.north_compound_save===true;
+  ncCompoundActions.hidden=!enabled;
+  ncCompoundPrepare.hidden=!!state?.packet;
+  ncCompoundApply.hidden=!state?.packet;
+  ncCompoundPrepare.disabled=ncCompoundApply.disabled=!enabled||ncPending||busy;
+}
+
 const ncWallButton=$("north-chat-wall"),ncWallPicker=$("north-chat-wall-picker"),ncWallLabel=$("north-chat-wall-selection");
 const northWallId="room_divider_north_split",northWallRoomIds=["room_north_west","room_north_east"];
 const northWallReference=/\bthis\s+(?:wall|divider|partition)\b/i;
@@ -6490,7 +6502,7 @@ function northChatEligible(doc){
 function ncSay(s){$("north-chat-status").textContent=s;}
 function ncRevoke(q){if(q)discardDividerQuestion(q);}
 function resetNorthChat(){
-  ncSerial++;ncPending=false;ncApproval=null;ncRevoke(ncQuestion);ncQuestion=null;
+  ncSerial++;ncPending=false;ncApproval=null;ncCompoundDraft=null;syncCompoundActions();ncRevoke(ncQuestion);ncQuestion=null;
   ncReview.replaceChildren();ncReview.hidden=true;ncSay("");
 }
 function loadNorthChat(doc){
@@ -6525,6 +6537,7 @@ function syncNorthChat(){
   ncInput.disabled=blocked;
   ncPreview.disabled=blocked||ncPending;
   for(const field of ncReview.querySelectorAll("button,input"))field.disabled=blocked||ncPending;
+  syncCompoundActions();
 }
 function ncCurrent(active,serial){return active===project&&serial===ncSerial&&!nc.hidden&&!ncTools.open;}
 ncTools.addEventListener("toggle",()=>{
@@ -6658,9 +6671,50 @@ function ncCompound(r,active){
   ncApproval=null;
   ncReview.replaceChildren(node("strong","Two-step review · no edits saved"),list,
     node("p","Exterior, open court and other North walk doorway remain unchanged in this preview."),
-    plan,node("p","Read-only review. These steps cannot be saved together here."));
+    plan,node("p",active.project_features?.north_compound_save?
+      "Read-only review. Use Review both for Save to prepare a single revision.":
+      "Read-only review. These steps cannot be saved together here."));
   ncReview.hidden=false;ncSay("Both proposed steps verified. No edits saved.");
 }
+ncCompoundPrepare.addEventListener("click",async ()=>{
+  const state=ncCompoundDraft;
+  if(!state||state.packet||busy||ncPending||!ncCurrent(state.active,state.serial))return;
+  ncPending=true;syncNorthChat();ncSay("Preparing one exact revision for both verified changes…");
+  try{
+    const approval=await send(route("/north-compound/prepare"),{
+      base_revision:state.active.revision,instruction:state.instruction});
+    if(ncCompoundDraft!==state||!ncCurrent(state.active,state.serial))return;
+    const op=approval?.operation,review=state.review;
+    const target=review.rooms.find(r=>r.id===review.door.room_id);
+    if(!target||approval?.kind!=="north_compound_save_preview"||approval.committed!==false||
+      approval.project_id!==state.active.id||approval.base_revision!==state.active.revision||
+      !/^[a-f0-9]{64}$/.test(approval.review_token)||JSON.stringify(approval.review)!==JSON.stringify(review)||
+      !op||Object.keys(op).sort().join(",")!=="base_revision,room,target_width_mm,type"||
+      op.type!=="courtyard_north_compound_width_center"||op.base_revision!==state.active.revision||
+      op.room!==review.door.room_id||op.target_width_mm!==target.to_mm)
+      throw Error("The compound approval no longer matches the original two-step review.");
+    state.packet={operation:op,review_token:approval.review_token};
+    ncSay("Ready to save both changes as one revision. Nothing has been saved yet.");
+  }catch(e){if(ncCompoundDraft===state&&ncCurrent(state.active,state.serial))ncSay(e.message);}
+  finally{if(ncCompoundDraft===state&&ncCurrent(state.active,state.serial)){ncPending=false;syncNorthChat();}}
+});
+ncCompoundApply.addEventListener("click",async ()=>{
+  const state=ncCompoundDraft;
+  if(!state?.packet||busy||ncPending||!ncCurrent(state.active,state.serial))return;
+  ncCompoundDraft=null;setBusy(true);syncNorthChat();
+  ncSay("Saving both changes as one revision…");
+  try{
+    const saved=await send(route("/north-compound/apply"),state.packet);
+    const expected=state.packet.operation, door=state.review.door, portal=northDoorPort(saved,door.id);
+    if(!savedNorthSplit(saved)||saved.id!==state.active.id||saved.revision!==state.active.revision+1||
+      !Object.entries(expected).every(([key,v])=>saved.operation?.[key]===v)||
+      !portal||!door.after_station_mm.every((v,i)=>portal.station_mm?.[i]===v))
+      throw Error("The combined save result could not be verified.");
+    await load(saved);
+    ncSay("Saved both changes as revision "+saved.revision+". Earlier revisions remain in History.");
+  }catch(e){resetNorthChat();ncSay(e.message+" Reopen the project to verify its latest revision before retrying.");}
+  finally{setBusy(false);}
+});
 function ncCompare(r,active){
   const id=active.id,from=r?.from_revision,to=r?.to_revision;
   const validNumber=v=>typeof v==="number"&&Number.isFinite(v);
@@ -6766,7 +6820,11 @@ ncForm.addEventListener("submit",async event=>{
       throw Error("This result does not match the active revision.");
     if(packet.kind==="north_chat_no_action"){ncSay(packet.reason||"No supported edit was identified.");return;}
     if(packet.kind==="north_chat_compare"){ncCompare(result,active);return;}
-    if(packet.kind==="north_chat_compound_review"){ncCompound(result,active);return;}
+    if(packet.kind==="north_chat_compound_review"){
+      ncCompound(result,active);
+      if(active.project_features?.north_compound_save)ncCompoundDraft={active,serial,instruction,review:result,packet:null};
+      return;
+    }
     if(packet.kind==="north_chat_clarification"&&packet.edit_kind==="divider"){
       if(wallEdit){
         if(/^[0-9a-f]{48}$/.test(result?.clarification_token))ncRevoke({active,token:result.clarification_token});

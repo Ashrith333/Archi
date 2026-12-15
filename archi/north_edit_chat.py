@@ -6,7 +6,7 @@ from courtyard_lineage import LineageError,sha
 from five_room_followon_store import FiveRoomRegistry,OP as DIVIDER_OP,MAX_DIVIDER_MOVES
 from intake import InputError
 from north_divider_intent import answer as divider_intent
-from north_split_adapter import GRAPH,DIVIDER
+from north_split_adapter import NATIVE_STAGES,GRAPH,DIVIDER
 import north_width_goal as width_goal
 import north_revision_compare
 import north_compound_review as compound
@@ -26,7 +26,7 @@ def _source(root,pid,n):
         head=reader.read()
         ref=reader.head_ref
         graph=head["model"]
-        if (not reader._split or row.stage not in ("split","divider-edit","door-edit") or row.schema!=GRAPH or
+        if (not reader._split or row.stage not in NATIVE_STAGES or row.schema!=GRAPH or
             head["id"]!=pid or type(head["revision"]) is not int or head["revision"]!=n or
             ref.get("revision")!=n or not sha(ref.get("sha256")) or
             head["policy"]!={"exterior_locked":True} or graph.get("schema")!=GRAPH or

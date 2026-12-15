@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 from intake import InputError
-from north_split_adapter import json_bytes
+from north_split_adapter import NATIVE_STAGES,json_bytes
 from north_walk_door_move import HOST,LIMIT,FORMAT,move,operation,native_host
 from five_room_followon_store import FiveRoomRegistry,geometry
 from five_room_divider_save import source_reference,stage_native_revision,publish_native_revision
@@ -14,7 +14,7 @@ from section_view import cut_section
 
 def exact_source(root,pid,op):
     current=FiveRoomRegistry(root,pid,committed_reference=source_reference)
-    if (not current._split or current._at().stage not in ("split","divider-edit","door-edit")
+    if (not current._split or current._at().stage not in NATIVE_STAGES
         or current.latest>=_MAX_ENTRIES or current.used("door-edit")>=LIMIT):
         raise InputError("Choose the current saved North split with its one walk-door move still available.")
     try:

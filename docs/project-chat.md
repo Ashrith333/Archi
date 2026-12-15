@@ -488,5 +488,8 @@ an east–west width increase in mm, cm, or m that converts to whole
 millimetres. Archi checks the shared divider first, then centers the
 existing North walk doorway on the new clear room faces. If either step
 fails, neither result is shown. Exterior, court, and the other doorway
-remain fixed. This is a read-only proposal. No edits are saved, and there
-is no combined or single-step Save from this review.
+remain fixed. This proposal itself is read-only. To commit both, select
+**Review both for Save**, then **Save both in one revision**. Archi rechecks
+the same source and both changes and either publishes one revision or
+neither step. The save uses one North divider move and the one North walk
+doorway move. Opening a prior revision in History remains read-only.

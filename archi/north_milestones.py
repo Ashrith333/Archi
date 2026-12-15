@@ -13,7 +13,7 @@ from courtyard_lineage import LineageError
 from five_room_followon_store import FiveRoomRegistry
 from five_room_divider_save import source_reference
 from intake import InputError
-from north_split_adapter import GRAPH
+from north_split_adapter import NATIVE_STAGES,GRAPH
 from project_library import _directory, _pairs, _read_regular, _require_id, _root, _MAX_ENTRIES, _BadRecord
 
 BUCKET=".archi-north-milestones-v1"
@@ -107,7 +107,7 @@ def _pin(reader,n):
     if not reader._split<=n<=reader.latest:
         raise InputError("Choose a saved revision from the five-room North split onward.")
     row=reader._at(n)
-    if (row.schema!=GRAPH or row.stage not in ("split","divider-edit","door-edit")
+    if (row.schema!=GRAPH or row.stage not in NATIVE_STAGES
             or row.doc["id"]!=reader.pid or row.doc["revision"]!=n):
         raise InputError("The selected revision does not belong to the verified North project.")
     return sha256(row.raw).hexdigest()

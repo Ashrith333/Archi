@@ -15,7 +15,7 @@ from intake import InputError
 from model import export_step,mesh_data,glb
 from north_divider_move import shift
 from north_divider_intent import answer as parse_north_divider
-from north_split_adapter import DIVIDER,json_bytes
+from north_split_adapter import NATIVE_STAGES,DIVIDER,json_bytes
 from north_split_save import plan_svg,verify_step,write_sync,fsync_dir
 from north_split_store import ASSETS,digest,raw
 from project_library import (_root,_directory,_current,_read_regular,_MAX_ENTRIES)
@@ -30,7 +30,7 @@ def source_reference(project,pid):
 
 def editable_head(root,pid):
     lineage=FiveRoomRegistry(root,pid,committed_reference=source_reference)
-    if lineage._at().stage not in ("split","divider-edit","door-edit") or lineage.latest>=_MAX_ENTRIES:
+    if lineage._at().stage not in NATIVE_STAGES or lineage.latest>=_MAX_ENTRIES:
         raise InputError("Only the current sealed five-room graph supports this divider edit.")
     if not lineage._split or lineage.used("divider-edit")>=MAX_DIVIDER_MOVES:
         raise InputError(f"This five-room profile has reached its {MAX_DIVIDER_MOVES} saved divider moves.")

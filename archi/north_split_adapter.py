@@ -12,6 +12,7 @@ from section_view import cut_section
 
 REQUEST="courtyard-north-split-request.v1"
 GRAPH="courtyard-north-split-typed.v1"
+NATIVE_STAGES=("split","divider-edit","door-edit","compound-edit")
 BASE_FIELDS={"project_id","revision","model","exterior_locked","protected_layers"}
 REQUEST_FIELDS={"schema","base_id","base_revision","base_sha256","divider","rooms"}
 HOST="walk_wall_north"

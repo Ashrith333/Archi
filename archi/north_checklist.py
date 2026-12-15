@@ -10,7 +10,7 @@ from five_room_followon_store import FiveRoomRegistry
 from intake import InputError
 from north_divider_move import DOORS,ROOMS
 from north_revision_compare import doorway,equivalent,exterior,room,rows
-from north_split_adapter import GRAPH,json_bytes
+from north_split_adapter import NATIVE_STAGES,GRAPH,json_bytes
 from project_library import _BadRecord,_MAX_ENTRIES,_pairs,_require_id
 
 SCHEMA="archi-studio-review"
@@ -81,7 +81,7 @@ def _snapshot(reader,n):
     if type(n) is not int or not reader._split<=n<=reader.latest<=_MAX_ENTRIES:
         raise InputError("Choose an exact saved revision from the first five-room North split onward.")
     row=reader._at(n)
-    if (row.schema!=GRAPH or row.stage not in ("split","divider-edit","door-edit")
+    if (row.schema!=GRAPH or row.stage not in NATIVE_STAGES
             or row.doc["id"]!=reader.pid or row.doc["revision"]!=n):
         raise InputError("This is not an exact supported saved North revision.")
     return row.doc,hashlib.sha256(row.raw).hexdigest()

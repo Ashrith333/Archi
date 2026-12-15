@@ -107,6 +107,7 @@ WEST_SPLIT_KEY=secrets.token_bytes(32)
 WEST_DIVIDER_KEY=secrets.token_bytes(32)
 FIVE_ROOM_DIVIDER_KEY=secrets.token_bytes(32)
 FIVE_ROOM_DOOR_KEY=secrets.token_bytes(32)
+FIVE_ROOM_COMPOUND_KEY=secrets.token_bytes(32)
 FIVE_ROOM_DIVIDER_SLOTS=five_room_divider_save.PendingSlots()
 COURTYARD_PLANNER="Deterministic courtyard concept brief"
 COURTYARD_WARNINGS=(
@@ -1032,6 +1033,7 @@ class Handler(BaseHTTPRequestHandler):
             features={**doc["project_features"],"north_revision_compare":True}
             if all(features.get(k) is True for k in ("north_divider_review","north_walk_door_review")):
                 features["north_compound_review"]=True
+                features["north_compound_save"]=True
             if any(features.get(k) is True for k in ("north_divider_review","north_walk_door_review")):
                 features["north_edit_chat"]=True
             doc={**doc,"project_features":features}
@@ -2138,7 +2140,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview(?:/step)?|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|north-milestones|north-checklist|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section|-sheet/A(?:101|30[12]|401)\.pdf)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|a101-redline|redline-ready\.pdf|compose-sheet(?:\.pdf|/layout)?|drawings(?:/(?:orthogonal/)?A101\.dxf|/orthogonal(?:/A(?:101|30[12]|40[12])(?:\.pdf)?)?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4]))(?:\.pdf)?)?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview(?:/step)?|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-compound/(?:prepare|apply)|north-edit-chat/propose|north-milestones|north-checklist|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section|-sheet/A(?:101|30[12]|401)\.pdf)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|a101-redline|redline-ready\.pdf|compose-sheet(?:\.pdf|/layout)?|drawings(?:/(?:orthogonal/)?A101\.dxf|/orthogonal(?:/A(?:101|30[12]|40[12])(?:\.pdf)?)?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4]))(?:\.pdf)?)?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -2265,6 +2267,22 @@ class Handler(BaseHTTPRequestHandler):
             updated=west_split_save.project(self.server.data,pid)
             if updated is None or updated.latest!=n:raise FileNotFoundError("Saved West divider revision unavailable.")
             self.json(updated.summary(n),201);return
+        if method=="POST" and action in ("north-compound/prepare","north-compound/apply"):
+            if not NORTH_COMPOSER_ENABLED:raise FileNotFoundError("This measured composer is disabled.")
+            if west is not None or composite is not None:raise InputError("Choose the current saved North project.")
+            if (u.query or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Encoding")
+                    or len(self.headers.get_all("Content-Length",[]))!=1
+                    or len(self.headers.get_all("Content-Type",[]))!=1):
+                raise InputError("Send one uncompressed exact combined North review as JSON.")
+            from north_compound_save import apply,prepare
+            body=self.get_json(unique_keys=True,limit=2048)
+            if action.endswith("/prepare"):
+                self.json(prepare(self.server.data,pid,body,FIVE_ROOM_COMPOUND_KEY,LOCK));return
+            n=apply(self.server.data,pid,body,FIVE_ROOM_COMPOUND_KEY,LOCK)
+            saved=five_room_followon_store.project(self.server.data,pid)
+            if saved is None or saved.latest<n or not saved.is_native(n):
+                raise FileNotFoundError("Saved combined North revision unavailable.")
+            self.json(saved.summary(n),201);return
         if method=="POST" and action in ("five-room-door/propose","five-room-door/apply"):
             if west is not None: raise InputError("Select a saved North split, not a West revision.")
             if u.query: raise InputError("Send the exact North doorway move as JSON.")
