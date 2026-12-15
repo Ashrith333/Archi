@@ -1030,6 +1030,8 @@ class Handler(BaseHTTPRequestHandler):
             and doc.get("revision")==doc.get("current_revision")
             and type(doc.get("project_features")) is dict):
             features={**doc["project_features"],"north_revision_compare":True}
+            if all(features.get(k) is True for k in ("north_divider_review","north_walk_door_review")):
+                features["north_compound_review"]=True
             if any(features.get(k) is True for k in ("north_divider_review","north_walk_door_review")):
                 features["north_edit_chat"]=True
             doc={**doc,"project_features":features}

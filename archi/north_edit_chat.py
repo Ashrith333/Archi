@@ -9,6 +9,7 @@ from north_divider_intent import answer as divider_intent
 from north_split_adapter import GRAPH,DIVIDER
 import north_width_goal as width_goal
 import north_revision_compare
+import north_compound_review as compound
 from revision_compare_chat import request as compare_request
 from north_walk_door_intent import resolve as door_intent
 import north_walk_door_move as door
@@ -54,6 +55,21 @@ def preview(root,pid,body,divider_key,door_key,lock,divider_slots=None):
         return {"kind":kind,"project_id":pid,"base_revision":n,"committed":False,**data}
     def no(reason):
         return packet("north_chat_no_action",reason=reason)
+    if compound.recognizes(text):
+        with lock:
+            reader,head,ref=_source(root,pid,n)
+        if n>=_MAX_ENTRIES or reader.used("divider-edit")>=MAX_DIVIDER_MOVES or reader.used("door-edit")>=door.LIMIT:
+            return no("Both measured moves must be available for this preview. No edits saved.")
+        try:
+            changed,result=compound.model_review(text,head["model"],n)
+            compound.check_native(reader,n,changed,result)
+        except compound.CompoundRefused as exc:
+            reason=str(exc)
+            return no(reason if reason.endswith("No edits saved.") else reason.rstrip(".")+". No edits saved.")
+        with lock:
+            _,_,now=_source(root,pid,n)
+            if ref!=now:raise InputError("The sealed source changed. Preview the latest project again.")
+        return packet("north_chat_compound_review",result={**result,"source_sha256":ref["sha256"]})
     with lock:
         reader,head,ref=_source(root,pid,n)
         if endpoints:=compare_request(text,n):

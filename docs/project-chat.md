@@ -478,3 +478,15 @@ types, changed or legacy unstamped sheets, unsupported PDF features, and
 files over 2 MiB are rejected. Use the normal A101 export for other work;
 its bytes and saved revision are unchanged. Neither uploads nor comments
 are saved, and this review cannot edit CAD.
+
+
+### Review a paired North room change
+
+In the current locked five-room North project, try **Make the Music Room
+200 mm wider and center its doorway.** Use exactly the saved room name and
+an east–west width increase in mm, cm, or m that converts to whole
+millimetres. Archi checks the shared divider first, then centers the
+existing North walk doorway on the new clear room faces. If either step
+fails, neither result is shown. Exterior, court, and the other doorway
+remain fixed. This is a read-only proposal. No edits are saved, and there
+is no combined or single-step Save from this review.
