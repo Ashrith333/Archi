@@ -626,6 +626,24 @@
         <button id="view-front" type="button" aria-pressed="false" title="Front elevation view">Front</button>
         <button id="view-section" type="button" aria-controls="section-tools" aria-expanded="false" disabled>Section</button>
         <button id="view-measure" type="button" aria-controls="measure-tools" aria-expanded="false" disabled>Measure</button>
+        <details id="model-views" hidden>
+          <summary>Saved views</summary>
+          <div class="model-view-panel">
+            <p class="subtle">Save Iso, Top or Front with visible layers. This browser only.</p>
+            <label for="model-view-title">View name</label>
+            <div class="model-view-actions">
+              <input id="model-view-title" type="text" maxlength="40" placeholder="e.g. Interior plan">
+              <button id="model-view-save" type="button">Save view</button>
+            </div>
+            <label for="model-view-choice">Saved view</label>
+            <select id="model-view-choice" disabled><option value="">No saved views</option></select>
+            <div class="model-view-actions">
+              <button id="model-view-open" type="button" disabled>Open view</button>
+              <button id="model-view-remove" type="button" disabled>Remove</button>
+            </div>
+            <p id="model-view-status" class="subtle" role="status" aria-live="polite"></p>
+          </div>
+        </details>
       </div>
       <p id="model-unavailable" class="empty-state" role="status" hidden>
         <strong>3D preview unavailable in this browser.</strong>

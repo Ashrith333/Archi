@@ -1745,6 +1745,7 @@ async function load(data,current=()=>true){
   canvas.dataset.parts=meshes.length;
   $("empty-view").hidden=true;
   setupLayers(data.layers,reset);
+  refreshModelViewPanel();
   populateWidthTweak();
   populateScreenInspector();
   const op=data.operation;
@@ -5771,6 +5772,160 @@ if(ctx){
   canvas.addEventListener("pointercancel",()=>{drag=null;dragStart=null;});
   canvas.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)||!meshes.length)return;e.preventDefault();manualCamera();azimuth+=e.key==="ArrowLeft"?-.16:e.key==="ArrowRight"?.16:0;elevation=Math.min(1.4,Math.max(.13,elevation+(e.key==="ArrowUp"?.09:e.key==="ArrowDown"?-.09:0)));draw();});
 }
+
+// BEGIN saved model view data
+const modelViewOrientation=Object.freeze({
+  iso:Object.freeze([INITIAL_AZIMUTH,INITIAL_ELEVATION]),plan:Object.freeze([0,Math.PI/2]),front:Object.freeze([0,0])
+});
+const modelViewPrefix="archi.model-views.v1.";
+const maxModelViews=12,maxModelViewLayers=128,maxModelViewBytes=120000;
+function modelViewProjectId(id){return typeof id==="string"&&/^[0-9a-f]{32}$/.test(id);}
+function modelViewName(value){
+  if(typeof value!=="string"||value.length>80)return null;
+  const clean=value.trim().normalize("NFC");
+  return clean.length>0&&clean.length<=40&&!/[\p{C}\p{Zl}\p{Zp}]/u.test(clean)?clean:null;
+}
+function modelViewNameKey(name){return name.toLowerCase();}
+function modelViewLayerId(id){return typeof id==="string"&&/^[a-z0-9_][a-z0-9_-]{0,79}$/.test(id);}
+function modelViewExactKeys(obj,keys){
+  return obj!==null&&typeof obj==="object"&&!Array.isArray(obj)&&
+    Object.keys(obj).length===keys.length&&keys.every(key=>Object.hasOwn(obj,key));
+}
+function modelViewLayerMap(rows){
+  if(!Array.isArray(rows)||!rows.length||rows.length>maxModelViewLayers)return null;
+  const output=new Map();
+  for(const entry of rows){
+    if(!Array.isArray(entry)||entry.length!==2||!modelViewLayerId(entry[0])||
+        typeof entry[1]!=="boolean"||output.has(entry[0]))return null;
+    output.set(entry[0],entry[1]);
+  }
+  return [...output.values()].some(Boolean)?output:null;
+}
+function modelViewDecode(raw,projectId){
+  if(!modelViewProjectId(projectId))return null;
+  if(raw===null)return [];
+  if(typeof raw!=="string"||raw.length>maxModelViewBytes)return null;
+  try{
+    const item=JSON.parse(raw);
+    if(!modelViewExactKeys(item,["version","project","views"])||item.version!==1||item.project!==projectId||
+        !Array.isArray(item.views)||item.views.length>maxModelViews)return null;
+    const names=new Set();
+    for(const row of item.views){
+      if(!modelViewExactKeys(row,["name","camera","layers"])||!modelViewName(row.name)||
+          row.name!==modelViewName(row.name)||typeof row.camera!=="string"||!Object.hasOwn(modelViewOrientation,row.camera)||
+          !modelViewLayerMap(row.layers))return null;
+      const key=modelViewNameKey(row.name);
+      if(names.has(key))return null;
+      names.add(key);
+    }
+    return item.views;
+  }catch{return null;}
+}
+function modelViewResolve(layers,currentIds){
+  const old=modelViewLayerMap(layers);
+  if(!old||!Array.isArray(currentIds)||!currentIds.length||currentIds.length>maxModelViewLayers||
+      !currentIds.every(modelViewLayerId)||new Set(currentIds).size!==currentIds.length)return null;
+  if(!currentIds.some(id=>old.has(id)))return null;
+  const next=new Map(currentIds.map(id=>[id,old.get(id)??true]));
+  if(![...next.values()].some(Boolean))return null;
+  const current=new Set(currentIds);
+  return {next,retired:[...old.keys()].filter(id=>!current.has(id)).length,
+    introduced:currentIds.filter(id=>!old.has(id)).length};
+}
+// END saved model view data
+const modelViewPanel=$("model-views"), modelViewChoice=$("model-view-choice"), modelViewTitle=$("model-view-title");
+let modelViewOwner=null;
+function modelViewSay(message){$("model-view-status").textContent=message;}
+function readModelViews(pid){
+  if(!modelViewProjectId(pid))return null;
+  try{return modelViewDecode(window.localStorage.getItem(modelViewPrefix+pid),pid);}catch{return null;}
+}
+function writeModelViews(pid,views){
+  if(!modelViewProjectId(pid))return false;
+  try{
+    const raw=JSON.stringify({version:1,project:pid,views});
+    if(modelViewDecode(raw,pid)===null)return false;
+    if(views.length)window.localStorage.setItem(modelViewPrefix+pid,raw);
+    else window.localStorage.removeItem(modelViewPrefix+pid);
+    return true;
+  }catch{return false;}
+}
+function fixedModelViewCamera(){
+  if(fitFrameElevation||frameFocus)return null;
+  for(const [id,[a,e]] of Object.entries(modelViewOrientation)){
+    if($("view-"+id).getAttribute("aria-pressed")==="true"&&azimuth===a&&elevation===e)return id;
+  }
+  return null;
+}
+function modelViewAvailable(){
+  return Boolean(ctx&&project&&modelViewProjectId(project.id)&&layerData.length&&!isHistorical(project));
+}
+function modelViewCanUse(){
+  return modelViewAvailable()&&viewerMode==="model"&&!busy&&!reviewedChat&&!showProposedGeometry&&
+    !snapshotReview&&!courtyardReview&&!underlayReview&&!restoreReview&&!pdfWidthReview;
+}
+function refreshModelViewPanel(preferred=modelViewChoice.value){
+  const pid=modelViewAvailable()?project.id:null;
+  if(pid!==modelViewOwner){
+    modelViewOwner=pid;modelViewPanel.open=false;modelViewTitle.value="";preferred="";modelViewSay("");
+  }
+  modelViewPanel.hidden=!pid;
+  const views=pid?readModelViews(pid):[];
+  modelViewChoice.replaceChildren(new Option(views===null?"Saved views unavailable":views.length?"Choose a saved view":"No saved views",""));
+  for(const view of views??[])modelViewChoice.add(new Option(view.name,view.name));
+  if(views?.some(view=>view.name===preferred))modelViewChoice.value=preferred;
+  modelViewChoice.disabled=!views?.length;
+  $("model-view-open").disabled=$("model-view-remove").disabled=!modelViewChoice.value;
+  $("model-view-save").disabled=views===null;
+  if(pid&&modelViewPanel.open&&views===null)modelViewSay("Saved views in this browser could not be read. Nothing changed.");
+}
+modelViewPanel.addEventListener("toggle",()=>{if(modelViewPanel.open)refreshModelViewPanel();});
+modelViewChoice.addEventListener("change",()=>refreshModelViewPanel());
+$("model-view-save").addEventListener("click",()=>{
+  if(!modelViewCanUse()){modelViewSay("Return to the latest saved Model and close any active preview first.");return;}
+  const name=modelViewName(modelViewTitle.value), camera=fixedModelViewCamera();
+  if(!name){modelViewSay("Enter a view name of up to 40 characters.");return;}
+  if(!camera){modelViewSay("Choose Iso, Top or Front before saving. Orbit positions aren’t saved.");return;}
+  const layers=layerData.map(({id})=>[id,Boolean(visibility.get(id))]);
+  if(!modelViewLayerMap(layers)){modelViewSay("Show at least one supported layer before saving.");return;}
+  const pid=project.id,views=readModelViews(pid);
+  if(views===null){modelViewSay("Saved views in this browser could not be read. Nothing changed.");return;}
+  if(views.some(view=>modelViewNameKey(view.name)===modelViewNameKey(name))){
+    modelViewSay("That view name is already used for this project.");return;
+  }
+  if(views.length===maxModelViews){modelViewSay("This project has 12 saved views. Remove one first.");return;}
+  if(!writeModelViews(pid,[...views,{name,camera,layers}])){
+    modelViewSay("The browser could not save the view. Nothing changed.");return;
+  }
+  modelViewTitle.value="";refreshModelViewPanel(name);
+  modelViewSay("View saved in this browser. The model is unchanged.");
+});
+$("model-view-open").addEventListener("click",()=>{
+  if(!modelViewCanUse()){modelViewSay("Return to the latest saved Model and close any active preview first.");return;}
+  const view=readModelViews(project.id)?.find(row=>row.name===modelViewChoice.value);
+  if(!view){refreshModelViewPanel();modelViewSay("That saved view is unavailable.");return;}
+  const state=modelViewResolve(view.layers,layerData.map(({id})=>id));
+  if(!state){modelViewSay("This view no longer matches the available layers. Nothing changed.");return;}
+  visibility=state.next;selectedLayer=null;isolatedLayer=null;preIsolate=null;
+  cameraPreset(view.camera,...modelViewOrientation[view.camera]);
+  updateLayers();
+  modelViewSay("View opened. "+(state.retired||state.introduced?"Current layers were matched by ID; new layers are visible. ":"")+"The model is unchanged.");
+});
+$("model-view-remove").addEventListener("click",()=>{
+  if(!modelViewCanUse()){modelViewSay("Return to the latest saved Model and close any active preview first.");return;}
+  const pid=project.id,views=readModelViews(pid),selected=modelViewChoice.value;
+  if(!views?.some(row=>row.name===selected)){
+    refreshModelViewPanel();modelViewSay("That saved view is unavailable.");return;
+  }
+  if(!writeModelViews(pid,views.filter(row=>row.name!==selected))){
+    modelViewSay("The browser could not remove the view. Nothing changed.");return;
+  }
+  refreshModelViewPanel("");
+  modelViewSay("Saved view removed. The model is unchanged.");
+});
+window.addEventListener("storage",event=>{
+  if(modelViewOwner&&event.key===modelViewPrefix+modelViewOwner)refreshModelViewPanel();
+});
 
 const resumeProject=new URL(window.location.href).searchParams.get("project");
 // Finish initializing later feature controllers before setBusy touches them.
