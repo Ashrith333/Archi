@@ -4,6 +4,7 @@ const el=id=>document.getElementById(id);
 const path=location.pathname.match(/^\/measured-l-v2\/workspace(\/p\/([0-9a-f]{32}))$/);
 const project=path?.[1], projectId=path?.[2];
 let busy=false, sealed=null, draftShell=null, draftPartition=null, latest=0, inspectedFile=null, inspectedDigest=null, inspectedMatch=null;
+let moveOptions=null,optionsEpoch=0,alternativeDraft=false;
 const sizeFields=["start_mm","end_mm","centerline_mm","thickness_mm","height_mm"];
 function say(text){el("status").textContent=text;}
 async function call(route,data){
@@ -41,6 +42,46 @@ function measuredMoveTarget(text,record){
     throw Error("Choose a different whole-millimetre centerline within the measured shell.");
   return target;
 }
+function measuredOptionTargets(text,record){
+  const p=record?.partition;
+  const axis=p?.axis==="x"?"y":p?.axis==="y"?"x":null;
+  const valid=n=>Number.isSafeInteger(n)&&n>0&&n<=100000;
+  const help="Use: Compare P01 at Y 5070 mm or Y 5150 mm. Use the same model axis and two whole-mm positions.";
+  if(record?.revision!==2||record.exterior_locked!==true||!axis||!valid(p.centerline_mm))
+    throw Error("Open the current saved revision 2 with one partition first.");
+  if(typeof text!=="string"||text.length>110||/[^\x20-\x7e]/.test(text))throw Error(help);
+  const match=/^compare P01 at ([XY]) ([0-9]{1,6}) mm (?:or|and) ([XY]) ([0-9]{1,6}) mm[.?]?$/i.exec(text.trim().replace(/ +/g," "));
+  if(!match)throw Error(help);
+  if(match[1].toLowerCase()!==axis||match[3].toLowerCase()!==axis)throw Error("Use model "+axis.toUpperCase()+" for both options, perpendicular to P01.");
+  const centers=[Number(match[2]),Number(match[4])];
+  if(!centers.every(valid)||centers[0]===centers[1]||centers.includes(p.centerline_mm))
+    throw Error("Choose two different whole-mm positions, neither the current centerline.");
+  return {revision:2,normal_axis:axis,centerlines_mm:centers};
+}
+function clearMoveOptions(){
+  optionsEpoch++;moveOptions=null;
+  el("move-options-result").hidden=true;
+  el("move-option-a").textContent=el("move-option-b").textContent="";
+}
+function showMoveOptions(result,payload,base){
+  const x=result.options;
+  if(result.kind!=="measured_l_move_options"||result.id!==projectId||result.revision!==2||
+     !/^[a-f0-9]{64}$/.test(result.revision_sha256)||result.partition!=="P01"||
+     result.normal_axis!==payload.normal_axis||result.current_centerline_mm!==base.partition.centerline_mm||
+     result.exterior_locked!==true||result.committed!==false||"ticket" in result||!Array.isArray(x)||x.length!==2||
+     !x.every((r,i)=>r?.centerline_mm===payload.centerlines_mm[i]&&
+        r.delta_mm===r.centerline_mm-result.current_centerline_mm&&
+        Array.isArray(r.bounds_mm)&&r.bounds_mm.length===6&&r.bounds_mm.every(n=>Number.isFinite(n)&&Math.abs(n)<=1000000)&&
+        Number.isSafeInteger(r.added_mm3)&&r.added_mm3>0&&r.removed_mm3===r.added_mm3))
+    throw Error("The options did not match this exact saved partition. Nothing was saved.");
+  const fmt=new Intl.NumberFormat(undefined);
+  for(const [i,key] of ["a","b"].entries()){
+    const o=x[i],delta=(o.delta_mm>0?"+":"")+fmt.format(o.delta_mm);
+    el("move-option-"+key).textContent=`${key.toUpperCase()}: ${result.normal_axis.toUpperCase()} ${o.centerline_mm} mm · ${delta} mm from saved · ${fmt.format(o.added_mm3)} mm³ added and removed.`;
+  }
+  moveOptions={base,centers:[...payload.centerlines_mm]};
+  el("move-options-result").hidden=false;
+}
 function controls(){
   const partitionEnabled=Boolean(sealed?.revision===1&&latest===1);
   const moveEnabled=Boolean(sealed?.revision===2&&latest===2);
@@ -49,9 +90,12 @@ function controls(){
   el("shell-confirm").hidden=!draftShell;
   el("partition-form").hidden=!partitionEnabled;
   el("move-form").hidden=!moveEnabled;
+  el("move-options").hidden=!moveEnabled;
   if(moveEnabled){
     const normal=sealed.partition.axis==="x"?"Y":"X";
     el("move-hint").textContent=`Move only along ${normal} from the saved ${sealed.partition.centerline_mm} mm centerline. P01 keeps its length, height and thickness. X and Y are model axes.`;
+    const station=sealed.partition.centerline_mm, sign=station>99840?-1:1;
+    el("move-options-example").textContent=`Example format: Compare P01 at ${normal} ${station+80*sign} mm or ${normal} ${station+160*sign} mm.`;
     el("move-example").textContent=`Example: Move the partition 80 mm along +${normal}. Use a signed model direction, not a compass heading, or enter an exact model coordinate.`;
   }
   el("commit-hint").textContent=draftPartition?.revision===2
@@ -63,7 +107,8 @@ function controls(){
   toggles(["dxf-file","dxf-inspect","dxf-outer","dxf-inner","dxf-height","dxf-slab","dxf-review","dxf-match-main","dxf-expected"],busy||Boolean(draftShell));
   toggles(["shell-create","shell-cancel"],busy||!draftShell);
   toggles(["partition-review","axis",...sizeFields],busy||!partitionEnabled||Boolean(draftPartition));
-  toggles(["move-review","move-center","move-instruction"],busy||!moveEnabled||Boolean(draftPartition));
+  toggles(["move-review","move-center","move-instruction","move-options-instruction","move-options-submit"],busy||!moveEnabled||Boolean(draftPartition));
+  toggles(["preview-option-a","preview-option-b"],busy||!moveEnabled||Boolean(draftPartition)||!moveOptions);
   toggles(["partition-save","partition-cancel"],busy||!draftPartition);
   toggles(["show-r1","show-r2","show-r3","show-latest"],busy||Boolean(draftPartition));
   el("show-r2").hidden=latest<2;
@@ -244,6 +289,7 @@ el("shell-create").onclick=()=>{
 };
 async function view(revision){
   clearMoveComparison();
+  clearMoveOptions();
   const log=await call(project+"/history");
   if(log.id!==projectId||![1,2,3].includes(log.current_revision))throw Error("Unexpected saved history.");
   latest=log.current_revision;
@@ -251,7 +297,7 @@ async function view(revision){
   const record=await call(project+"/r/"+n+"/model");
   if(record.revision!==n||record.id!==projectId||record.exterior_locked!==true)throw Error("The saved version no longer matches this project.");
   sealed=record;
-  if(n===2){el("move-center").value="";el("move-instruction").value="";}
+  if(n===2){el("move-center").value="";el("move-instruction").value="";el("move-options-instruction").value="";}
   draw(sealed);
   el("state").textContent=`Revision ${n} · Exterior locked · ${n===latest?"Latest":"Archived, read-only"}`;
   el("state").dataset.revision=String(n);
@@ -342,28 +388,59 @@ el("partition-form").onsubmit=event=>{
     say("Partition preview. Nothing was saved.");
   });
 };
+async function previewMeasuredMove(centerline_mm,fromAlternative=false){
+  const payload={revision:2,centerline_mm},r=await call(project+"/interior/propose",payload);
+  if(r.kind!=="measured_l_partition_move_review"||r.id!==projectId||r.revision!==2||r.committed!==false||
+     !r.ticket||r.review?.revision!==3||r.review.exterior_locked!==true||r.review.partition?.centerline_mm!==centerline_mm)
+    throw Error("The move preview does not match this saved partition.");
+  draftPartition={...payload,ticket:r.ticket};
+  alternativeDraft=fromAlternative;
+  draw(r.review,true);
+  say("Move preview. Nothing was saved.");
+}
 el("move-form").onsubmit=event=>{
   event.preventDefault();
   if(sealed?.revision!==2||latest!==2||draftPartition)return;
+  clearMoveOptions();
   run("Checking the normal-axis move…",async()=>{
     const numeric=el("move-center").value,instruction=el("move-instruction").value;
     if(Boolean(numeric)===Boolean(instruction.trim()))
       throw Error("Enter either one new centerline or one move sentence, not both.");
-    const centerline_mm=numeric?Number(numeric):measuredMoveTarget(instruction,sealed);
-    const payload={revision:2,centerline_mm},r=await call(project+"/interior/propose",payload);
-    if(r.kind!=="measured_l_partition_move_review"||r.id!==projectId||r.revision!==2||r.committed!==false||
-       !r.ticket||r.review?.revision!==3||r.review.exterior_locked!==true||r.review.partition?.centerline_mm!==centerline_mm)
-      throw Error("The move preview does not match this saved partition.");
-    draftPartition={...payload,ticket:r.ticket};
-    draw(r.review,true);
-    say("Move preview. Nothing was saved.");
+    await previewMeasuredMove(numeric?Number(numeric):measuredMoveTarget(instruction,sealed));
   });
 };
+el("move-options-instruction").oninput=clearMoveOptions;
+el("move-options-form").onsubmit=event=>{
+  event.preventDefault();
+  if(sealed?.revision!==2||latest!==2||draftPartition||busy)return;
+  clearMoveOptions();
+  const base=sealed,epoch=optionsEpoch;
+  run("Checking both exact positions against saved revision 2…",async()=>{
+    const payload=measuredOptionTargets(el("move-options-instruction").value,base);
+    const result=await call(project+"/interior/compare-options",payload);
+    if(sealed!==base||latest!==2||optionsEpoch!==epoch||draftPartition)return;
+    showMoveOptions(result,payload,base);
+    say("Both positions checked against the saved partition. Choose one to preview. Nothing was saved.");
+  });
+};
+for(const [i,key] of ["a","b"].entries())el("preview-option-"+key).onclick=()=>{
+  if(!moveOptions||moveOptions.base!==sealed||latest!==2||draftPartition||busy)return;
+  const target=moveOptions.centers[i];
+  clearMoveOptions();
+  run("Preparing a fresh preview for the selected option…",()=>previewMeasuredMove(target,true));
+};
+async function handleAlternativeInterruption(error){
+  if(!alternativeDraft)throw error;
+  alternativeDraft=false;draftPartition=null;clearMoveOptions();draw(sealed);
+  try{await view();}catch{/* Keep Save unavailable even if reload also fails. */}
+  throw Error("The selected review is no longer active. Check the latest revision before trying again.");
+}
 el("partition-cancel").onclick=()=>{
   if(!draftPartition)return;
   run("",async()=>{
-    await call(project+"/interior/cancel",draftPartition);
-    draftPartition=null; draw(sealed);
+    try{await call(project+"/interior/cancel",draftPartition);}
+    catch(error){return handleAlternativeInterruption(error);}
+    alternativeDraft=false;draftPartition=null; draw(sealed);
     say("Partition preview canceled. Nothing was saved.");
   });
 };
@@ -371,9 +448,11 @@ el("partition-save").onclick=()=>{
   if(!draftPartition)return;
   run("Saving one partition revision…",async()=>{
     const next=draftPartition.revision+1;
-    const result=await call(project+"/interior/apply",draftPartition);
-    if(result.id!==projectId||result.revision!==next||!result.exterior_locked)throw Error("The new revision does not match the review.");
-    draftPartition=null;
+    try{
+      const result=await call(project+"/interior/apply",draftPartition);
+      if(result.id!==projectId||result.revision!==next||!result.exterior_locked)throw Error("The new revision does not match the review.");
+    }catch(error){return handleAlternativeInterruption(error);}
+    alternativeDraft=false;draftPartition=null;
     await view(next);
     say(`Revision ${next} saved. The exterior and earlier sealed revisions are unchanged.`);
   });

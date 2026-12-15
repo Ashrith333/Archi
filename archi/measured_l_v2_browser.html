@@ -113,6 +113,23 @@
 </details>
 <button type="submit" id="move-review">Preview partition move</button>
 </form>
+<details id="move-options" hidden>
+<summary>Compare two positions</summary>
+<p>Compare two exact positions for the same partition before choosing one to preview. This does not save a change.</p>
+<form id="move-options-form">
+<label>Compare in one sentence <input id="move-options-instruction" type="text" maxlength="110" autocomplete="off" spellcheck="false" aria-describedby="move-options-example" required></label>
+<p id="move-options-example"></p>
+<button type="submit" id="move-options-submit">Compare positions</button>
+</form>
+<section id="move-options-result" hidden aria-labelledby="move-options-title">
+<h3 id="move-options-title">Compared with saved revision 2</h3>
+<p>Both options keep the exterior locked. Moving the partition changes occupied material, not ventilation or code compliance.</p>
+<div class="sizes">
+<div><p id="move-option-a"></p><button id="preview-option-a" type="button">Preview A</button></div>
+<div><p id="move-option-b"></p><button id="preview-option-b" type="button">Preview B</button></div>
+</div>
+</section>
+</details>
 <div id="partition-confirm" hidden>
 <p id="commit-hint"></p>
 <button type="button" id="partition-save">Save partition</button>

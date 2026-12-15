@@ -107,3 +107,23 @@ It shows occupied cut areas in square metres and separately verified CAD
 volume changes in cubic metres. This is not usable floor area, ventilation,
 access, structure, or compliance. The archived STEP and existing DXF link
 stay pinned; no new revision, output file, geometry change or restore is made.
+
+### Compare two exact partition positions before choosing
+
+With the latest saved revision 2 open, expand **Compare two positions**.
+Enter an explicit sentence such as **Compare P01 at Y 5070 mm or Y 5150
+mm**, using the perpendicular model axis for both whole-millimetre
+centerlines. The example numbers are not a recommendation. Both options
+must differ from the saved centerline and from one another.
+
+Archi checks both against the same sealed revision 2 STEP and locked
+shell. It shows signed displacement and the exact amount of partition
+material added and removed relative to that revision. These are native
+geometry measures, not ventilation or compliance estimates. If either
+position is invalid, neither becomes a choice.
+
+**Preview A** or **Preview B** requests a fresh normal, single-move signed
+preview. Only the existing **Save partition** creates revision 3. Editing
+the sentence or navigating History clears unsaved comparisons. The
+comparison does not create a revision or a save ticket. Earlier sealed
+artifacts keep their original bytes.

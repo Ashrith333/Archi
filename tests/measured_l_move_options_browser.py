@@ -1,0 +1,148 @@
+"""Trusted input on desktop and native-emulated touch for exact L alternatives."""
+import argparse
+from contextlib import ExitStack
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"archi"))
+from test_measured_l_dxf_selection import source, choose
+from test_measured_l_experimental import call
+from test_measured_l_v2_experimental import APP,V2,PART,snapshot
+
+
+def check(browser,width,proof):
+    touch=width==390
+    with TemporaryDirectory() as tmp, ExitStack() as stack:
+        store=Path(tmp)/"store"
+        def launch():
+            proc=subprocess.Popen([sys.executable,str(APP),"--data",str(store)],
+                                  stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
+            def close():
+                proc.terminate()
+                proc.wait(timeout=15)
+                proc.stdout.close()
+            stack.callback(close)
+            uri=proc.stdout.readline().strip()
+            assert uri.startswith("http://127.0.0.1:")
+            return uri
+        origin=launch()
+        def call_json(route,body=None,expect_code=200,server=None):
+            status,data,_=call(server or origin,route,body)
+            assert status==expect_code,(route,status,data[:200])
+            return json.loads(data)
+        dxf=choose(source())
+        reviewed=call_json(V2+"/review-dxf",dxf)
+        r1=call_json(V2+"/create",{"dxf":dxf,"ticket":reviewed["ticket"]},201)
+        tail="/p/"+r1["id"]; api=V2+tail
+        part={"revision":1,"partition":PART}
+        ticket=call_json(api+"/interior/propose",part)["ticket"]
+        call_json(api+"/interior/apply",{**part,"ticket":ticket},201)
+        original=snapshot(store)
+        all_before={k:sha256(call(origin,api+k)[1]).hexdigest()
+                    for k in ("/r/1/step","/r/1/plan-dxf","/r/2/step")}
+        ctx=browser.new_context(viewport={"width":width,"height":844 if touch else 920},
+                                is_mobile=touch,has_touch=touch)
+        stack.callback(ctx.close)
+        handlers=[]; cross=[]; posts=[]
+        uri=origin+V2+"/workspace"+tail
+        p=ctx.new_page()
+        p.set_default_timeout(45000)
+        p.on("pageerror",lambda e:handlers.append(str(e)))
+        p.on("request",lambda req:(cross.append(req.url) if not req.url.startswith(origin+"/") else
+                                    posts.append(req.url) if req.method=="POST" else None))
+
+        def act(selector):
+            node=p.locator(selector)
+            node.tap() if touch else node.click()
+
+        p.goto(uri,wait_until="networkidle")
+        expect(p.locator("#state")).to_contain_text("Revision 2")
+        act("#move-options summary")
+        q=p.locator("#move-options-instruction")
+        valid="Compare P01 at Y 5070 mm or Y 5150 mm"
+        q.fill("Compare P01 at Y 5070 mm or Y 7600 mm")
+        with p.expect_response(origin+api+"/interior/compare-options") as refused:
+            act("#move-options-submit")
+        assert refused.value.status==422
+        expect(p.locator("#status")).to_contain_text("Option B")
+        expect(p.locator("#move-options-result")).to_be_hidden()
+        expect(p.locator("#partition-confirm")).to_be_hidden()
+        q.fill(valid)
+        with p.expect_response(origin+api+"/interior/compare-options") as reviewed:
+            act("#move-options-submit")
+        assert reviewed.value.status==200
+        expect(p.locator("#move-options-result")).to_be_visible()
+        expect(p.locator("#move-option-a")).to_contain_text("5070 mm")
+        expect(p.locator("#move-option-b")).to_contain_text("5150 mm")
+        expect(p.locator("#partition-confirm")).to_be_hidden()
+        assert snapshot(store)==original
+        p.locator("#move-options-result").scroll_into_view_if_needed()
+        p.screenshot(path=proof/f"{width}-comparison.png")
+        q.fill(valid+"?")
+        expect(p.locator("#move-options-result")).to_be_hidden()
+        assert posts==[origin+api+"/interior/compare-options"]*2
+        with p.expect_response(origin+api+"/interior/compare-options"):
+            act("#move-options-submit")
+        with p.expect_response(origin+api+"/interior/propose") as fresh:
+            act("#preview-option-b")
+        assert fresh.value.status==200
+        expect(p.locator("#partition-confirm")).to_be_visible()
+        expect(p.locator("#partition-summary")).to_contain_text("centerline 5150 mm")
+        assert snapshot(store)==original
+
+        # Touch also proves the selected preview is dropped after a competing local save.
+        if touch:
+            other=launch()
+            plan={"revision":2,"centerline_mm":5070}
+            other_ticket=call_json(api+"/interior/propose",plan,server=other)["ticket"]
+            call_json(api+"/interior/apply",{**plan,"ticket":other_ticket},201,server=other)
+        with p.expect_response(origin+api+"/interior/apply") as apply:
+            act("#partition-save")
+        assert apply.value.status==(409 if touch else 201)
+        expect(p.locator("#state")).to_contain_text("Revision 3 · Exterior locked")
+        expect(p.locator("#partition-confirm")).to_be_hidden()
+        expect(p.locator("#move-options")).to_be_hidden()
+        got=5070 if touch else 5150
+        expect(p.locator("#partition-summary")).to_contain_text(f"centerline {got} mm")
+        p.reload(wait_until="networkidle")
+        expect(p.locator("#state")).to_contain_text("Revision 3")
+        expect(p.locator("#partition-summary")).to_contain_text(f"centerline {got} mm")
+        n=snapshot(store)
+        assert set(n)-set(original)=={r1["id"]+".r3.json"}
+        assert all(n[k]==v for k,v in original.items())
+        assert all(sha256(call(origin,api+k)[1]).hexdigest()==h for k,h in all_before.items())
+        assert not handlers and not cross,(handlers,cross)
+        layout=p.evaluate("() => [innerWidth,document.documentElement.scrollWidth,navigator.maxTouchPoints]")
+        assert layout[0]==width and layout[1]<=width and bool(layout[2])==touch
+        p.screenshot(path=proof/f"{width}-reopened.png")
+        act("#history summary")
+        act("#show-r2")
+        expect(p.locator("#state")).to_contain_text("Revision 2 · Exterior locked · Archived, read-only")
+        expect(p.locator("#move-options")).to_be_hidden()
+        expect(p.locator("#partition-confirm")).to_be_hidden()
+        expect(p.locator("#partition-summary")).to_contain_text("centerline 4990 mm")
+        print(f"PASS {width}: exact two alternatives, notch refusal, edit clears, fresh preview, {'competing save rejected' if touch else 'explicit Save'}, one archived R3, prior bytes unchanged")
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--chromium",type=Path,required=True)
+    p.add_argument("--out",type=Path,required=True)
+    a=p.parse_args()
+    where=a.out.resolve()
+    assert not where.is_relative_to(ROOT)
+    where.mkdir(parents=True)
+    with sync_playwright() as pw:
+        br=pw.chromium.launch(executable_path=str(a.chromium.resolve(strict=True)),headless=True,
+                             args=["--disable-dev-shm-usage"])
+        try:
+            for width in (1440,390):check(br,width,where)
+        finally:
+            br.close()

@@ -220,6 +220,56 @@ class V2Handler(MeasuredHandler):
                 any(abs(changed[0][k]-expected)>.01 for k in ("added_mm3","removed_mm3"))):
             raise InputError("The kernel could not verify an exact lateral move of only the selected partition.")
 
+    def compare_move_options(self,pid):
+        """Read only exact geometry for two alternatives; never mint edit authority."""
+        self.guard_post()
+        body=self.get_json(unique_keys=True,limit=1024)
+        if (set(body)!={"revision","normal_axis","centerlines_mm"} or
+                type(body["revision"]) is not int or body["revision"]!=2 or
+                body["normal_axis"] not in ("x","y")):
+            raise InputError("Compare two whole-mm P01 centerlines on the current revision 2.")
+        targets=body["centerlines_mm"]
+        if (not isinstance(targets,list) or len(targets)!=2 or
+                not all(type(x) is int and 0<x<=100000 for x in targets) or targets[0]==targets[1]):
+            raise InputError("Choose two different positive whole-millimetre centerlines.")
+        def stale(head):
+            return self.json({"error":"The saved revision changed. Open current history; no comparison was saved.",
+                              "revision":head},409)
+        with self.server.l_lock:
+            base,_,_,parent=self.read_r1(pid)
+            head=self.latest(pid)
+            if head!=2:
+                return stale(head)
+            saved,intended,files,seal=self.read_r2(pid,base,parent)
+            part=saved["partition"]
+            axis="y" if part["axis"]=="x" else "x"
+            if body["normal_axis"]!=axis:
+                raise InputError("Use the same normal model axis for both alternatives.")
+            if part["centerline_mm"] in targets:
+                raise InputError("Both alternatives must differ from the saved centerline.")
+            try:
+                before=reopen_verified_step(files["step"],intended,2)
+            except (Refusal,RuntimeError,ValueError) as e:
+                raise InputError("The sealed revision 2 STEP could not be verified.") from e
+            options=[]
+            for label,target in zip(("A","B"),targets):
+                try:
+                    record,shapes=self.r3_recipe(pid,base,saved,seal,target)
+                    self.verify_move(record,before,shapes)
+                except InputError as e:
+                    raise InputError(f"Option {label} is not valid: {e} Neither option was saved.") from None
+                change=record["change"]
+                options.append({"centerline_mm":target,"delta_mm":change["delta_mm"],
+                                "bounds_mm":change["bounds_mm"],"added_mm3":change["added_mm3"],
+                                "removed_mm3":change["removed_mm3"]})
+            head=self.latest(pid)
+            if head!=2:
+                return stale(head)
+        return self.json({"kind":"measured_l_move_options","id":pid,"revision":2,
+                          "revision_sha256":seal,"partition":"P01","normal_axis":axis,
+                          "current_centerline_mm":part["centerline_mm"],"exterior_locked":True,
+                          "committed":False,"options":options})
+
     def r2_r3_cut(self,pid):
         """Read only sealed L records and native assets. The cut is fixed at Z=500 mm."""
         self.no_get_body()
@@ -271,6 +321,8 @@ class V2Handler(MeasuredHandler):
             # legacy static routes or old store are reachable from this app.
             self.path=PREFIX+path
             return super().dispatch(method)
+        if method=="POST" and (m:=re.fullmatch(r"/p/([0-9a-f]{32})/interior/compare-options",path)):
+            return self.compare_move_options(m.group(1))
         if method=="POST" and (m:=re.fullmatch(r"/p/([0-9a-f]{32})/interior/(propose|apply|cancel)",path)):
             return self.edit(*m.groups())
         if method=="GET" and (comparison:=re.fullmatch(r"/p/([0-9a-f]{32})/r2-r3-cut",path)):
