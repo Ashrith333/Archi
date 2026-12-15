@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light">
   <title>Archi | Design workspace</title>
   <link rel="stylesheet" href="/style.css">
+  <script src="/north-checklist.js" defer></script>
   <script src="/composed-sheet.js" defer></script>
   <script src="/ui.js" defer></script>
   <script src="/ifc-inspection.js" defer></script>
@@ -846,6 +847,21 @@
     <section id="history-panel" class="sidebar-section history-section" aria-label="Version history" hidden>
       <p id="history-status" class="subtle" role="status" aria-live="polite"></p>
       <ol id="history-list" class="history-menu"></ol>
+      <details id="north-checklist" class="compare-tools" hidden>
+        <summary>Studio Review Checklist</summary>
+        <p class="subtle">Owner-set concept review, not a code, airflow or installed clear-leaf assessment. Nothing changes in the model.</p>
+        <label>Saved revision <select id="north-checklist-selected"></select></label>
+        <label>Earlier baseline <select id="north-checklist-baseline"></select></label>
+        <div class="chat-review">
+          <button id="north-checklist-starter" type="button">Use starter checklist</button>
+          <button id="north-checklist-save" type="button" disabled>Download JSON</button>
+        </div>
+        <label>Import checklist JSON <input id="north-checklist-file" type="file" accept=".json,application/json"></label>
+        <label>Owner checklist · editable JSON <textarea id="north-checklist-template" rows="8" maxlength="3000" spellcheck="false"></textarea></label>
+        <button id="north-checklist-run" class="primary" type="button" disabled>Run saved revision checklist</button>
+        <p id="north-checklist-status" class="subtle" role="status" aria-live="polite"></p>
+        <div id="north-checklist-result"></div>
+      </details>
       <details id="north-milestones" class="compare-tools" hidden>
         <summary>Milestones</summary>
         <p class="subtle">Label an exact saved revision. Milestones are local to this project store and never change the model.</p>

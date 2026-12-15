@@ -439,3 +439,20 @@ that revision again to rename, update the rationale, or remove the milestone.
 This is local metadata, not a CAD edit, revision, restore, cloud share, or an
 item that travels to another project. Native History remains available if
 optional milestone metadata cannot be read.
+
+
+### Run a Studio Review Checklist
+
+Open **History → Studio Review Checklist** in a saved five-room North project.
+Select an exact saved revision and, for a recorded change check, optionally
+an earlier North baseline. Start with the sample or import and edit a portable
+version-1 JSON checklist, then press **Run saved revision checklist**. It
+compares only the recorded exterior lock, recorded exterior and open court
+against the explicit baseline, and owner-set minimums for both rooms'
+clear east–west widths and both walk doorway opening spans. No baseline is
+**Unknown**, not an inferred pass. Aperture span is measured geometry,
+not a code, airflow, accessibility or installed clear-leaf check.
+Download JSON to reuse the ordered checks and thresholds in another project.
+The file contains no project IDs, revision data, results or executable text;
+no template or result is saved by the server. The plan link pins the exact
+reviewed revision and running the checklist never edits the model or history.

@@ -345,3 +345,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #north-milestone-form label { display:grid; gap:.2rem; }
 #north-milestone-form :is(input,select) { width:100%; min-width:0; }
 #north-milestone-list { padding-left:1.1rem; overflow-wrap:anywhere; }
+
+#north-checklist label { display:grid; gap:.2rem; margin-block:.45rem; }
+#north-checklist :is(select,input,textarea) { width:100%; min-width:0; }
+#north-checklist-result { overflow-wrap:anywhere; }
+#north-checklist-result li { margin-block:.4rem; }

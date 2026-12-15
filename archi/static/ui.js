@@ -1390,6 +1390,7 @@ async function refreshHistory(pinnedComparison=null){
   if(!project||historyPanel.hidden)return false;
   const token=++historyToken, id=project.id;
   northMilestonePanel.hidden=!savedNorthSplit(project);
+  globalThis.archiNorthChecklist?.show(project);
   loadNorthMilestones();
   historyList.replaceChildren();historyStatus.textContent="Loading history…";
   syncCompareRevisions([]);
