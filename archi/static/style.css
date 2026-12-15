@@ -181,6 +181,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .composer-tools{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
 .composer-tools small{color:var(--muted);font-size:10px}
 .composer-tools button{margin:0;flex:none}
+#prompt-presets label{margin-top:8px}
+#prompt-presets select,#prompt-presets input{width:100%;min-width:0}
+.preset-actions{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+#preset-status{overflow-wrap:anywhere}
+
 .instruction-preview{border-color:#d5b996;background:#fcf3e7;color:#3d352f}
 @media(max-width:600px){#proposal-badge{font-size:9px;letter-spacing:.025em;padding:5px}}
 

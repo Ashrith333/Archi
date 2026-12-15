@@ -206,6 +206,20 @@
         <textarea id="instruction" rows="3" maxlength="200" placeholder="Ask to make a change…" required disabled></textarea>
         <div class="composer-tools"><small id="composer-example">Try “Move D01 300 mm east” or “Apply timber grid to W01”</small><button class="primary" id="plan-edit" type="submit" aria-label="Preview instruction" disabled>Preview</button></div>
       </form>
+      <details id="prompt-presets" class="exact-edit-panel">
+        <summary>Prompt presets</summary>
+        <p class="subtle">Reuse an instruction across projects. Inserting text never previews or saves the model.</p>
+        <label for="preset-choice">Choose a prompt</label>
+        <select id="preset-choice"></select>
+        <div class="preset-actions">
+          <button type="button" id="preset-use">Put in chat</button>
+          <button type="button" id="preset-remove" hidden>Remove saved preset</button>
+        </div>
+        <label for="preset-title">Name for your current instruction</label>
+        <input id="preset-title" maxlength="40" placeholder="e.g. Review assumptions" autocomplete="off">
+        <button type="button" id="preset-save">Save current instruction</button>
+        <p id="preset-status" class="subtle" role="status" aria-live="polite">Your presets stay in this browser. Save reusable text only.</p>
+      </details>
       <details id="corridor-preview" class="exact-edit-panel" hidden>
         <summary>Check a three-room corridor</summary>
         <p class="subtle" id="corridor-help"></p>

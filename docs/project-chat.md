@@ -317,3 +317,22 @@ If Archi did not receive a valid save response, the outcome is not yet
 known. Load the latest saved version before trying the edit again. This
 checks project state without reapplying the request. A late response for
 a different project cannot replace the current project or its controls.
+
+
+## Browser-local prompt presets
+
+On an editable current project, open **Prompt presets** below the chat. Pick a
+built-in prompt or enter an instruction in chat, give it a name and click
+**Save current instruction**. Use **Put in chat** to insert a preset, then
+edit it before choosing the ordinary **Preview** action. Inserting a preset
+never submits it or edits the model. Archi will not overwrite a different
+unsent draft: clear that draft yourself first. Saving or inserting a preset
+clears any pending review like typing would. Geometry-changing commands
+still require the normal signed preview and Save.
+
+Keep at most 20 short preset texts across projects in the same browser
+profile and localhost origin. Use **Remove saved preset** to delete one.
+Browser storage can be cleared or unavailable. Presets are not synced or
+included in project copies, do not contain attachments, and do not represent
+new editing capabilities. Save generic, reusable instructions only; avoid
+client information or other sensitive text.

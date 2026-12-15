@@ -5273,6 +5273,94 @@ for(const field of ["instruction","opening","delta"])$(field).addEventListener("
   clearChatProposal();chatSay("");
   if(field==="instruction"){openingPickerSay("");syncOpeningPicker();}
 });
+
+// Prompt presets: browser-local text, never a model operation.
+const promptPresetKey="archi.prompt-presets.v1";
+const starterPresets=Object.freeze([
+  Object.freeze({title:"Review design assumptions",prompt:"What assumptions are we using?"}),
+  Object.freeze({title:"Request dimensioned drawings",prompt:"Create dimensioned drawings"}),
+  Object.freeze({title:"Protect the exterior",prompt:"Keep the exterior unchanged"})
+]);
+const presetChoice=$("preset-choice"), presetTitle=$("preset-title"), presetRemove=$("preset-remove");
+function presetText(value,max){
+  if(typeof value!=="string"||/[\p{Cc}\p{Cf}]/u.test(value)||value.length>max||!value.trim())return "";
+  return value.trim();
+}
+function readPromptPresets(storage){
+  try{
+    const raw=storage.getItem(promptPresetKey);
+    if(raw===null)return [];
+    if(typeof raw!=="string"||raw.length>20000)return null;
+    const rows=JSON.parse(raw);
+    if(!Array.isArray(rows)||rows.length>20)return null;
+    const names=new Set(starterPresets.map(row=>row.title.toLowerCase()));
+    for(const row of rows){
+      if(!row||typeof row!=="object"||Array.isArray(row)||Object.keys(row).length!==2||
+         !presetText(row.title,40)||!presetText(row.prompt,200)||
+         presetText(row.title,40)!==row.title||presetText(row.prompt,200)!==row.prompt)return null;
+      const key=row.title.toLowerCase();
+      if(names.has(key))return null;
+      names.add(key);
+    }
+    return rows;
+  }catch{return null;}
+}
+function currentPromptPresets(){
+  try{return readPromptPresets(window.localStorage);}catch{return null;}
+}
+function presetSay(message){$("preset-status").textContent=message;}
+function listPresets(preferred=presetChoice.value){
+  const options=[...starterPresets,...(currentPromptPresets()??[])].map(row=>{
+    const option=document.createElement("option");
+    option.value=row.title;option.textContent=row.title;return option;
+  });
+  presetChoice.replaceChildren(...options);
+  if(options.some(option=>option.value===preferred))presetChoice.value=preferred;
+  presetRemove.hidden=starterPresets.some(row=>row.title===presetChoice.value);
+}
+function writePromptPresets(rows){
+  try{window.localStorage.setItem(promptPresetKey,JSON.stringify(rows));return true;}
+  catch{presetSay("Could not store presets in this browser. Nothing changed.");return false;}
+}
+$("preset-use").addEventListener("click",()=>{
+  const composer=$("instruction");
+  if(composer.disabled){presetSay("Open an editable current project before inserting a preset.");return;}
+  const row=[...starterPresets,...(currentPromptPresets()??[])].find(x=>x.title===presetChoice.value);
+  if(!row){listPresets();presetSay("That preset is unavailable. Choose a prompt again.");return;}
+  if(composer.value.trim()&&composer.value!==row.prompt){
+    presetSay("Your draft is still in chat. Clear it before inserting a different preset.");return;
+  }
+  composer.value=row.prompt;
+  composer.dispatchEvent(new Event("input",{bubbles:true}));
+  presetSay("Text inserted. Edit it or choose Preview when ready.");
+  composer.focus();
+});
+$("preset-save").addEventListener("click",()=>{
+  const composer=$("instruction"), title=presetText(presetTitle.value,40), prompt=presetText(composer.value,200);
+  if(composer.disabled){presetSay("Open an editable current project before saving a preset.");return;}
+  if(!title||!prompt){presetSay("Enter a name and one short, single-line instruction in chat.");return;}
+  const current=currentPromptPresets();
+  if(!current){presetSay("Stored presets are unavailable. Built-in prompts can still be used.");return;}
+  if([...starterPresets,...current].some(row=>row.title.toLowerCase()===title.toLowerCase())){
+    presetSay("That name is already used. Enter a different name.");return;
+  }
+  if(current.length===20){presetSay("Up to 20 presets fit here. Remove one before saving another.");return;}
+  if(!writePromptPresets([...current,{title,prompt}]))return;
+  composer.dispatchEvent(new Event("input",{bubbles:true}));
+  presetTitle.value="";listPresets(title);presetSay("Preset saved in this browser. The model is unchanged.");
+});
+presetRemove.addEventListener("click",()=>{
+  const rows=currentPromptPresets(), title=presetChoice.value;
+  if(!rows?.some(row=>row.title===title)){
+    listPresets();presetSay("That saved preset is unavailable.");return;
+  }
+  if(!writePromptPresets(rows.filter(row=>row.title!==title)))return;
+  listPresets();presetSay("Saved preset removed. The model is unchanged.");
+});
+presetChoice.addEventListener("change",()=>{presetRemove.hidden=starterPresets.some(row=>row.title===presetChoice.value);});
+window.addEventListener("storage",event=>{if(event.key===promptPresetKey||event.key===null)listPresets();});
+listPresets();
+// End prompt presets.
 action("restore-form","Restoring the selected revision…",()=>send(route("/restore"),{revision:Number($("restore-revision").value)}));
 const partitionMode=$("partition-mode"), partitionChoice=$("partition-choice"), partitionAxis=$("partition-axis");
 const partitionForm=$("partition-add"), partitionChange=$("partition-change");
