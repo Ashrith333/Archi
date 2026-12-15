@@ -70,7 +70,7 @@ class ComposedSheet(unittest.TestCase):
         self.reject(path,{**params,"layout":"stacked"},422)
         self.reject(path,{**params,"revision":99},404)
         self.reject(route+"/compose-sheet",None,422)
-        self.assertEqual(self.call(route+"/compose-sheet?revision=1"),cat)
+        self.assertEqual(self.call(route+"/compose-sheet?revision=1"),{**cat,"current_revision":2})
         self.assertEqual(self.call(route+"/drawings/orthogonal/A302.pdf?revision=1"),fixed)
         self.assertEqual(self.snapshot(),frozen)
 

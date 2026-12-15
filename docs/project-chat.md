@@ -367,12 +367,19 @@ board. **The composition is not to scale**; source A3 title blocks may still
 show the original drawing scale. For scale printing, use the original fixed
 sheet PDF instead.
 
-**Save layout** stores one layout per project and saved revision in this
-browser only. Open that same project and revision and expand the composer to
-restore it. A different browser or a cleared browser profile does not carry
-the layout. Layouts do not edit or advance project history; the original fixed
-sheets and exports are unchanged. Compositions do not support courtyard,
-framed-wall or derived five-/six-room projects in this release.
+**Save project layout** stores one layout for that project and saved revision
+in the local project store. Open the same project and revision in a fresh
+browser connected to that store and expand the composer to restore it. This is
+not cloud sharing; a separate offline working copy does not inherit these
+layouts. Older browser-only layouts can be loaded from the browser that saved
+them and retained in the store by choosing **Save project layout** explicitly.
+
+A new model revision does not inherit old layouts. To review or edit one,
+reopen the exact revision from **History**. If the project head or layout has
+changed since opening the composer, close and reopen it before saving. Layout
+saves do not edit the model or advance project history; the original sheets
+and exports are unchanged. Compositions do not support courtyard, framed-wall
+or derived five-/six-room projects in this release.
 
 ### Move a selected North divider
 

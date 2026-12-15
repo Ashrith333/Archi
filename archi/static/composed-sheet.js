@@ -6,8 +6,9 @@
   const slots = ["first", "second", "third"].map(field);
   const viewIds = ["A101", "A301", "A302", "A401"];
   const pinPattern = /^[a-f0-9]{64}$/;
+  const layoutVersion = value => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
   const titlePattern = /^[A-Za-z0-9][A-Za-z0-9 .,_&()+/:-]{0,63}$/;
-  let target = null, bound = null, serial = 0;
+  let target = null, bound = null, serial = 0, refreshWhenReopened = false;
 
   function key(t) { return "archi:composed-sheet:v1:" + t.id + ":r" + t.revision; }
   function route(t, path) { return "/api/projects/" + t.id + "/" + path; }
@@ -50,7 +51,19 @@
           || !data.views.every((v,i) => v && v.id === viewIds[i] && typeof v.title === "string" && v.title)) {
         throw new Error("The composer did not receive the exact saved views.");
       }
+      if (!Number.isSafeInteger(data.current_revision) || data.current_revision < t.revision
+          || !(data.saved_layout === null && data.layout_version === null
+               || layoutVersion(data.layout_version) && valid(data.saved_layout,data))) {
+        throw new Error("The saved project layout could not be verified.");
+      }
       bound = data;
+      const status = "Saved revision R" + t.revision + (data.current_revision > t.revision ? " (archived)" : "");
+      if (data.saved_layout) {
+        paint(bound, data.saved_layout);
+        note.textContent = status + " · Project layout reopened.";
+        return;
+      }
+      // Keep old browser-only preferences as a starting point, never migrate on read.
       let saved, storage = true, hadSaved = false;
       try {
         const raw = localStorage.getItem(key(t));
@@ -59,9 +72,9 @@
       } catch (_) { storage = false; }
       const restored = valid(saved, bound);
       paint(bound, restored ? saved : null);
-      note.textContent = "Saved revision R" + t.revision + (restored ? " · Layout reopened." :
-        !storage ? " · A saved layout could not be read in this browser." :
-        hadSaved ? " · The saved layout no longer matches these drawings; review before replacing it." : ".");
+      note.textContent = status + (restored ? " · Older browser-only layout reopened. Save project layout to keep it in this project store." :
+        !storage ? " · An older browser-only layout could not be read." :
+        hadSaved ? " · The older browser-only layout no longer matches these drawings." : ".");
     } catch (err) {
       if (epoch === serial) note.textContent = err.message;
     }
@@ -76,14 +89,37 @@
     }
     return draft;
   }
-  form.addEventListener("submit", e => {
+  form.addEventListener("submit", async e => {
     e.preventDefault();
     const draft = selection();
-    if (!draft) return;
+    if (!draft || save.disabled) return;
+    const t = target, epoch = serial, {layout_version,current_revision} = bound;
+    save.disabled = download.disabled = true;
+    note.textContent = "Saving layout to the local project store…";
     try {
-      localStorage.setItem(key(bound),JSON.stringify(draft));
-      note.textContent = "Layout saved in this browser for revision R" + draft.revision + ".";
-    } catch (_) { note.textContent = "This browser could not save the layout. You can still export the sheet."; }
+      const response = await fetch(route(t,"compose-sheet/layout"), {method:"POST",cache:"no-store",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({layout:draft,current_revision,layout_version})});
+      if (!response.ok) {
+        if (response.status === 409 && epoch === serial) refreshWhenReopened = true;
+        throw await error(response);
+      }
+      const data = await response.json();
+      if (epoch !== serial || !same(t,target)) return;
+      const copy = data.saved_layout;
+      if (!same(t,data) || data.current_revision !== current_revision
+          || !layoutVersion(data.layout_version) || !valid(copy,bound)
+          || copy.title !== draft.title || copy.layout !== draft.layout
+          || copy.views.join(",") !== draft.views.join(",")) {
+        throw new Error("The server did not verify the saved layout.");
+      }
+      bound = {...bound, layout_version:data.layout_version, saved_layout:copy};
+      note.textContent = "Project layout saved for R" + draft.revision + ". The model is unchanged.";
+    } catch (err) {
+      if (epoch === serial) note.textContent = err.message;
+    } finally {
+      if (epoch === serial) save.disabled = download.disabled = false;
+    }
   });
   download.addEventListener("click", async () => {
     const draft = selection();
@@ -110,7 +146,15 @@
       if (epoch === serial) save.disabled = download.disabled = false;
     }
   });
-  root.addEventListener("toggle", () => { if (root.open) load(); });
+  root.addEventListener("toggle", () => {
+    if (!root.open) return;
+    if (refreshWhenReopened) {
+      refreshWhenReopened = false;
+      bound = null;
+      form.hidden = true;
+    }
+    load();
+  });
   globalThis.archiComposedSheet = {
     choose(view) {
       const supported = /^[a-f0-9]{32}$/.test(view?.id || "") && Number.isSafeInteger(view.revision)
@@ -119,6 +163,7 @@
       if (supported && same(view,target)) return;
       ++serial;
       bound = null;
+      refreshWhenReopened = false;
       target = supported ? {id:view.id,revision:view.revision} : null;
       root.hidden = !target;
       root.open = false;
