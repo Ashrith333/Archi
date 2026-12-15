@@ -34,6 +34,8 @@ remove the partition to create another saved revision. See the
 python -m unittest discover -s tests -v
 ```
 
+For machine-readable smoke and full release checks, see [local release checks](docs/release-check.md).
+
 For the synthetic measured-courtyard engineering gate, see [local developer acceptance](docs/courtyard-local-acceptance.md). For full workflow oracles and scope, see the [integration ledger](docs/integration-ledger.md).
 
 For revision-pinned spreadsheet handoff, see the [exterior openings CSV guide](docs/exterior-openings-csv.md).
