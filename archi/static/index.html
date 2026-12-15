@@ -852,12 +852,29 @@
         <p class="subtle">Owner-set concept review, not a code, airflow or installed clear-leaf assessment. Nothing changes in the model.</p>
         <label>Saved revision <select id="north-checklist-selected"></select></label>
         <label>Earlier baseline <select id="north-checklist-baseline"></select></label>
-        <div class="chat-review">
-          <button id="north-checklist-starter" type="button">Use starter checklist</button>
-          <button id="north-checklist-save" type="button" disabled>Download JSON</button>
-        </div>
-        <label>Import checklist JSON <input id="north-checklist-file" type="file" accept=".json,application/json"></label>
-        <label>Owner checklist · editable JSON <textarea id="north-checklist-template" rows="8" maxlength="3000" spellcheck="false"></textarea></label>
+        <button id="north-checklist-starter" type="button">Use starter checklist</button>
+        <fieldset id="north-checklist-rules">
+          <legend>Checks to run</legend>
+          <label class="checklist-toggle"><input id="north-checklist-rule-lock" type="checkbox"> Recorded exterior lock</label>
+          <label class="checklist-toggle"><input id="north-checklist-rule-match" type="checkbox"> Exterior and court match baseline</label>
+          <label class="checklist-toggle"><input id="north-checklist-rule-width" type="checkbox"> Minimum clear width in both North rooms</label>
+          <label id="north-checklist-width-group" class="checklist-number" hidden>
+            Room width minimum (mm)
+            <input id="north-checklist-width" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" aria-describedby="north-checklist-limit">
+          </label>
+          <label class="checklist-toggle"><input id="north-checklist-rule-span" type="checkbox"> Minimum geometric span of both North walk openings</label>
+          <label id="north-checklist-span-group" class="checklist-number" hidden>
+            Opening span minimum (mm)
+            <input id="north-checklist-span" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" aria-describedby="north-checklist-limit">
+          </label>
+          <p id="north-checklist-limit" class="subtle" hidden>Use whole millimetres from 1 to 30,000.</p>
+        </fieldset>
+        <details class="checklist-portable">
+          <summary>Reuse this checklist</summary>
+          <p class="subtle">Files contain the selected checks and thresholds only, not project data.</p>
+          <label>Import checklist file <input id="north-checklist-file" type="file" accept=".json,application/json"></label>
+          <button id="north-checklist-save" type="button" disabled>Download checklist file</button>
+        </details>
         <button id="north-checklist-run" class="primary" type="button" disabled>Run saved revision checklist</button>
         <p id="north-checklist-status" class="subtle" role="status" aria-live="polite"></p>
         <div id="north-checklist-result"></div>

@@ -350,3 +350,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #north-checklist :is(select,input,textarea) { width:100%; min-width:0; }
 #north-checklist-result { overflow-wrap:anywhere; }
 #north-checklist-result li { margin-block:.4rem; }
+
+#north-checklist-rules {display:grid; gap:8px; border:1px solid var(--line); border-radius:7px; padding:9px; margin:7px 0; min-inline-size:0;}
+#north-checklist-rules legend {font-weight:650; padding:0 2px;}
+#north-checklist .checklist-toggle {display:flex; align-items:flex-start; gap:8px;}
+#north-checklist .checklist-toggle input {inline-size:1rem; block-size:1rem; flex:0 0 1rem; margin:1px 0 0; accent-color:#284976;}
+#north-checklist .checklist-number {display:grid; gap:3px; margin-inline-start:24px;}
+#north-checklist .checklist-number[hidden],#north-checklist-limit[hidden] {display:none;}
+#north-checklist .checklist-portable {border-block-start:1px solid var(--line); margin:6px 0; padding-block:5px;}
+#north-checklist .checklist-portable summary {cursor:pointer; padding-block:4px;}

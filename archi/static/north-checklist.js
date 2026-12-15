@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   const field = suffix => document.getElementById("north-checklist" + (suffix ? "-" + suffix : ""));
-  const panel=field(""), editor=field("template"), selected=field("selected"), baseline=field("baseline");
+  const panel=field(""), selected=field("selected"), baseline=field("baseline"), limit=field("limit");
   const note=field("status"), display=field("result"), run=field("run");
   const file=field("file"), starter=field("starter"), save=field("save");
   const labels={
@@ -10,15 +10,66 @@
     min_north_room_width:"Minimum clear east–west width in both North rooms",
     min_north_walk_opening_span:"Minimum geometric span of both North walk openings",
   };
+  const rules={
+    recorded_exterior_lock:{toggle:field("rule-lock")},
+    recorded_exterior_court_match:{toggle:field("rule-match")},
+    min_north_room_width:{toggle:field("rule-width"),value:field("width"),group:field("width-group")},
+    min_north_walk_opening_span:{toggle:field("rule-span"),value:field("span"),group:field("span-group")},
+  };
+  const schema="archi-studio-review";
+  const starterChecks=[
+    {id:"recorded_exterior_lock"},{id:"recorded_exterior_court_match"},
+    {id:"min_north_room_width",minimum_mm:7800},{id:"min_north_walk_opening_span",minimum_mm:930},
+  ];
+  // Preserve portable check order when importing; newly enabled checks append.
+  let order=[];
+  const wholeMM=raw=>/^[1-9][0-9]{0,4}$/.test(raw)&&Number(raw)<=30000;
+  function formTemplate(){
+    if(!order.length)return "";
+    const checks=[];
+    for(const id of order){
+      const rule=rules[id],raw=rule.value?.value;
+      if(!rule.value){checks.push({id});continue;}
+      if(!wholeMM(raw))return "";
+      checks.push({id,minimum_mm:Number(raw)});
+    }
+    return JSON.stringify({schema,version:1,checks});
+  }
+  function showThresholds(){
+    let any=false;
+    for(const rule of Object.values(rules)){
+      if(!rule.value)continue;
+      const active=rule.toggle.checked;
+      rule.group.hidden=!active;rule.value.disabled=!active;
+      if(!active)rule.value.value="";
+      any||=active;
+    }
+    limit.hidden=!any;
+  }
+  function setChecks(checks){
+    order=checks.map(c=>c.id);
+    for(const [id,rule] of Object.entries(rules)){
+      const check=checks.find(c=>c.id===id);
+      rule.toggle.checked=!!check;
+      if(rule.value)rule.value.value=check?String(check.minimum_mm):"";
+    }
+    showThresholds();
+  }
   const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
   const pin=value=>typeof value==="string"&&/^[a-f0-9]{64}$/.test(value);
   const mm=value=>typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=30000;
   let view=null, collection=null, stamp=0, pending=false;
+  let discoveryStamp=0, discovering=false;
+  const waiting="Checking saved North revisions…";
   const say=text=>{note.textContent=text;};
   function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el;}
   function update(){
-    run.disabled=pending||!collection||!editor.value.trim();
-    save.disabled=pending||!editor.value.trim();
+    const valid=!!formTemplate();
+    for(const rule of Object.values(rules)){
+      if(rule.value)rule.value.setAttribute("aria-invalid",String(rule.toggle.checked&&!!rule.value.value&&!wholeMM(rule.value.value)));
+    }
+    run.disabled=pending||!collection||!valid;
+    save.disabled=pending||!valid;
     file.disabled=starter.disabled=pending;
   }
   async function json(url,body){
@@ -33,6 +84,8 @@
     return v?.profile==="saved-north-split"&&/^[a-f0-9]{32}$/.test(v.id||"")&&Number.isSafeInteger(v.revision);
   }
   function owns(t,e){return view===t&&stamp===e&&panel.open&&!panel.hidden;}
+  function ownsDiscovery(t,e){return view===t&&discoveryStamp===e&&panel.open&&!panel.hidden;}
+  function invalidateDiscovery(){discoveryStamp++;discovering=false;}
   function options(){
     const value=baseline.value;
     baseline.replaceChildren(new Option("None · recorded change will be Unknown",""));
@@ -42,12 +95,13 @@
     if([...baseline.options].some(o=>o.value===value))baseline.value=value;
   }
   async function load(){
-    if(!view||!panel.open||panel.hidden||collection)return;
-    const t=view,e=++stamp;
-    say("Checking saved North revisions…");
+    if(!view||!panel.open||panel.hidden||collection||discovering)return;
+    const t=view,e=++discoveryStamp;
+    discovering=true;
+    say(waiting);
     try{
       const rows=await json("/api/projects/"+t.id+"/north-checklist");
-      if(!owns(t,e))return;
+      if(!ownsDiscovery(t,e))return;
       if(rows.project_id!==t.id||!Array.isArray(rows.revisions)||!rows.revisions.length||rows.revisions.length>4096||
         !Number.isSafeInteger(rows.current_revision)||rows.revisions.some((r,i)=>!r||r.revision!==rows.current_revision-i||
           r.revision<3||!pin(r.pin))||!rows.revisions.some(r=>r.revision===t.revision))
@@ -56,27 +110,31 @@
       selected.replaceChildren(...rows.revisions.map(r=>new Option("R"+r.revision,String(r.revision))));
       selected.value=String(t.revision);
       baseline.value="";
-      options();say("");update();
-    }catch(error){if(owns(t,e))say(error.message);}
+      options();if(note.textContent===waiting)say("");update();
+    }catch(error){if(ownsDiscovery(t,e))say(error.message);}
+    finally{if(ownsDiscovery(t,e))discovering=false;}
   }
   panel.addEventListener("toggle",()=>{
     if(panel.open)load();
-    else {stamp++;pending=false;update();}
+    else {invalidateDiscovery();stamp++;pending=false;update();}
   });
   function changed(){stamp++;pending=false;display.replaceChildren();say("");update();}
   selected.addEventListener("change",()=>{options();changed();});
   baseline.addEventListener("change",changed);
-  editor.addEventListener("input",changed);
+  for(const [id,rule] of Object.entries(rules)){
+    rule.toggle.addEventListener("change",()=>{
+      order=order.filter(k=>k!==id);
+      if(rule.toggle.checked)order.push(id);
+      showThresholds();changed();
+    });
+    rule.value?.addEventListener("input",changed);
+  }
   starter.addEventListener("click",()=>{
-    editor.value=JSON.stringify({schema:"archi-studio-review",version:1,checks:[
-      {id:"recorded_exterior_lock"},{id:"recorded_exterior_court_match"},
-      {id:"min_north_room_width",minimum_mm:7800},{id:"min_north_walk_opening_span",minimum_mm:930},
-    ]},null,2);
-    changed();say("Starter checklist loaded. Adjust the owner-set thresholds before running.");
+    setChecks(starterChecks);changed();say("Starter checklist loaded. Change any owner minimum before running.");
   });
   async function checked(raw){
     const valid=await json("/api/north-checklist/template",{template_json:raw});
-    if(!pin(valid.template_fingerprint)||valid.template?.schema!=="archi-studio-review"||
+    if(!pin(valid.template_fingerprint)||valid.template?.schema!==schema||
       valid.template.version!==1||!Array.isArray(valid.template.checks)||!valid.template.checks.length||
       valid.template.checks.length>4||valid.template.checks.some(c=>!own(labels,c?.id)))
       throw Error("The validated checklist was not recognized.");
@@ -89,15 +147,15 @@
     try{
       if(item.size>3000)throw Error("Use a checklist JSON file no larger than 3,000 bytes.");
       const valid=await checked(await item.text());
-      if(owns(t,e)){editor.value=JSON.stringify(valid.template,null,2);say("Checklist imported. Choose saved revisions and run it.");}
+      if(owns(t,e)){setChecks(valid.template.checks);say("Checklist imported. Choose saved revisions and run it.");}
     }catch(error){if(owns(t,e))say(error.message);}
     finally{file.value="";if(owns(t,e)){pending=false;update();}}
   });
   save.addEventListener("click",async ()=>{
-    const t=view,e=++stamp,raw=editor.value;pending=true;update();
+    const t=view,e=++stamp,raw=formTemplate();pending=true;update();
     try{
       const valid=await checked(raw);
-      if(!owns(t,e)||editor.value!==raw)return;
+      if(!owns(t,e)||formTemplate()!==raw)return;
       const url=URL.createObjectURL(new Blob([JSON.stringify(valid.template,null,2)+"\n"],{type:"application/json"}));
       const a=document.createElement("a");a.href=url;a.download="archi-studio-review.json";
       document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -150,14 +208,14 @@
   }
   run.addEventListener("click",async ()=>{
     if(pending||!collection)return;
-    const t=view,e=++stamp,raw=editor.value;
+    const t=view,e=++stamp,raw=formTemplate();
     const ref=value=>collection.revisions.find(r=>r.revision===Number(value));
     const chosen=ref(selected.value),base=baseline.value?ref(baseline.value):null;
     if(!chosen||(baseline.value&&!base)){say("Choose valid saved revisions.");return;}
     pending=true;update();display.replaceChildren();say("Running against the selected saved revision…");
     try{
       const template=await checked(raw);
-      if(!owns(t,e)||editor.value!==raw)return;
+      if(!owns(t,e)||formTemplate()!==raw)return;
       const data=await json("/api/projects/"+t.id+"/north-checklist",{selected:chosen,baseline:base,
         template_json:raw,template_fingerprint:template.template_fingerprint});
       if(owns(t,e)){result(data,t,chosen,base,template);say("Checklist complete. No model change was made.");}
@@ -166,8 +224,8 @@
   });
   globalThis.archiNorthChecklist={show(t){
     if(view!==t){
-      if(view?.id!==t?.id){editor.value="";file.value="";}
-      view=t;collection=null;changed();
+      if(view?.id!==t?.id){setChecks([]);file.value="";}
+      view=t;collection=null;invalidateDiscovery();changed();
       selected.replaceChildren();baseline.replaceChildren();
     }
     panel.hidden=!eligible(t);

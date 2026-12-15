@@ -445,14 +445,17 @@ optional milestone metadata cannot be read.
 
 Open **History → Studio Review Checklist** in a saved five-room North project.
 Select an exact saved revision and, for a recorded change check, optionally
-an earlier North baseline. Start with the sample or import and edit a portable
-version-1 JSON checklist, then press **Run saved revision checklist**. It
+an earlier North baseline. Tick the checks you want, enter any requested
+whole-millimetre minimums, and press **Run saved revision checklist**. Nothing
+is enabled or filled in until you choose the starter, select checks, or
+import a checklist file. No JSON editing is required. The checklist
 compares only the recorded exterior lock, recorded exterior and open court
 against the explicit baseline, and owner-set minimums for both rooms'
 clear east–west widths and both walk doorway opening spans. No baseline is
 **Unknown**, not an inferred pass. Aperture span is measured geometry,
 not a code, airflow, accessibility or installed clear-leaf check.
-Download JSON to reuse the ordered checks and thresholds in another project.
+Use **Reuse this checklist** to import or download an optional portable
+version-1 JSON file for another project.
 The file contains no project IDs, revision data, results or executable text;
 no template or result is saved by the server. The plan link pins the exact
 reviewed revision and running the checklist never edits the model or history.
