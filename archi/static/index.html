@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/style.css">
   <script src="/north-checklist.js" defer></script>
   <script src="/composed-sheet.js" defer></script>
+  <script src="/a101-redline.js" defer></script>
   <script src="/ui.js" defer></script>
   <script src="/ifc-inspection.js" defer></script>
 </head>
@@ -782,6 +783,24 @@
           CAD may substitute the printer profile, paper size or font. Use the vector PDF for exact print.</p>
       </div>
       <a id="sheet-download" class="chat-download" hidden>Download full set · PDF</a>
+      <details id="a101-redline" hidden>
+        <summary>Review A101 redlines</summary>
+        <p class="subtle">Download this revision’s Redline-ready A101. Add plain sticky notes in your PDF editor without printing or resizing, then review the annotated copy here.</p>
+        <strong id="a101-redline-source" hidden></strong>
+        <a id="a101-redline-download" class="chat-download" hidden>Download Redline-ready A101 · PDF</a>
+        <label for="a101-redline-file">Annotated A101 PDF</label>
+        <input id="a101-redline-file" type="file" accept=".pdf,application/pdf" disabled>
+        <button id="a101-redline-review" type="button" disabled>Review plain notes</button>
+        <p class="subtle">This verifies the source drawing, not who wrote the notes. Notes are read-only, and the uploaded PDF is not saved.</p>
+        <p id="a101-redline-status" class="subtle" role="status" aria-live="polite"></p>
+        <div id="a101-redline-paper" hidden>
+          <div class="redline-paper-preview" aria-hidden="true">
+            <img id="a101-redline-image" alt=""><div id="a101-redline-pins"></div>
+          </div>
+          <ol id="a101-redline-notes"></ol>
+          <a id="a101-redline-drawing" target="_blank" rel="noopener">Open pinned A101 drawing</a>
+        </div>
+      </details>
       <details id="custom-sheet" hidden>
         <summary>Compose drawing sheet</summary>
         <p class="subtle">Make one vector A2 page. Fit two or three views (not to scale), or place one current drawing at actual 1:50. Save the layout with this revision in this local project store. It is not a cloud or shared layout.</p>

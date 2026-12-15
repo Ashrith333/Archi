@@ -2079,6 +2079,9 @@ class Handler(BaseHTTPRequestHandler):
         if method=="POST" and u.path=="/api/ifc-inspection":
             from ifc_inspection import serve
             return serve(self,u)
+        if method=="GET" and u.path=="/a101-redline.js":
+            self.send_bytes((APP/"static"/"a101-redline.js").read_bytes(),"text/javascript; charset=utf-8")
+            return
         if method=="GET" and u.path=="/north-checklist.js":
             self.send_bytes((APP/"static"/"north-checklist.js").read_bytes(),"text/javascript; charset=utf-8")
             return
@@ -2133,7 +2136,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(capabilities(self.written_brief(preview=False)),201); return
         if method=="POST" and u.path=="/api/projects":
             self.json(capabilities(self.upload()),201); return
-        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview(?:/step)?|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|north-milestones|north-checklist|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section|-sheet/A(?:101|30[12]|401)\.pdf)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|compose-sheet(?:\.pdf|/layout)?|drawings(?:/(?:orthogonal/)?A101\.dxf|/orthogonal(?:/A(?:101|30[12]|40[12])(?:\.pdf)?)?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4]))(?:\.pdf)?)?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
+        match=re.fullmatch(r"/api/projects/([0-9a-f]{32})(?:/(edit|plan|locked-corridor-preview|locked-layout-preview(?:/step)?|six-room-preview|six-room-suggestion|(?:six-room-save|six-room-opt-in|six-room-north)/(?:prepare|cancel|apply)|oriented-wing-review|west-divider/(?:propose|apply)|west-split-review|west-split-save/(?:prepare|apply)|north-split-suggestion|north-split-review(?:/apply)?|five-room-divider/(?:propose|apply)|five-room-door/(?:propose|apply)|north-edit-chat/propose|north-milestones|north-checklist|restore(?:/(?:propose|apply))?|section|vertices|measure|history|compare(?:-section|-sheet/A(?:101|30[12]|401)\.pdf)?|rules|layer-locks|underlay/(?:propose|apply)|dxf-interior/(?:propose|apply)|context|opening-evidence|a101-redline|redline-ready\.pdf|compose-sheet(?:\.pdf|/layout)?|drawings(?:/(?:orthogonal/)?A101\.dxf|/orthogonal(?:/A(?:101|30[12]|40[12])(?:\.pdf)?)?|/(?:A(?:101|301|401|402)|C(?:101|301|302|401|402|403|41[1-4]))(?:\.pdf)?)?|chat(?:/(?:propose|apply))?|partitions(?:/P[0-9]{1,4}/(?:doorway|remove))?|export/(?:openings-csv|archi-snapshot|split-ifc|split-plan-a3|split-plan-dxf|split-plan|step|pdf|drawing-set(?:-orthogonal)?|glb|mesh|3dm|dxf|dxf-model|dxf-section|ifc)))?",u.path)
         if not match: raise FileNotFoundError("Route not found.")
         pid,action=match.groups()
         project=self.server.data/pid
@@ -2413,6 +2416,9 @@ class Handler(BaseHTTPRequestHandler):
         def project_asset(data,project_id,n,name):
             if not split: return read_project_asset(data,project_id,n,name)
             return split.archive_asset(n,name)
+        if (method,action) in (("GET","a101-redline"),("GET","redline-ready.pdf"),("POST","a101-redline")):
+            from redline_http import serve
+            return serve(self,method,u,pid,action,project_revision,drawing_set_bytes,LOCK)
         if (method,action) in (("GET","compose-sheet"),("POST","compose-sheet.pdf"),
                                ("POST","compose-sheet/layout")):
             from composed_sheet import ACTUAL_SIZE, catalog, layout, export as export_composed_sheet

@@ -459,3 +459,22 @@ version-1 JSON file for another project.
 The file contains no project IDs, revision data, results or executable text;
 no template or result is saved by the server. The plan link pins the exact
 reviewed revision and running the checklist never edits the model or history.
+
+
+### Review notes on a saved A101
+
+For supported rectangular, unframed projects, open **Drawing sheets →
+Review A101 redlines** from the exact saved revision. Download the
+**Redline-ready A101** PDF. Add plain sticky notes and save the PDF from
+your editor without printing, resizing, or otherwise editing the page.
+Select that annotated PDF and choose **Review plain notes**.
+
+The visible source ID and local page verification bind the comments to
+this exact saved drawing, not to the person who wrote them. Only one
+landscape A3 page with up to eight plain Text notes (and their standard
+reciprocal popups) is supported. The app reports positions in paper
+millimetres from the top and left, not model coordinates. Other annotation
+types, changed or legacy unstamped sheets, unsupported PDF features, and
+files over 2 MiB are rejected. Use the normal A101 export for other work;
+its bytes and saved revision are unchanged. Neither uploads nor comments
+are saved, and this review cannot edit CAD.

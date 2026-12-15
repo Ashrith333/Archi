@@ -5226,6 +5226,7 @@ function selectSheet(item){
 }
 async function loadSheets(view){
   globalThis.archiComposedSheet?.choose(view);
+  globalThis.archiA101Redline?.choose(null);
   const serial=++sheetSeq;
   const image=$("sheet-image");
   image.hidden=true;image.removeAttribute("src");
@@ -5278,6 +5279,7 @@ async function loadSheets(view){
       b.type="button";b.dataset.sheet=sheet.id;b.textContent=sheet.id+" · "+sheet.title;
       b.addEventListener("click",()=>selectSheet(sheet));row.append(b);$("sheet-list").append(row);
     }
+    if(!isCourt&&!hasFrames(view)&&sheetCatalog.some(item=>item.id==="A101"))globalThis.archiA101Redline?.choose(view);
     selectSheet(sheetCatalog.find(item=>item.id===activeSheet)||sheetCatalog[0]);
   }catch(error){
     if(serial!==sheetSeq)return;
