@@ -1699,8 +1699,11 @@ async function load(data,current=()=>true){
   clearChatProposal();
   chatSay("");
   const savedUrl=new URL(window.location.href);
-  if(savedUrl.searchParams.get("project")!==data.id){
+  const sameProjectLink=savedUrl.searchParams.get("project")===data.id;
+  const pinnedUrlRevision=savedUrl.searchParams.get("revision");
+  if(!sameProjectLink||pinnedUrlRevision!==null&&pinnedUrlRevision!==String(data.revision)){
     savedUrl.searchParams.set("project",data.id);
+    savedUrl.searchParams.delete("revision");
     window.history.replaceState(null,"",savedUrl);
   }
   refreshChat(data);
@@ -5995,9 +5998,15 @@ window.addEventListener("storage",event=>{
   if(modelViewOwner&&event.key===modelViewPrefix+modelViewOwner)refreshModelViewPanel();
 });
 
-const resumeProject=new URL(window.location.href).searchParams.get("project");
+const resumeParams=new URL(window.location.href).searchParams;
+const resumeProject=resumeParams.get("project"),resumeRevision=resumeParams.get("revision");
 // Finish initializing later feature controllers before setBusy touches them.
-if(resumeProject&&/^[a-f0-9]{32}$/.test(resumeProject))queueMicrotask(()=>openSavedProject(resumeProject));
+if(resumeProject&&/^[a-f0-9]{32}$/.test(resumeProject))queueMicrotask(()=>{
+  if(resumeRevision===null)openSavedProject(resumeProject);
+  else if(resumeParams.getAll("revision").length===1&&/^[1-9][0-9]{0,10}$/.test(resumeRevision))
+    openSavedProject(resumeProject,Number(resumeRevision));
+  else status("The saved revision link is not valid.",true);
+});
 
 /* Exact overhead footprints for the canonical four room-roof wings. */
 function roomRoofProjection(graph){
@@ -6365,8 +6374,9 @@ ncWallButton.addEventListener("click",()=>{
   resetNorthChat();ncWall=selected?null:target;syncNorthChat();
 });
 function northChatEligible(doc){
-  return savedNorthSplit(doc)&&!isHistorical(doc)&&doc.project_features?.north_edit_chat===true&&
-    (doc.project_features.north_divider_review===true||doc.project_features.north_walk_door_review===true);
+  return savedNorthSplit(doc)&&!isHistorical(doc)&&(doc.project_features?.north_revision_compare===true||
+    doc.project_features?.north_edit_chat===true&&
+    (doc.project_features.north_divider_review===true||doc.project_features.north_walk_door_review===true));
 }
 function ncSay(s){$("north-chat-status").textContent=s;}
 function ncRevoke(q){if(q)discardDividerQuestion(q);}
@@ -6385,8 +6395,12 @@ function loadNorthChat(doc){
     if(doc.project_features.north_divider_review)help.push('Make the "'+names[0]+'" 200 mm wider.',
       'Shift the divider between "'+names[0]+'" and "'+names[1]+'" 90 mm west.');
     if(doc.project_features.north_walk_door_review)help.push('Move the North walk doorway for "'+names[0]+'" 10 cm east.');
+    if(doc.project_features.north_revision_compare)help.push("What changed since revision 3?");
     ncInput.placeholder=help[0]||"Enter one exact change";
-    $("north-chat-guide").textContent="Use exact saved room names. Request one clear east–west width or one measured east/west move. "+help.join(" Try also: ");
+    const instruction=doc.project_features.north_edit_chat?
+      "Use exact saved room names. Request one clear east–west width or one measured east/west move, or compare saved revisions. Typing a new request discards the unsaved preview or pending question. ":
+      "Compare two saved North revisions. No edits are available. ";
+    $("north-chat-guide").textContent=instruction+help.join(" Try also: ");
   }
   syncNorthChat();
 }
@@ -6479,6 +6493,55 @@ function ncRender(review,kind,active,serial,wallEdit=null,widthGoal=null){
   (isDoor?showNorthDoor:showDividerProposal)(review,p,{target:ncReview,targetLabel,widthGoal,save:()=>ncSave(p),cancel:ncCancel});
   ncApproval=p;ncSay("Preview ready. Nothing was saved.");
 }
+function ncCompare(r,active){
+  const id=active.id,from=r?.from_revision,to=r?.to_revision;
+  const validNumber=v=>typeof v==="number"&&Number.isFinite(v);
+  const validPair=p=>Array.isArray(p)&&p.length===2&&p.every(validNumber)&&p[0]<p[1];
+  const roomIds=northWallRoomIds,doorIds=["portal_north_west","portal_north_east"];
+  const measured=entry=>Number.isFinite(entry?.clear_width_mm)&&entry.clear_width_mm>0&&
+    Number.isFinite(entry?.area_mm2)&&entry.area_mm2>0;
+  if(!r||!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<3||from>=to||to>active.revision||
+    !Array.isArray(r.rooms)||r.rooms.length!==2||!Array.isArray(r.doors)||r.doors.length!==2||
+    r.rooms.some((x,i)=>x?.id!==roomIds[i]||x?.name!==active.model.rooms.find(room=>room.id===x.id)?.name||
+      !measured(x.before)||!measured(x.after))||
+    r.doors.some((d,i)=>d?.id!==doorIds[i]||d?.room_id!==roomIds[i]||d?.room_name!==r.rooms[i].name||
+      !validPair(d.before_station_mm)||!validPair(d.after_station_mm)||d.delta_mm!==d.after_station_mm[0]-d.before_station_mm[0]||
+      d.delta_mm!==d.after_station_mm[1]-d.before_station_mm[1])||
+    r.divider?.id!==northWallId||![r.divider.from_center_mm,r.divider.to_center_mm,r.divider.delta_mm].every(validNumber)||
+    r.divider.delta_mm!==r.divider.to_center_mm-r.divider.from_center_mm||
+    typeof r.recorded?.exterior_matches!=="boolean"||typeof r.recorded?.court_matches!=="boolean"||
+    !Array.isArray(r.links)||r.links.length!==2||r.links.some((x,i)=>{
+      const n=[from,to][i];
+      return x?.revision!==n||x.open_url!=="/?project="+id+"&revision="+n||
+        x.plan_url!=="/api/projects/"+id+"/export/split-plan?revision="+n;
+    }))throw Error("The comparison does not match two verified saved North revisions.");
+  if(!r.rooms.every((x,i)=>x.after.clear_width_mm-x.before.clear_width_mm===(i?r.divider.delta_mm*-1:r.divider.delta_mm)))
+    throw Error("The room widths and divider movement do not agree.");
+  const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
+  const fmt=new Intl.NumberFormat(undefined,{maximumFractionDigits:6});
+  const mm=v=>fmt.format(v)+" mm";
+  const change=d=>d===0?"unchanged":mm(Math.abs(d))+" "+(d>0?"east":"west");
+  const list=document.createElement("ul");
+  for(const x of r.rooms)list.append(node("li",x.name+" · "+mm(x.before.clear_width_mm)+" → "+mm(x.after.clear_width_mm)+
+    " clear east–west · "+fmt.format(x.before.area_mm2/1000000)+" → "+fmt.format(x.after.area_mm2/1000000)+" m²"));
+  list.append(node("li","Shared divider: "+change(r.divider.delta_mm)+" · center "+mm(r.divider.from_center_mm)+" → "+mm(r.divider.to_center_mm)));
+  for(const d of r.doors)list.append(node("li",d.room_name+" walk doorway: "+change(d.delta_mm)+" · opening stations "+
+    d.before_station_mm.map(mm).join(" to ")+" → "+d.after_station_mm.map(mm).join(" to ")));
+  const links=document.createElement("ul");
+  for(const link of r.links){
+    const row=document.createElement("li");
+    const open=node("a","Open R"+link.revision),plan=node("a","View R"+link.revision+" plan");
+    open.href=link.open_url;plan.href=link.plan_url;plan.target="_blank";plan.rel="noopener";
+    row.append(open," · ",plan);links.append(row);
+  }
+  ncApproval=null;
+  ncReview.replaceChildren(node("strong","Saved changes · R"+from+" → R"+to),list,
+    node("p","Recorded exterior "+(r.recorded.exterior_matches?"matches":"differs")+
+      "; recorded open court "+(r.recorded.court_matches?"matches":"differs")+"."),
+    links,node("p","Saved snapshots only. No change was made."));
+  ncReview.hidden=false;
+  ncSay("Comparison ready. Nothing was saved.");
+}
 function ncClarify(review,active,serial){
   if(review?.kind!=="clarification"||review.committed!==false||review.project_id!==active.id||
      review.revision!==active.revision||!Array.isArray(review.required))throw Error("The question no longer matches this revision.");
@@ -6534,6 +6597,7 @@ ncForm.addEventListener("submit",async event=>{
     if(packet?.committed!==false||packet.project_id!==active.id||packet.base_revision!==active.revision)
       throw Error("This result does not match the active revision.");
     if(packet.kind==="north_chat_no_action"){ncSay(packet.reason||"No supported edit was identified.");return;}
+    if(packet.kind==="north_chat_compare"){ncCompare(result,active);return;}
     if(packet.kind==="north_chat_clarification"&&packet.edit_kind==="divider"){
       if(wallEdit){
         if(/^[0-9a-f]{48}$/.test(result?.clarification_token))ncRevoke({active,token:result.clarification_token});

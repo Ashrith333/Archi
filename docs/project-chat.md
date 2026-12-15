@@ -412,3 +412,17 @@ the exterior, open court, and both walk doors remain fixed. Impossible
 moves, ambiguous names, multiple edits and no-ops do not write. Only
 **Save divider move** adds a revision. Existing eligibility and move limits
 still apply; this does not resize arbitrary rooms or walls.
+
+
+### Ask what changed in saved North rooms
+
+In the enabled North composer on the current saved five-room North split,
+ask **What changed since revision 3?** or **Compare revision 3 to revision 4**.
+Use two distinct saved revisions in increasing order, starting at the first
+five-room split. Archi reports both rooms' clear widths and areas, the shared
+divider position, each walk doorway's opening stations, and whether the
+recorded exterior and open court match. Both **Open** and **View plan** links
+retain the exact selected revision if a newer revision is saved. This
+compares saved snapshots only; unsaved or cancelled previews are excluded,
+and there is no Save action. Typing a new request in the shared composer discards
+the current unsaved preview or pending question without saving it.

@@ -8,6 +8,8 @@ from intake import InputError
 from north_divider_intent import answer as divider_intent
 from north_split_adapter import GRAPH,DIVIDER
 import north_width_goal as width_goal
+import north_revision_compare
+from revision_compare_chat import request as compare_request
 from north_walk_door_intent import resolve as door_intent
 import north_walk_door_move as door
 import north_walk_door_save as door_save
@@ -54,6 +56,9 @@ def preview(root,pid,body,divider_key,door_key,lock,divider_slots=None):
         return packet("north_chat_no_action",reason=reason)
     with lock:
         reader,head,ref=_source(root,pid,n)
+        if endpoints:=compare_request(text,n):
+            result=north_revision_compare.compare(reader,pid,*endpoints)
+            return packet("north_chat_compare",result=result)
         if divider_slots is not None:divider_slots.replace(scope)
         if n>=_MAX_ENTRIES: return no("This project has reached its saved revision limit.")
         binding=(pid,n,ref["sha256"])

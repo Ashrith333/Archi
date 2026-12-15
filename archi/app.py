@@ -1029,9 +1029,10 @@ class Handler(BaseHTTPRequestHandler):
         if (NORTH_COMPOSER_ENABLED and type(doc) is dict and doc.get("profile")=="saved-north-split"
             and doc.get("revision")==doc.get("current_revision")
             and type(doc.get("project_features")) is dict):
-            features=doc["project_features"]
+            features={**doc["project_features"],"north_revision_compare":True}
             if any(features.get(k) is True for k in ("north_divider_review","north_walk_door_review")):
-                doc={**doc,"project_features":{**features,"north_edit_chat":True}}
+                features["north_edit_chat"]=True
+            doc={**doc,"project_features":features}
         self.send_bytes(json.dumps(doc,allow_nan=False).encode(),"application/json",status)
     def body(self,limit):
         try: size=int(self.headers.get("Content-Length","0"))
