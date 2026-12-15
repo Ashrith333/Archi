@@ -124,8 +124,29 @@ def run(out,width):
             expect(el("#revision")).to_have_attribute("data-revision","9")
             assert ctx.request.get(route).json()["model"]==model
             assert ctx.request.get(route+"?revision=7").json()["model"]==r7["model"]
-            before=snapshot(store/pid)
             choose("D65",9)
+            refuse("Make this door 900 mm wide","one distance")
+            refuse("Center this door and unlock","one distance")
+            draft("Could you put this door in the middle of its divider?")
+            center=preview(route,9)
+            assert posts[-1][1]=={"instruction":"Center D65","revision":9}
+            assert center["operation"]["type"]=="v4_door_recenter"
+            if touch:el("#selected-chat-door").scroll_into_view_if_needed()
+            page.screenshot(path=out/"selected-center-preview.png",full_page=not touch)
+            step,=center["operation"]["steps"]
+            assert (step["opening"],step["partition_id"],step["from_mm"],step["to_mm"])==("D65","P26",3705,4500)
+            expected=deepcopy(model)
+            expected["partitions"][0]["doorway"]["center"]=4500
+            assert commit(route,201)["model"]==expected
+            expect(el("#revision")).to_have_attribute("data-revision","10")
+            expect(el("#selected-chat-door")).to_be_hidden()
+            page.reload()
+            expect(el("#revision")).to_have_attribute("data-revision","10")
+            assert ctx.request.get(route).json()["model"]==expected
+            assert ctx.request.get(route+"?revision=9").json()["model"]==model
+            assert ctx.request.get(route).json()["policy"]=={"exterior_locked":True}
+            before=snapshot(store/pid)
+            choose("D65",10)
             assert upload()!=pid
             expect(el("#selected-chat-door")).to_be_hidden()
             refuse(TEXT,"Choose an available interior doorway")
@@ -137,7 +158,7 @@ def run(out,width):
     finally:
         proc.terminate();proc.wait(timeout=60)
     print(json.dumps(dict(width=width,trusted_taps=taps,selected_door="D65",signed_stale_rejected=True,
-                          model_reopen=True,project_change_clears_selection=True,protected_exterior=True)))
+                          model_reopen=True,project_change_clears_selection=True,protected_exterior=True, selected_center_r10=True)))
 
 
 if __name__=="__main__":

@@ -344,8 +344,11 @@ On a supported current rectangular project, open **Pick an opening** and
 choose an interior doorway by its host and position. The composer names the
 selected doorway, partition and revision; no ID needs to be typed. Enter a
 complete single move such as **Move this door 50 mm west** and choose
-**Preview**. Only cardinal moves along the doorway's partition, in mm, cm or
-m, qualify. The review shows the resolved doorway before you can Save.
+**Preview**. For offsets, use a cardinal direction along the partition and mm,
+cm or m. On the supported locked two-divider history, **Center this door**
+or **Put this door in the middle of its divider** uses the existing midpoint
+check and the current partition ends. Width changes are not supported by this
+workflow. The review shows the resolved doorway before you can Save.
 
 Switching projects or revisions clears the selection; changing or clearing
 it invalidates a pending selected-door review. Exterior and ambiguous

@@ -4250,6 +4250,7 @@ function pickerEditable(row){return !!row&&(!row.exterior||project.policy?.exter
 // Selected doorway writes: reuse the signed named parser, never guess a target.
 const selectedDoorReference=/\bthis\s+door(?:way)?\b/i;
 const selectedDoorGrammar=/^(?:(?:can|could|would) +you +)?(?:please +)?(?:move|shift) +this +door(?:way)? +(?:by +)?([0-9]{1,6}(?:\.[0-9]{1,6})?) *(mm|cm|m) +(?:to +the +)?(east|west|north|south)[.?]?$/i;
+const selectedDoorCenterGrammar=/^(?:(?:can|could|would) +you +)?(?:please +)?(?:cent(?:er|re) +this +door(?:way)?|(?:put|place|move) +this +door(?:way)? +(?:in|at|to) +the +(?:middle|cent(?:er|re)) +of +its +(?:divider|partition))[.?]?$/i;
 function exactSelectedDoor(view,source,mark){
   if(!view||!source||view.id!==source.pid||view.revision!==source.revision||isHistorical(view))return null;
   const row=source.rows.get(mark);
@@ -4265,11 +4266,14 @@ function resolveSelectedDoor(raw,view,source,mark){
   if(!selectedDoorReference.test(raw))return null;
   const row=exactSelectedDoor(view,source,mark);
   if(!row)throw Error("Choose an available interior doorway in Pick an opening for this saved revision.");
-  const match=raw.length<=200&&!/[\r\n\t]/.test(raw)?selectedDoorGrammar.exec(raw.trim()):null;
-  if(!match||Number(match[1])<=0)throw Error("Use one distance and compass direction, for example Move this door 50 mm west.");
+  const line=raw.length<=200&&!/[\r\n\t]/.test(raw)?raw.trim():"";
+  if(selectedDoorCenterGrammar.test(line))
+    return {opening:row.id,partitionId:row.partitionId,kind:"center",instruction:`Center ${row.id}`};
+  const match=selectedDoorGrammar.exec(line);
+  if(!match||Number(match[1])<=0)throw Error("Use one distance and compass direction, like Move this door 50 mm west, or ask to Center this door.");
   const direction=match[3].toLowerCase();
   if(!pickerDirections[row.axis].includes(direction))throw Error("Move this doorway along its partition: "+pickerDirections[row.axis].join(" or ")+".");
-  return {opening:row.id,partitionId:row.partitionId,instruction:`Move doorway ${row.id} ${match[1]} ${match[2].toLowerCase()} ${direction}`};
+  return {opening:row.id,partitionId:row.partitionId,kind:"move",instruction:`Move doorway ${row.id} ${match[1]} ${match[2].toLowerCase()} ${direction}`};
 }
 $("selected-chat-door-clear").addEventListener("click",()=>{
   if(!pickerOpenForUse())return;
@@ -4533,7 +4537,9 @@ $("plan-form").addEventListener("submit",async e=>{
     }
     const op=result.operation;
     if(picked){
-      const step=op?.type==="v4_door_offset"&&op.steps?.length===1?op.steps[0]:op?.type==="partition_doorway_move"?op:null;
+      const step=picked.kind==="center"?
+        (["v4_door_center","v4_door_recenter"].includes(op?.type)&&op.steps?.length===1?op.steps[0]:null):
+        (op?.type==="v4_door_offset"&&op.steps?.length===1?op.steps[0]:op?.type==="partition_doorway_move"?op:null);
       if(!step||step.opening!==picked.opening||step.partition_id!==picked.partitionId||
          result.id!==projectId||result.revision!==sourceRevision||result.committed!==false)
         throw Error("The preview is not for the selected doorway on this saved revision.");

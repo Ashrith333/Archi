@@ -38,3 +38,18 @@ test("selected doorway refuses drift, archived/cross-project, incompatible or co
     assert.throws(()=>context.resolveSelectedDoor(raw,view,source,"D65"),/one distance/);
   }
 });
+
+test("selected doorway centers only the explicit current target and never infers resize",()=>{
+  for(const raw of ["Center this door","Could you centre this doorway?",
+    "Put this door in the middle of its divider","Place this doorway at the centre of its partition."]){
+    const p=context.resolveSelectedDoor(raw,view,source,"D65");
+    assert.equal(p.instruction,"Center D65"); assert.equal(p.kind,"center");
+    assert.equal(p.partitionId,"P26");
+  }
+  assert.throws(()=>context.resolveSelectedDoor("Center this door",view,source,"D41"),/available interior/);
+  assert.throws(()=>context.resolveSelectedDoor("Center this door",{...view,id:"different"},source,"D65"),/available interior/);
+  for(const raw of ["Center this door and unlock","Resize this door to 1 m","Make this door 900 mm wide",
+                    "Put this door in the middle of the other divider"]){
+    assert.throws(()=>context.resolveSelectedDoor(raw,view,source,"D65"),/one distance/);
+  }
+});
