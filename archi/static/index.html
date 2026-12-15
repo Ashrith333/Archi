@@ -431,7 +431,11 @@
         <form id="north-chat-form">
           <label for="north-chat-input">Ask for a North room change</label>
           <p id="north-chat-guide" class="subtle"></p>
-          <textarea id="north-chat-input" rows="3" maxlength="240" required aria-describedby="north-chat-guide"></textarea>
+          <div id="north-chat-wall-picker" hidden>
+            <button id="north-chat-wall" type="button" aria-pressed="false" aria-describedby="north-chat-wall-selection">Select North divider</button>
+            <p id="north-chat-wall-selection" class="subtle" aria-live="polite"></p>
+          </div>
+          <textarea id="north-chat-input" rows="3" maxlength="240" required aria-describedby="north-chat-guide north-chat-wall-selection"></textarea>
           <button type="submit" id="north-chat-preview">Preview change</button>
         </form>
         <p id="north-chat-status" class="subtle" role="status" aria-live="polite"></p>

@@ -3915,7 +3915,8 @@ function showDividerProposal(review,proposal,custom=null){
   save.addEventListener("click",()=>custom?custom.save():applyDividerProposal(proposal));
   cancel.addEventListener("click",custom?custom.cancel:()=>{resetDivider();syncDividerEdit();dividerSay("Preview discarded. Nothing was saved.");dividerPreviewButton.focus();});
   row.append(save,cancel);
-  (custom?.target||dividerResult).replaceChildren(heading,summary,dividerPreviewFigure(review,proposal.active.model),list,
+  const target=custom?.targetLabel?[html("p",custom.targetLabel)]:[];
+  (custom?.target||dividerResult).replaceChildren(heading,...target,summary,dividerPreviewFigure(review,proposal.active.model),list,
     html("p","Saving adds one revision. Earlier plans and exports stay in History."),row);
   (custom?.target||dividerResult).hidden=false;
 }
@@ -6317,7 +6318,49 @@ const nc=$("north-chat"), ncForm=$("north-chat-form"), ncInput=$("north-chat-inp
   ncPreview=$("north-chat-preview"), ncReview=$("north-chat-review"), ncTools=$("north-chat-tools");
 const ncPanels=[dividerEdit,northDoorPanel], ncAnchor=document.createComment("North measured tools");
 dividerEdit.before(ncAnchor);
-let ncSerial=0,ncPending=false,ncQuestion=null,ncApproval=null;
+let ncSerial=0,ncPending=false,ncQuestion=null,ncApproval=null,ncWall=null;
+const ncWallButton=$("north-chat-wall"),ncWallPicker=$("north-chat-wall-picker"),ncWallLabel=$("north-chat-wall-selection");
+const northWallId="room_divider_north_split",northWallRoomIds=["room_north_west","room_north_east"];
+const northWallReference=/\bthis\s+(?:wall|divider|partition)\b/i;
+const northWallGrammar=/^(?:(?:can|could|would) +you +)?(?:please +)?(?:move|shift) +this +(?:wall|divider|partition) +(?:by +)?([0-9]{1,5}) *(mm|cm|m) +(?:to +the +)?(east|west)[.?]?$/i;
+function northWallTarget(doc){
+  if(doc?.project_features?.north_divider_review!==true||!northChatEligible(doc)||doc.policy?.exterior_locked!==true)return null;
+  const model=doc.model, walls=model.walls.filter(w=>w.id===northWallId);
+  const matching=northWallRoomIds.map(id=>model.rooms.filter(r=>r.id===id));
+  if(walls.length!==1||matching.some(rows=>rows.length!==1))return null;
+  const rooms=matching.map(rows=>rows[0]);
+  const [w,e]=rooms, rect=walls[0].rect_mm;
+  if(!Array.isArray(rect)||rect.length!==4||!rect.every(Number.isSafeInteger))return null;
+  const [x,y,X,Y]=rect;
+  if(!(x<X&&y<Y&&w.rect_mm[2]===x&&e.rect_mm[0]===X&&
+    rooms.every(room=>room.rect_mm[1]===y&&room.rect_mm[3]===Y&&typeof room.name==="string"&&
+      room.name.length<=32&&room.name.trim()===room.name&&room.name&&!/["\x00-\x1f]/.test(room.name))))return null;
+  const names=rooms.map(room=>room.name);
+  if(names[0].toLowerCase()===names[1].toLowerCase())return null;
+  return {project:doc,id:northWallId,rooms:names,rect:rect.join(","),revision:doc.revision};
+}
+function exactNorthWall(active,selected){
+  const target=northWallTarget(active);
+  return !!selected&&!!target&&selected.project===active&&selected.id===target.id&&selected.revision===target.revision&&
+    selected.rect===target.rect&&selected.rooms.every((name,i)=>name===target.rooms[i]);
+}
+function selectedNorthWall(raw,active,selection){
+  if(!northWallReference.test(raw))return null;
+  if(!exactNorthWall(active,selection))throw Error("Select the North divider in this saved revision before asking to move this wall.");
+  const match=raw.length<=240&&!/[\r\n\t]/.test(raw)?northWallGrammar.exec(raw.trim()):null;
+  const amount=match?Number(match[1])*({mm:1,cm:10,m:1000}[match[2].toLowerCase()]):0;
+  if(!match||!Number.isSafeInteger(amount)||amount<1||amount>30000)
+    throw Error("Use one exact east/west offset, like Move this wall 50 mm west.");
+  const direction=match[3].toLowerCase(),[west,east]=selection.rooms;
+  return {selection,raw,delta:direction==="east"?amount:-amount,
+    instruction:'Shift the divider between "'+west+'" and "'+east+'" by '+amount+' mm '+direction+'.'};
+}
+ncWallButton.addEventListener("click",()=>{
+  if(busy||nc.hidden||ncTools.open||ncPending)return;
+  const selected=exactNorthWall(project,ncWall),target=northWallTarget(project);
+  if(!target)return;
+  resetNorthChat();ncWall=selected?null:target;syncNorthChat();
+});
 function northChatEligible(doc){
   return savedNorthSplit(doc)&&!isHistorical(doc)&&doc.project_features?.north_edit_chat===true&&
     (doc.project_features.north_divider_review===true||doc.project_features.north_walk_door_review===true);
@@ -6329,7 +6372,7 @@ function resetNorthChat(){
   ncReview.replaceChildren();ncReview.hidden=true;ncSay("");
 }
 function loadNorthChat(doc){
-  resetNorthChat();ncInput.value="";ncTools.open=false;
+  resetNorthChat();ncWall=null;ncInput.value="";ncTools.open=false;
   nc.hidden=ncTools.hidden=!northChatEligible(doc);
   if(nc.hidden)ncAnchor.after(...ncPanels);
   else{
@@ -6345,6 +6388,12 @@ function loadNorthChat(doc){
 }
 function syncNorthChat(){
   const blocked=busy||nc.hidden||ncTools.open;
+  const supported=!nc.hidden&&northWallTarget(project),selected=!!supported&&exactNorthWall(project,ncWall);
+  ncWallPicker.hidden=!supported;
+  ncWallButton.disabled=blocked||ncPending||!supported;
+  ncWallButton.setAttribute("aria-pressed",String(selected));
+  ncWallLabel.textContent=selected?
+    "Selected interior divider: "+ncWall.rooms.join(" / ")+" · R"+ncWall.revision+". Try “move this wall 50 mm west”." :"";
   ncInput.disabled=blocked;
   ncPreview.disabled=blocked||ncPending;
   for(const field of ncReview.querySelectorAll("button,input"))field.disabled=blocked||ncPending;
@@ -6352,7 +6401,7 @@ function syncNorthChat(){
 function ncCurrent(active,serial){return active===project&&serial===ncSerial&&!nc.hidden&&!ncTools.open;}
 ncTools.addEventListener("toggle",()=>{
   if(nc.hidden)return;
-  resetNorthChat();
+  resetNorthChat();ncWall=null;
   if(!ncTools.open){resetDivider(true);resetNorthDoor(true);syncDividerEdit();syncNorthDoor();}
   else ncSay("Close Measured tools to use the chat composer.");
   syncNorthChat();
@@ -6367,6 +6416,9 @@ window.addEventListener("pagehide",()=>{
 const ncCancel=()=>{resetNorthChat();ncSay("Discarded. Nothing was saved.");syncNorthChat();ncInput.focus();};
 async function ncSave(p){
   if(busy||ncPending||ncApproval!==p||!ncCurrent(p.active,p.serial))return;
+  if(p.wallEdit&&(!exactNorthWall(p.active,ncWall)||ncWall!==p.wallEdit.selection||ncInput.value!==p.wallEdit.raw)){
+    resetNorthChat();ncSay("The selected divider changed. Preview it again before saving.");return;
+  }
   const isDoor=p.kind==="door";
   ncApproval=null;ncReview.replaceChildren();ncReview.hidden=true;
   setBusy(true);ncSay("Saving this measured change…");
@@ -6379,7 +6431,7 @@ async function ncSave(p){
   }catch(e){resetNorthChat();ncSay(e.message+" Reopen the project to check its latest revision before trying again.");}
   finally{setBusy(false);}
 }
-function ncRender(review,kind,active,serial){
+function ncRender(review,kind,active,serial,wallEdit=null){
   if(review?.kind==="unsupported"){ncSay(review.reason);return;}
   const op=review?.operation;
   if(!op||review.committed!==false||review.project_id!==active.id||review.base_revision!==active.revision||
@@ -6389,8 +6441,15 @@ function ncRender(review,kind,active,serial){
   if(isDoor ? (op.type!==northDoorType||!northDoorPort(active,op.opening)||!exactNorthDoorReview(review,active,op))
       : (op.type!=="courtyard_north_divider_move"||review.kind!=="five_room_divider_preview"))
     throw Error("The review does not match this edit type.");
-  const p={active,serial,kind,body:{operation:op,review_token:review.review_token}};
-  (isDoor?showNorthDoor:showDividerProposal)(review,p,{target:ncReview,save:()=>ncSave(p),cancel:ncCancel});
+  if(wallEdit&&(isDoor||ncWall!==wallEdit.selection||ncInput.value!==wallEdit.raw||
+    !exactNorthWall(active,ncWall)||op.delta_mm!==wallEdit.delta||
+    review.changed_layers?.length!==1||review.changed_layers[0]!==northWallId||
+    ![review.rooms,review.prior_rooms].every(rows=>Array.isArray(rows)&&rows.length===2&&
+      rows.every((room,i)=>room.id===northWallRoomIds[i]&&room.name===ncWall.rooms[i]&&Number.isSafeInteger(room.area_mm2)))))
+    throw Error("The native review does not match the selected divider and its two rooms.");
+  const p={active,serial,kind,wallEdit,body:{operation:op,review_token:review.review_token}};
+  const targetLabel=wallEdit?"Selected interior divider: "+wallEdit.selection.rooms.join(" / ")+" · R"+active.revision:null;
+  (isDoor?showNorthDoor:showDividerProposal)(review,p,{target:ncReview,targetLabel,save:()=>ncSave(p),cancel:ncCancel});
   ncApproval=p;ncSay("Preview ready. Nothing was saved.");
 }
 function ncClarify(review,active,serial){
@@ -6426,15 +6485,20 @@ function ncClarify(review,active,serial){
 ncForm.addEventListener("submit",async event=>{
   event.preventDefault();
   if(busy||ncPending||nc.hidden||ncTools.open)return;
-  const instruction=ncInput.value.trim();
-  if(!instruction)return;
-  resetNorthChat();ncPending=true;syncNorthChat();
+  const raw=ncInput.value;
+  if(!raw.trim())return;
+  resetNorthChat();
+  let wallEdit;
+  try{wallEdit=selectedNorthWall(raw,project,ncWall);}
+  catch(e){ncSay(e.message);syncNorthChat();return;}
+  const instruction=wallEdit?.instruction||raw.trim();
+  ncPending=true;syncNorthChat();
   const active=project,serial=ncSerial;
   const help="Checking the named change against this saved revision…";ncSay(help);
   try{
     const packet=await send(route("/north-edit-chat/propose"),{base_revision:active.revision,instruction});
     const result=packet?.result;
-    if(!ncCurrent(active,serial)){
+    if(!ncCurrent(active,serial)||(wallEdit&&(ncWall!==wallEdit.selection||ncInput.value!==wallEdit.raw))){
       if(packet?.kind==="north_chat_clarification"&&packet.edit_kind==="divider"&&
          result?.project_id===active.id&&/^[0-9a-f]{48}$/.test(result.clarification_token))ncRevoke({active,token:result.clarification_token});
       return;
@@ -6442,9 +6506,15 @@ ncForm.addEventListener("submit",async event=>{
     if(packet?.committed!==false||packet.project_id!==active.id||packet.base_revision!==active.revision)
       throw Error("This result does not match the active revision.");
     if(packet.kind==="north_chat_no_action"){ncSay(packet.reason||"No supported edit was identified.");return;}
-    if(packet.kind==="north_chat_clarification"&&packet.edit_kind==="divider"){ncClarify(result,active,serial);return;}
+    if(packet.kind==="north_chat_clarification"&&packet.edit_kind==="divider"){
+      if(wallEdit){
+        if(/^[0-9a-f]{48}$/.test(result?.clarification_token))ncRevoke({active,token:result.clarification_token});
+        throw Error("The selected divider review needs an explicit distance and direction.");
+      }
+      ncClarify(result,active,serial);return;
+    }
     if(packet.kind==="north_chat_preview"&&["door","divider"].includes(packet.edit_kind)){
-      ncRender(result,packet.edit_kind,active,serial);return;
+      ncRender(result,packet.edit_kind,active,serial,wallEdit);return;
     }
     throw Error("No supported measured review was returned.");
   }catch(e){if(ncCurrent(active,serial))ncSay(e.message);}

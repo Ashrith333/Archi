@@ -335,3 +335,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #custom-sheet-form:not([hidden]) { display: grid; align-items: start; gap: .45rem; }
 #custom-sheet-form label { display: grid; gap: .2rem; }
 #custom-sheet-form input, #custom-sheet-form select { width: 100%; min-width: 0; }
+
+#north-chat-wall-picker{margin:6px 0 8px}
+#north-chat-wall-picker[hidden]{display:none}
+#north-chat-wall[aria-pressed=true]{background:var(--tint);border-color:#a6b3c9;color:var(--accent-deep)}
+#north-chat-wall-selection:empty{display:none}

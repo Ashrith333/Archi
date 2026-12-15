@@ -373,3 +373,7 @@ restore it. A different browser or a cleared browser profile does not carry
 the layout. Layouts do not edit or advance project history; the original fixed
 sheets and exports are unchanged. Compositions do not support courtyard,
 framed-wall or derived five-/six-room projects in this release.
+
+### Move a selected North divider
+
+With the existing opt-in North composer enabled (`--enable-north-room-composer`), open a supported **current five-room North courtyard revision**, choose **Select North divider** under **Ask for a North room change**, then try **Move this wall 50 mm west**. Use one explicit east/west offset (whole numbers in mm, cm, or m). The preview names the exact divider and revision, shows both room areas before and after, and confirms that the two walk doors, exterior and open court stay fixed. Nothing changes until **Save divider move**. Changing the selection or draft discards the preview. Earlier revisions stay read-only in History. This selects the supported shared North divider only, not arbitrary or exterior walls.
