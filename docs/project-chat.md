@@ -204,6 +204,21 @@ aperture dimensions, unfilled geometric pair IDs, named courtyard room
 exposures and the scope limitations. See **Section → Z** for the same slice
 in the model. Requests are local and never sent to an external AI.
 
+### Compare two saved opening-exposure reports
+
+Ask **Compare opening exposure from revision 2 to revision 5** or **What
+changed in opening exposure since revision 2?**. The first form can compare
+two historical endpoints; the second uses the current saved revision.
+Only revisions of the current project are available, in increasing order.
+
+Archi lists added, removed and changed modeled façade aperture records and
+modeled unfilled connections at the same fixed 1,000 mm slice. A different
+modeled courtyard path for the same pair counts as changed. If either slice
+cannot be evaluated, Archi does not infer a gain or loss of connections.
+“Façade apertures unchanged” means only that the aperture records match.
+Evidence is geometric, not proof of operability or actual air exchange. This
+is read-only: it cannot apply a change, send data to an AI, or write a revision.
+
 ## Add one exterior door opening
 
 On an unlocked rectangular project created from a written brief or from a

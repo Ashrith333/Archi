@@ -1546,6 +1546,12 @@ class Handler(BaseHTTPRequestHandler):
                 template,positions=compare_partition
                 self.interior_partition_options(pid,head,template,positions)
                 return
+            if endpoints:=opening_evidence.comparison_request(instruction,n):
+                if apply:
+                    raise InputError("Opening evidence comparisons are read-only and cannot be applied.")
+                before,after=(read_project_revision(self.server.data,pid,i) for i in endpoints)
+                self.json(opening_evidence.compare(pid,n,before,after))
+                return
             if endpoints:=revision_compare_chat.request(instruction,n):
                 if apply:
                     raise InputError("Saved revision comparisons are read-only and cannot be applied.")

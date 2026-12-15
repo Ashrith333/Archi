@@ -145,6 +145,72 @@ class OpeningEvidence(unittest.TestCase):
         self.assertEqual(glazed['shared_slice_pairs'],[])
         self.assertEqual(glazed['open_court_exposures'],first['open_court_exposures'])
         self.assertEqual(self.evidence(route,3),unfilled)
+        delta=self.call(route+'/chat/propose',{'revision':5,
+            'instruction':'Compare opening exposure from revision 3 to revision 4'})
+        self.assertIn('removed: W62 ↔ W73, Entrance ↔ W73',delta['summary'])
+        comparison=delta['comparison']
+        self.assertEqual(comparison['shared_slice_pairs']['removed'],unfilled['shared_slice_pairs'])
+        self.assertFalse(comparison['shared_slice_pairs']['added'])
+        only,=comparison['facade_apertures']['changed']
+        self.assertEqual((only['from']['id'],only['from']['model_fill'],only['to']['model_fill']),
+                         ('W73','unfilled_geometry','modeled_frame'))
+        self.assertFalse(any(comparison['open_court_exposures'].values()))
+        self.assertEqual(self.snapshot(),before)
+
+    def test_same_saved_locked_villa_compares_after_plain_english_edit_and_cold_reopen(self):
+        from v4_midpoint_http import drawing,DOORS,MOVE,PAIR,CENTER
+
+        server=self.launch()
+        project=self.upload_dxf(drawing())
+        route='/api/projects/'+project['id']
+        for i,line in enumerate((*DOORS,MOVE,PAIR,CENTER,
+                                  "Move the door on the longer divider 5 cm west"),1):
+            self.apply(route,i,line)
+        from rules import exterior_signature
+        locked,updated=(self.call(route+f'?revision={i}') for i in (7,8))
+        self.assertTrue(locked['policy']['exterior_locked'])
+        self.assertTrue(updated['policy']['exterior_locked'])
+        self.assertEqual(exterior_signature(locked['model']),exterior_signature(updated['model']))
+        anchored=self.evidence(route,7)
+        current=self.evidence(route,8)
+        self.assertTrue(anchored['shared_slice_pairs'])
+        self.assertEqual(anchored['shared_slice_pairs'],current['shared_slice_pairs'])
+        self.assertEqual(anchored['facade_apertures'],current['facade_apertures'])
+        first_step=self.call(route+'/export/step?revision=7')
+        current_step=self.call(route+'/export/step?revision=8')
+        self.assertNotEqual(first_step,current_step)
+        foreign='/api/projects/'+self.upload_dxf(drawing())['id']
+        before=self.snapshot()
+        question='Compare opening exposure from revision 7 to revision 8'
+        def check():
+            result=self.call(route+'/chat/propose',{'revision':8,'instruction':question})
+            self.assertEqual((result['kind'],result['revision'],result['id'],result['committed']),
+                             ('opening_evidence',8,project['id'],False))
+            comparison=result['comparison']
+            self.assertEqual((comparison['from_revision'],comparison['to_revision'],comparison['slice_z_mm']),
+                             (7,8,1000))
+            self.assertEqual(comparison['from_slice_status'],'evaluated')
+            self.assertTrue(all(not rows for rows in comparison['facade_apertures'].values()))
+            self.assertTrue(all(not rows for rows in comparison['shared_slice_pairs'].values()))
+            self.assertIn('airflow are not verified',result['summary'])
+            self.assertNotIn('proposal_token',result)
+            self.assertNotIn('operation',result)
+            self.assertEqual(result,self.call(route+'/chat/propose',
+                {'revision':8,'instruction':'What changed in opening exposure since revision 7?'}))
+        check()
+        for line in (question+' and unlock',question.replace('8','9'),
+                     question.replace('8','7'),question.replace('7','08'),
+                     question+' from another project'):
+            self.reject(route+'/chat/propose',{'revision':8,'instruction':line},422)
+        self.reject(foreign+'/chat/propose',{'revision':1,'instruction':question},422)
+        self.reject(route+'/chat/propose',{'revision':7,'instruction':question},409)
+        self.reject(route+'/chat/apply',{'revision':8,'instruction':question,'proposal_token':'0'*64},422)
+        self.assertEqual(self.snapshot(),before)
+        self.stop(server)
+        self.launch()
+        check()
+        self.assertEqual(first_step,self.call(route+'/export/step?revision=7'))
+        self.assertEqual(current_step,self.call(route+'/export/step?revision=8'))
         self.assertEqual(self.snapshot(),before)
 
     def test_slice_boundary_abstention_and_same_facade_exclusion(self):
@@ -158,6 +224,17 @@ class OpeningEvidence(unittest.TestCase):
         self.assertEqual(evidence['slice_status'],'coincident_partition_top')
         self.assertEqual(evidence['shared_slice_pairs'],[])
         self.reject(route+'/section?axis=z&coordinate_mm=1000',None,422)
+        context=dict(self.call(route+'/context')['design_context'],occupants=6)
+        self.call(route+'/context',{'revision':1,'context':context})
+        before=self.snapshot()
+        answer=self.call(route+'/chat/propose',{'revision':2,
+            'instruction':'Compare opening exposure from revision 1 to revision 2'})
+        delta=answer['comparison']
+        self.assertIsNone(delta['shared_slice_pairs'])
+        self.assertIsNone(delta['open_court_exposures'])
+        self.assertIn('Connection changes not assessed',answer['summary'])
+        self.assertFalse(any(delta['facade_apertures'].values()))
+        self.assertEqual(self.snapshot(),before)
         brief=('Rectangular shell 8000 mm by 6000 mm; walls 200 mm thick and 3000 mm high; '
                'slab 180 mm thick; Window W01 on south wall, center 1500 mm, width 900 mm, '
                'height 900 mm, sill 700 mm; Window W02 on south wall, center 5000 mm, width 950 mm, '

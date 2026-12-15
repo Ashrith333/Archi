@@ -3,7 +3,7 @@ from collections import deque
 from itertools import combinations
 import re
 
-from model import is_courtyard, validate
+from model import InputError, is_courtyard, validate
 from partition import partition_footprint
 
 Z_MM=1000
@@ -23,6 +23,79 @@ _REQUEST=re.compile(
 def recognizes(text):
     return isinstance(text,str) and len(text)<=100 and _REQUEST.fullmatch(text.strip()) is not None
 
+
+_TARGET = r"(?:opening[ \t]+(?:exposure|evidence)|cross[- ]?flow[ \t]+potential)"
+_REV = r"([1-9][0-9]{0,10})"
+_COMPARE = re.compile(
+    rf"compare[ \t]+(?:the[ \t]+)?{_TARGET}[ \t]+from[ \t]+revision[ \t]+{_REV}"
+    rf"[ \t]+to[ \t]+revision[ \t]+{_REV}[?.!]?",re.I|re.ASCII)
+_SINCE = re.compile(
+    rf"what[ \t]+changed[ \t]+in[ \t]+(?:the[ \t]+)?{_TARGET}"
+    rf"[ \t]+since[ \t]+revision[ \t]+{_REV}[?.!]?",re.I|re.ASCII)
+_STEM = re.compile(
+    rf"(?:compare[ \t]+(?:the[ \t]+)?|what[ \t]+changed[ \t]+in[ \t]+(?:the[ \t]+)?){_TARGET}\b",
+    re.I|re.ASCII)
+
+
+def comparison_request(instruction,latest):
+    text=instruction.strip(" \t")
+    if m:=_COMPARE.fullmatch(text):
+        before,after=map(int,m.groups())
+    elif m:=_SINCE.fullmatch(text):
+        before,after=int(m[1]),latest
+    elif _STEM.match(text):
+        raise InputError("Use “Compare opening exposure from revision 2 to revision 5”.")
+    else:
+        return None
+    if not 1<=before<after<=latest:
+        raise InputError("Choose two distinct saved revisions in increasing order, no later than the latest revision.")
+    return before,after
+
+
+def _changes(older,newer,key):
+    first,second=({key(row):row for row in rows} for rows in (older,newer))
+    removed=[first[k] for k in sorted(first.keys()-second.keys())]
+    added=[second[k] for k in sorted(second.keys()-first.keys())]
+    changed=[{"from":first[k],"to":second[k]} for k in sorted(first.keys()&second.keys()) if first[k]!=second[k]]
+    return {"added":added,"removed":removed,"changed":changed}
+
+
+def compare(pid,latest,first,second):
+    """Compare two independent archived endpoints, never inferred change in air exchange."""
+    a,b=(report(pid,item["revision"],item["model"]) for item in (first,second))
+    facade=_changes(a["facade_apertures"],b["facade_apertures"],lambda row:row["id"])
+    assessed=a["slice_status"]==b["slice_status"]=="evaluated"
+    pairs=(_changes(a["shared_slice_pairs"],b["shared_slice_pairs"],lambda row:tuple(row["openings"]))
+           if assessed else None)
+    courts=(_changes(a["open_court_exposures"],b["open_court_exposures"],
+                     lambda row:(row["room_id"],row["walk_id"],row["via"])) if assessed else None)
+    def marks(change,key):
+        groups=[]
+        for tag,rows in change.items():
+            values=[key(row["to"] if tag=="changed" else row) for row in rows[:3]]
+            if values:
+                rest=f" +{len(rows)-3} more" if len(rows)>3 else ""
+                groups.append(f"{tag}: "+", ".join(values)+rest)
+        return "; ".join(groups)+("." if groups else "")
+
+    def label(mark):
+        return "Entrance" if mark=="portal_entry" else mark
+    summary=f"Revision {a['revision']} to {b['revision']}. Modeled façade apertures: "
+    summary+=marks(facade,lambda row:label(row["id"])) or "unchanged."
+    if assessed:
+        summary+=f" Unfilled pairs connected at {Z_MM:,} mm: "
+        summary+=marks(pairs,lambda row:" ↔ ".join(map(label,row["openings"]))) or "unchanged."
+        if any(courts.values()):
+            summary+=" Separate modeled open-court exposures: "+marks(courts,lambda row:row["room_name"])
+    else:
+        summary+=f" Connection changes not assessed: the {Z_MM:,} mm slice was unevaluable at one or both endpoints."
+    summary+=" Real operability and airflow are not verified."
+    # Reuse the supported read-only opening-evidence chat rendering.
+    return {"kind":"opening_evidence","id":pid,"revision":latest,"committed":False,"summary":summary,
+            "comparison":{"from_revision":a["revision"],"to_revision":b["revision"],"slice_z_mm":Z_MM,
+                          "from_slice_status":a["slice_status"],"to_slice_status":b["slice_status"],
+                          "facade_apertures":facade,"shared_slice_pairs":pairs,"open_court_exposures":courts},
+            "limitations":list(LIMITATIONS)}
 
 def _under(bottom,top):
     return bottom+EPS<Z_MM<top-EPS
