@@ -43,6 +43,7 @@ class Offline(unittest.TestCase):
             for name in ("mesh.json", "model.glb", "revision.json"):
                 (folder/name).write_bytes((name+str(i)).encode())
         # Deliberately not real CAD files. Exercise the file protocol alone.
+        self.real_validate = wc._validate
         stub = patch.object(wc, "_validate")
         self.validator = stub.start()
         self.addCleanup(stub.stop)
@@ -73,6 +74,64 @@ class Offline(unittest.TestCase):
         (self.dest/PID/"current").write_bytes(b"8")
         self.assertEqual(before,snapshot(self.source))
         self.assertRaises(ValueError,self.run_copy,dry["confirm"])
+
+    def tail_fixture(self, n):
+        from shutil import copytree
+        from unittest.mock import Mock
+        import v4_door_pair as door
+        tags=list(wc._TYPES)+[door.OFFSET, door.RECENTER, "design_context_update"]*3
+        tags[n-1]="design_context_update"
+        for i in range(8,n+1):
+            copytree(self.project/"revision-7",self.project/f"revision-{i}")
+        (self.project/"current").write_text(str(n))
+        def manifest(fd,pid,i,*,include_provenance):
+            self.assertTrue(include_provenance)
+            return dict(model={},policy=dict(exterior_locked=True),operation=dict(type=tags[i-1]),
+                        source=dict(dxf=dict(profile="ARCHI ENVELOPE V4"))),None
+        replay=Mock()
+        # Mock the native reader boundary only. Exercise real _validate dispatch,
+        # tag policy, private file reads, leases and copying through the Brief head.
+        self.enterContext(patch.dict(sys.modules,{
+            "project_library":SimpleNamespace(_manifest=manifest,_door_tail=replay),
+            "project_names":SimpleNamespace(_read=lambda *a: (None,1)),
+        }))
+        self.enterContext(patch.object(wc,"_assets"))
+        self.validator.side_effect=self.real_validate
+        return tags,replay
+
+    def test_tail_full_replay_through_final_brief(self):
+        _,replay=self.tail_fixture(15)
+        before=snapshot(self.source)
+        dry=self.run_copy()
+        self.assertEqual(dry["files"],62)
+        result=self.run_copy(dry["confirm"])
+        self.assertEqual(result["revision"],15)
+        self.assertEqual(snapshot(self.source),before)
+        self.assertEqual(replay.call_count,6)
+        for call in replay.call_args_list:
+            self.assertEqual(call.args[1:],(PID,15))
+        self.assertEqual(len(snapshot(self.dest/PID)),62)
+
+    def test_tail_reject_unsupported_ancestor_and_refused_replay(self):
+        tags,replay=self.tail_fixture(12)
+        for tag in ("partition_doorway_move","restore","rules_update","unknown","v4_door_center"):
+            tags[8]=tag
+            self.assertRaises(ValueError,self.run_copy)
+        tags[8]="v4_door_offset"
+        replay.side_effect=ValueError("bad parent digest")
+        self.assertRaisesRegex(ValueError,"bad parent digest",self.run_copy)
+        self.assertFalse(self.dest.exists())
+
+    def test_tail_limit_and_changed_early_revision(self):
+        tags,replay=self.tail_fixture(16)
+        self.assertRaises(ValueError,self.run_copy)
+        replay.assert_not_called()
+        (self.project/"revision-16").rename(self.base/"excluded")
+        (self.project/"current").write_text("15")
+        key=self.run_copy()["confirm"]
+        (self.project/"revision-8"/"mesh.json").write_bytes(b"changed")
+        self.assertRaisesRegex(ValueError,"saved bytes changed",self.run_copy,key)
+        self.assertFalse(self.dest.exists())
 
     def test_cli_dry_run(self):
         args=["--data",str(self.source),"--project",PID,"--new-data",str(self.dest)]

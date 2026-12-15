@@ -1,10 +1,9 @@
 # Editing a locked two-divider working copy
 
-Use this checkout on a fresh, separate V19 working copy. Keep the pre-upgrade data
+Use this checkout on a fresh, separate working copy. Keep the pre-upgrade data
 and its matching reader untouched. Do not downgrade after a new doorway save;
-older readers do not understand these operations and may hide history. The V18
-offline copy tool is still limited to its documented sequence ending at R7.
-It cannot copy this later history. No automatic migration or recovery is implied.
+older readers do not understand these operations and may hide history. The [offline copy tool](project-history.md) in this checkout checks the full
+sequence through R15, including a final Brief. The V18 tool stops at R7. No automatic migration or recovery is implied.
 
 After the two-door move at R6 and one centered doorway at R7, continue in
 the same project's chat. On the synthetic P26/P27 example, try:

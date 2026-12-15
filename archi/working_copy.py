@@ -105,12 +105,22 @@ def _validate(folder, pid, n, named):
     import project_library as lib
     import project_names
     import v4_chain
-    v4_chain.verified_prefix(folder, pid, min(n, 4))
+    if n > 7:
+        # Replay through the last row even for a Brief head. The generic
+        # context reader alone would allow mixed and restored histories.
+        lib._door_tail(folder, pid, n)
+    else:
+        v4_chain.verified_prefix(folder, pid, min(n, 4))
     if named:
         _need(project_names._read(folder, pid)[1] is not None, "Invalid display name.")
     for i in range(1, n + 1):
         row, _ = lib._manifest(folder, pid, i, include_provenance=True)
-        _need(row["operation"]["type"] == _TYPES[i-1] and row["policy"]["exterior_locked"] is True
+        if i > 7:
+            from v4_door_pair import check_tail_tag
+            check_tail_tag(i, row["operation"]["type"])
+        else:
+            _need(row["operation"]["type"] == _TYPES[i-1], "Unsupported V4 sequence.")
+        _need(row["policy"]["exterior_locked"] is True
               and row["source"]["dxf"]["profile"] == "ARCHI ENVELOPE V4",
               "Expected a locked V4 import and its supported edit sequence.")
         with _folder("revision-" + str(i), folder) as rev:
@@ -145,7 +155,7 @@ def _inventory(root, pid, stage=None):
         return data
     with _folder(root) as store, _folder(pid, store) as folder:
         pointer = record(folder, "current", 16)
-        _need(re.fullmatch(rb"[1-7]\n?", pointer), "Only ordinary V4 revisions 1 to 7 are supported.")
+        _need(re.fullmatch(rb"(?:[1-9]|1[0-5])\n?", pointer), "Only the locked V4 sequence through revision 15 is supported.")
         n = int(pointer)
         revisions = ["revision-" + str(i) for i in range(1, n + 1)]
         entries = _entries(folder, {"current", *revisions}, optional=(_NAME,))

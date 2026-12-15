@@ -13,7 +13,7 @@ def snapshot(root):
                                   p.stat().st_ino) for p in root.rglob("*") if p.is_file()}
 
 
-def run(out):
+def run(out, *, tail=False):
     out.mkdir(mode=0o700)
     source, branch = out/"source", out/"branch"
     source.mkdir(mode=0o700)
@@ -57,34 +57,45 @@ def run(out):
         at="/api/projects/"+pid
         for n,text in enumerate((*DOORS,MOVE,PAIR),1):
             edit(req,n,text)
-        title=req(at+"/display-name",dict(revision=6,version=None,name="Synthetic V4 copy"))
+        if tail:
+            edit(req,6,CENTER)
+            context=dict(req(at+"/context")["design_context"],occupants=8)
+            assert req(at+"/context",dict(revision=7,context=context),201)["revision"]==8
+            for j,text in enumerate(("Move D65 10 cm west","Move D66 75 mm north",
+                                     "Move it another 5 cm south","Center D66"),8):
+                edit(req,j,text)
+        n=12 if tail else 6
+        title=req(at+"/display-name",dict(revision=n,version=None,name="Synthetic V4 copy"))
         check(source,branch,refused=True)
-        originals=[req(at+f"?revision={i}")["model"] for i in range(1,7)]
-        steps=[req(at+f"/export/step?revision={i}") for i in range(1,7)]
+        originals=[req(at+f"?revision={i}")["model"] for i in range(1,n+1)]
+        steps=[req(at+f"/export/step?revision={i}") for i in range(1,n+1)]
     frozen=snapshot(source)
-    r6=clone(source,branch,6)
+    first=clone(source,branch,n)
     with server(branch) as req:
-        assert req(at)["revision"]==6
+        assert req(at)["revision"]==n
         assert req("/api/projects")["projects"][0]["display_name"]==title["display_name"]
-        for i in range(1,7):
+        for i in range(1,n+1):
             assert req(at+f"?revision={i}")["model"]==originals[i-1]
             assert req(at+f"/export/step?revision={i}")==steps[i-1]
-        saved=edit(req,6,CENTER)
-        assert saved["operation"]["type"]=="v4_door_center"
+        saved=edit(req,n,"Move D65 50 mm east" if tail else CENTER)
+        assert saved["operation"]["type"]==("v4_door_offset" if tail else "v4_door_center")
+        if tail:
+            assert saved["model"]["partitions"][0]["doorway"]["center"]==3705
+            assert saved["design_context"]==context
     assert snapshot(source)==frozen
     second=out/"second"
-    r7=clone(branch,second,7)
+    next_hash=clone(branch,second,n+1)
     with server(second) as req:
-        assert req(at)["revision"]==7 and req(at)["model"]==saved["model"]
+        assert req(at)["revision"]==n+1 and req(at)["model"]==saved["model"]
         history=req(at+"/history")
-        assert history["complete"] and [x["revision"] for x in history["revisions"]]==list(range(7,0,-1))
-        for i in range(1,7):
+        assert history["complete"] and [x["revision"] for x in history["revisions"]]==list(range(n+1,0,-1))
+        for i in range(1,n+1):
             assert req(at+f"/export/step?revision={i}")==steps[i-1]
     assert snapshot(source)==frozen
-    print(json.dumps(dict(source_unchanged=True, r6_sha256=r6, r7_sha256=r7, pinned_steps=6)))
+    print(json.dumps({"source_unchanged":True, f"r{n}_sha256":first, f"r{n+1}_sha256":next_hash, "pinned_steps":n}))
 
 
 if __name__=="__main__":
-    if not __debug__ or len(sys.argv)!=2:
-        raise SystemExit("python -B tests/working_copy_acceptance.py NEW_OUTPUT_FOLDER")
-    run(Path(sys.argv[1]).resolve())
+    if not __debug__ or not (len(sys.argv)==2 or (len(sys.argv)==3 and sys.argv[2]=="--tail")):
+        raise SystemExit("python -B tests/working_copy_acceptance.py NEW_OUTPUT_FOLDER [--tail]")
+    run(Path(sys.argv[1]).resolve(),tail=len(sys.argv)==3)

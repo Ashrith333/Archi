@@ -70,7 +70,12 @@ python archi/app.py --host 127.0.0.1 --port 8765 --data "$NEW"
 
 Supported sequence: locked Envelope V4 import at R1, up to three ordinary
 doorway moves at R2–R4, then optionally the R5 spanning shift, R6 pair and R7
-midpoint. Stop at any supported revision. No intervening changes, experimental
+midpoint. This reader also accepts R8–R15 only for the verified
+[reviewed doorway sequence](v4-follow-ups.md), including Brief changes.
+A direct tool move, rules change, restore or other unsupported step anywhere
+in that tail disqualifies the copy, even if the latest edit is a Brief.
+R15 can be copied but has no reviewed doorway moves left. Do not use the
+older R1–R7 copy tool or reader for the new tail. No experimental
 or composite stores, incomplete history, additional project files, links or
 unrecognized formats. Size limit: 128 MiB total, per revision 32 MiB STEP,
 8 MiB GLB, 4 MiB mesh, 256 KiB manifest. Other projects and root-level files
