@@ -63,8 +63,16 @@ geometry. The DXF uses millimetres at 1:1 in model space: CAD X is model X
 polylines on separate material layers. The overall span, wall height and
 slab thickness are native editable linear CAD dimensions, not flattened
 text. They describe the exported snapshot and do not auto-update when you
-move outlines in another application. This is not a DWG or a profile for
-rebuilding the 3D project.
+move outlines in another application. The **A302** paper layout opens as
+a landscape A3 page: plot the layout at 1:1 (not fit to paper) for a 1:50
+section through its locked viewport. A 50 mm paper calibration bar and
+the saved revision are printed on the page. Model-space annotations
+remain editable and are hidden only through the plot viewport; paper
+annotations are static and should be reviewed after any external changes.
+The output is reopened and checked for its plotting settings, geometry
+registration and scale. Print settings still depend on the receiving CAD
+application and device. This is not a DWG or a profile for rebuilding the
+3D project.
 
 ```text
 GET /api/projects/{id}/export/dxf-section?revision=2

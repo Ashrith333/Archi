@@ -48,6 +48,50 @@ class RepeatedDoors(unittest.TestCase):
                     self.assertRaises(InputError,door.replay,row,row)
                 self.assertEqual(row["revision"],h["revision"]+2)
 
+    def test_described_host_matches_mark_and_canonical_replay(self):
+        h=brief(seven())
+        lines=(
+            ("Could you move the door on the longer divider 5 cm west?", "Move D65 50 mm west"),
+            ("Please shift the doorway in partition P27 by 75 mm to the north.", "Move D66 75 mm north"),
+            ("Move the door on the north-south divider 0.05 m south", "Move D66 50 mm south"),
+            ("Move the door on the spanning partition 3 cm east", "Move D65 30 mm east"),
+        )
+        for natural,exact in lines:
+            with self.subTest(natural=natural):
+                before=door.packed(h)
+                proposal=door.continue_request(h,natural)
+                self.assertEqual(proposal,door.continue_request(h,exact))
+                self.assertEqual(door.packed(h),before)
+                h=advance(h,proposal)
+
+    def test_described_host_refuses_ambiguous_or_unsafe_edits(self):
+        h=seven()
+        lines=("Move the door on the divider 5 cm west",
+               "Move both doors on the longer divider 5 cm west",
+               "Move the door on the longer divider 5 cm left",
+               "Move the door on the longer divider 5 cm north",
+               "Move the door on the shorter divider 0.5 mm north",
+               "Move the door on divider P99 50 mm east",
+               "Move the door on the longer divider 5 cm west and unlock",
+               "Move the door on the longer divider 5 cm west\n",
+               "Move the door on the longer divider 5 mm west, then D66 north",
+               "Move the door on the longer divider 0 mm west")
+        before=door.packed(h)
+        for line in lines:
+            with self.subTest(line=line):
+                self.assertRaises(InputError,door.continue_request,h,line)
+        for unsafe in (dict(policy={"exterior_locked":False}),dict(revision=16),
+                       dict(operation={"type":"restore"})):
+            self.assertRaises(InputError,door.continue_request,dict(h,**unsafe),
+                              "Move the door on the longer divider 50 mm west")
+        tie=deepcopy(h)
+        tie["model"]["depth"]=12110.
+        tie["model"]["partitions"][1]["end"]=11910.
+        for selector in ("longer","shorter"):
+            with self.assertRaisesRegex(InputError,"Name one interior door"):
+                door.continue_request(tie,f"Move the door on the {selector} divider 5 cm west")
+        self.assertEqual(door.packed(h),before)
+
     def test_recenter_and_latest_only(self):
         h=brief(seven())
         h=advance(h,door.continue_request(h,"Move D66 100 mm north."))

@@ -138,6 +138,21 @@ _CENTER_PATTERNS=tuple(re.compile(_POLITE+expr+r"[.?]?",FLAGS) for expr in (
 ))
 
 
+_HOST_OFFSET=re.compile(
+    _POLITE+r"(?:move|shift) "+_DOOR+r" (?:on|in) "+_HOST+
+    rf" +(?:by +)?([0-9]{{1,5}}(?:\.[0-9]{{1,3}})?) *(mm|cm|m) +"
+    r"(?:to the +)?(east|west|north|south)[.?]?",FLAGS)
+
+
+def host_offset_request(text):
+    """Recognize one described host and an exact displacement, never a partial command."""
+    if type(text) is str and len(text)<=200 and text.isascii() and text.isprintable():
+        if match:=_HOST_OFFSET.fullmatch(text.strip()):
+            mark,description,value,unit,direction=match.groups()
+            return (mark or description).lower(),value,unit,direction
+    return None
+
+
 def center_request(text):
     """One complete command. Never infer from selection or previous clause order."""
     if type(text) is str and len(text)<=200 and text.isascii() and text.isprintable():
@@ -192,6 +207,12 @@ def continue_request(prior,line):
     if target:=center_request(line):
         return followup(prior,target)
     require(type(line) is str and line.isascii() and line.isprintable(),"Use a single-line doorway move.")
+    if described:=host_offset_request(line):
+        target,value,unit,direction=described
+        axis,delta=_mm(value,unit,direction)
+        part=_selected_part(_parts(prior["model"]),target)
+        require(part["axis"]==axis,"Move the doorway along the named divider, not across it.")
+        return followup(prior,part["doorway"]["id"].lower(),delta)
     mark,delta,part=parse_chat_move(line,prior["model"],prior["operation"])
     require(part is not None and delta.is_integer(),"Name one interior doorway and move it by whole millimetres.")
     return followup(prior,mark.lower(),int(delta))
@@ -211,8 +232,8 @@ def followup(head, target, delta=None):
     return _single(head,target,RECENTER if delta is None else OFFSET,delta)
 
 
-def _single(head,target,kind,delta=None):
-    main,branch=parts=_parts(head["model"])
+def _selected_part(parts,target):
+    main,branch=parts
     def matches(p):
         length=p["end"]-p["start"]
         other=branch if p is main else main
@@ -222,7 +243,12 @@ def _single(head,target,kind,delta=None):
                           "east-west" if p["axis"]=="x" else "north-south")
     choices=[p for p in parts if matches(p)]
     require(len(choices)==1,"Name one interior door or partition, for example Center D65.")
-    p=choices[0]
+    return choices[0]
+
+
+def _single(head,target,kind,delta=None):
+    main,branch=parts=_parts(head["model"])
+    p=_selected_part(parts,target)
     door=p["doorway"]
     start=door["center"]
     stop=(p["start"]+p["end"])/2 if delta is None else float(start+delta)

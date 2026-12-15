@@ -1530,6 +1530,11 @@ class Handler(BaseHTTPRequestHandler):
             def from_midpoint():
                 return v4_door_pair.anchored(head,lambda revision:
                     read_project_revision(self.server.data,pid,revision,include_provenance=True))
+            if v4_door_pair.host_offset_request(instruction):
+                if n<7 or not from_midpoint():
+                    raise InputError("Moving a doorway by divider name requires the saved locked R7 doorway midpoint.")
+                self.move_pair(pid,project,body,apply)
+                return
             if v4_door_pair.requested(instruction) or v4_door_pair.center_request(instruction):
                 if n>=7 and not from_midpoint():
                     raise InputError("This project does not have the saved locked R7 doorway midpoint.")

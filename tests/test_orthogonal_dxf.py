@@ -3,6 +3,8 @@ import io
 import unittest
 from urllib.error import HTTPError
 
+from ezdxf.lldxf.const import VSF_VIEWPORT_ZOOM_LOCKING
+
 import ezdxf
 import fitz
 from test_courtyard_workflow import CASES
@@ -38,6 +40,7 @@ class SectionDxf(unittest.TestCase):
         self.assertFalse(decoded.audit().errors)
         self.assertEqual(decoded.units,ezdxf.units.MM)
         self.assertEqual(decoded.header['$DIMASSOC'],1)
+        self.sheet(decoded,revision,length=length,height=height,slab=slab)
         msp=decoded.modelspace()
         self.assertEqual(set(e.dxftype() for e in msp),{'LWPOLYLINE','DIMENSION','TEXT'})
         contours={}
@@ -64,6 +67,43 @@ class SectionDxf(unittest.TestCase):
         self.assertIn(f'A302 EAST-WEST SECTION | SAVED REVISION {revision}',notes)
         self.assertTrue(any('CAD Y = MODEL Z' in n for n in notes))
         return contours,notes
+
+    def sheet(self,doc,revision,*,length,height,slab):
+        self.assertEqual(doc.header['$TILEMODE'],0)
+        self.assertEqual(doc.layouts.active_layout().name,'A302')
+        layout=doc.layout('A302')
+        plot=layout.dxf_layout.dxf
+        self.assertEqual((plot.paper_width,plot.paper_height,plot.plot_paper_units,
+                          plot.plot_rotation,plot.scale_numerator,plot.scale_denominator),
+                         (420,297,1,0,1,1))
+        view,=(v for v in layout.query('VIEWPORT') if v.dxf.id!=1)
+        self.assertTrue(view.dxf.flags&VSF_VIEWPORT_ZOOM_LOCKING)
+        self.assertEqual(set(view.frozen_layers),{'ARCHI_A302_NOTES','ARCHI_A302_DIMENSIONS'})
+        self.assertFalse(doc.layers.get(view.dxf.layer).dxf.plot)
+        self.assertAlmostEqual(view.dxf.view_height/view.dxf.height,50)
+        # Compute the plotted world origin independently from DXF's top
+        # viewport registration; match the vector A302's 125/250 pt origin.
+        self.assertEqual(tuple(view.dxf.view_direction_vector),(0,0,1))
+        self.assertEqual(tuple(view.dxf.view_target_point),(0,0,0))
+        self.assertEqual(view.dxf.view_twist_angle,0)
+        mx,my,mz=view.dxf.view_center_point
+        self.assertEqual(mz,0)
+        px,py,_=view.dxf.center
+        self.assertAlmostEqual(px-mx/50,125*25.4/72)
+        self.assertAlmostEqual(py-my/50,250*25.4/72)
+        self.assertAlmostEqual(px+view.dxf.width/2,125*25.4/72+length/50+2)
+        self.assertAlmostEqual(py+view.dxf.height/2,250*25.4/72+height/50+2)
+        self.assertAlmostEqual(py-view.dxf.height/2,250*25.4/72-slab/50-2)
+        marks={e.dxf.text for e in layout.query('TEXT')}
+        self.assertIn(f'ARCHI / REV {revision} / A3 / 1:50 at 100%',marks)
+        self.assertIn(f'{length:g} mm E-W',marks)
+        self.assertTrue(any(
+            tuple(e.dxf.start)==(340,23,0) and tuple(e.dxf.end)==(390,23,0)
+            for e in layout.query('LINE')))
+        # No presentation geometry duplicates the actual editable cut.
+        border,=layout.query('LWPOLYLINE')
+        self.assertEqual({tuple(p) for p in border.get_points('xy')},
+                         {(10,10),(410,10),(410,287),(10,287)})
 
     def legacy_profiles(self,route):
         fmt=route+'/export/'
@@ -100,6 +140,7 @@ class SectionDxf(unittest.TestCase):
         doc.write(edited)
         reread=ezdxf.read(io.StringIO(edited.getvalue()))
         self.assertFalse(reread.audit().errors)
+        self.sheet(reread,1,length=8000,height=3000,slab=180)
         dims=list(reread.modelspace().query('DIMENSION'))
         self.assertEqual([e.get_measurement() for e in dims],[8125.,3000.,180.])
         self.assertTrue(any('8125' in v.text for v in dims[0].virtual_entities() if v.dxftype()=='MTEXT'))
