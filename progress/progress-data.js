@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-16T18:32:44.601Z","title":"Midnight check: structural grid review started","detail":"No new product release. The five-storey synthetic export was verified; the next task is to compare shared structural controls across the real drawing panels."},
     {"at":"2026-12-16T18:22:56Z","title":"Rhino export evidence review published","detail":"Passed 424 native tests and 59 JavaScript tests. The CLI verifies actual native presentation materials; architectural geometry checks remain open."},
     {at:"2026-12-16T18:02:39Z",title:"Architectural review: regression running",detail:"Targeted checks passed for reading materials from a native export. The broader regression was started; not shipped."},
     {at:"2026-12-16T18:00:30Z",title:"Multi-storey review: approval flow verified",detail:"Reviewed dimension selection passed desktop and touch in a private trial. Export is still disabled."},

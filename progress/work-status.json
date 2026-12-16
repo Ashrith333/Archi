@@ -1,14 +1,14 @@
 {
-  "updatedAt": "2026-12-16T18:28:33Z",
+  "updatedAt": "2026-12-16T18:32:44.601Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
-      "status": "blocked",
-      "updatedAt": "2026-12-16T18:28:33Z",
-      "task": "Five-storey preview verified on a synthetic fixture; actual drawing export remains blocked.",
-      "scope": "Dimension review and storey geometry; no private drawing files published.",
+      "status": "coding",
+      "updatedAt": "2026-12-16T18:32:44.601Z",
+      "task": "Bind structural control points across three drawing panels.",
+      "scope": "Private review; measure plotted grid consistency and preserve separate written dimension evidence.",
       "evidence": "2 desktop/touch synthetic paths, 2 prior local HTTP tests, 2 private drawing review browser paths, and 2 API negative groups passed. Native readback preserved five slab footprints, elevations, and the first-floor-only void. No real building export.",
-      "next": "Verify the real drawing coordinates and the controlling dimensions before generating geometry."
+      "next": "Confirm structural control residuals and list decisions needed before real geometry can be modeled."
     },
     {
       "title": "Architectural completeness",
