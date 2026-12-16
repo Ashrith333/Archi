@@ -1,18 +1,19 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "a2447487c24438fe33798cc5f0ab7ac8159af365",
+  main: "af002772233255b1b64ee84d63d4bb817d83b9c4",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-16T18:22:56Z","title":"Rhino export evidence review published","detail":"Passed 424 native tests and 59 JavaScript tests. The CLI verifies actual native presentation materials; architectural geometry checks remain open."},
     {at:"2026-12-16T18:02:39Z",title:"Architectural review: regression running",detail:"Targeted checks passed for reading materials from a native export. The broader regression was started; not shipped."},
     {at:"2026-12-16T18:00:30Z",title:"Multi-storey review: approval flow verified",detail:"Reviewed dimension selection passed desktop and touch in a private trial. Export is still disabled."},
     {at:"2026-12-16T17:58:00Z",title:"GitHub checkpoint checked",detail:"Searchable Contents remained the latest published code. No parity threshold changed."}
   ],
   lanes: [
     {priority:"P0",stage:"In validation",title:"Multi-storey drawing intake",now:"Dimension review is proven privately; editable export on real plans is not.",gate:"One real dimensioned plan and an unseen second example produce correctly scaled editable levels, stable geometry, and a reopened IFC export."},
-    {priority:"P0",stage:"Candidate",title:"Architectural completeness",now:"Native material readback is in testing. Rail, balcony, and lift evidence remains unresolved.",gate:"Test missing and partial elements, show review warnings, and recheck native materials and layers from the reopened export."},
+    {priority:"P0",stage:"Partial release",title:"Architectural completeness",now:"The shipped local CLI verifies native Rhino material bindings. Rail, balcony, and lift geometry remain unresolved.",gate:"Test missing and partial elements, show review warnings, and recheck native materials and layers from the reopened export."},
     {priority:"P1",stage:"Shipped in scope",title:"Contents and view coverage",now:"Search opens supported saved views and sheets. It does not create additional views.",gate:"Verify revision-linked floor plans, sections, elevations, and cutaways for a representative multi-storey model."},
-    {priority:"P1",stage:"Pending benchmark",title:"Exterior LiDAR and scan-to-BIM",now:"Industrial scan-to-BIM is unverified; exterior inspection and editable reconstruction are separate tests.",gate:"Use a real scan with independent measurements, show scan evidence for each claim, leave occlusion unresolved, and validate an editable result."},
+    {priority:"P1",stage:"Pending benchmark",title:"Exterior LiDAR and scan-to-BIM",now:"Industrial scan-to-BIM is unverified. CADground’s roof is a textured mesh for inspection; a separate true LiDAR fixture is needed for labeling and reconstruction.",gate:"Use a real scan with independent measurements, show scan evidence for each claim, leave occlusion unresolved, and validate an editable result."},
     {priority:"P1",stage:"Pending integration",title:"Revit handoff",now:"Scoped IFC interchange is available. Native Revit family and template control is not shipped.",gate:"A Revit user opens a native model, changes a mapped family type, and sees the change in a plan and schedule."},
     {priority:"P2",stage:"Backlog",title:"Broader product coverage",now:"Other CAD formats, styled rendering, shared workspaces, and production administration are unshipped.",gate:"Use separate acceptance tests per format, render workflow, sharing role, and production control; no bundled credit."}
   ],
@@ -40,6 +41,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"sha":"af002772233255b1b64ee84d63d4bb817d83b9c4","at":"2026-12-16T18:22:56Z","title":"Rhino export evidence review","detail":"The local reviewer reopens the exact supplied Rhino export to verify named material bindings. Unresolved design checks stay visible; no parity-score change."},
     {sha:"a2447487c24438fe33798cc5f0ab7ac8159af365",at:"2026-12-16T12:45:42Z",title:"Searchable Contents beside Layers",detail:"Opens existing saved model views and sheets. Desktop and touch verified; 423 native and 59 JavaScript tests passed. No score change."},
     {sha:"81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",at:"2026-12-16T07:38:45Z",title:"Named Rhino presentation materials",detail:"Native readback validates layer-bound materials and transparency on supported exports. Existing Rhino group remains a scoped match."},
     {sha:"0a894f0aacdda8447ea008206581f5a79882ea79",at:"2026-12-16T05:46:11Z",title:"Guided drawing evidence review",detail:"Read-only checks for annotated plan geometry and conflicting dimensions; does not generate BIM from the annotated image."},
