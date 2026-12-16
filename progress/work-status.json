@@ -1,14 +1,14 @@
 {
-  "updatedAt": "2026-12-16T18:32:44.601Z",
+  "updatedAt": "2026-12-16T18:34:05.519Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
-      "status": "coding",
-      "updatedAt": "2026-12-16T18:32:44.601Z",
-      "task": "Bind structural control points across three drawing panels.",
+      "status": "blocked",
+      "updatedAt": "2026-12-16T18:34:05.519Z",
+      "task": "Structural grid review verified; actual geometry is not authorized.",
       "scope": "Private review; measure plotted grid consistency and preserve separate written dimension evidence.",
-      "evidence": "2 desktop/touch synthetic paths, 2 prior local HTTP tests, 2 private drawing review browser paths, and 2 API negative groups passed. Native readback preserved five slab footprints, elevations, and the first-floor-only void. No real building export.",
-      "next": "Confirm structural control residuals and list decisions needed before real geometry can be modeled."
+      "evidence": "12 structural reference marks matched across each of three panels. Desktop and touch review and two negative API groups passed. Plotted centre offsets are not structural tolerances. No real CAD was saved.",
+      "next": "Confirm which written dimensions control the footprint and independently verify the structural grid. A footprint approval does not approve columns."
     },
     {
       "title": "Architectural completeness",
