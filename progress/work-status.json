@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T20:31:57.361Z",
+  "updatedAt": "2026-12-16T21:29:29.407Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -12,12 +12,12 @@
     },
     {
       "title": "Architectural completeness",
-      "status": "queued",
-      "updatedAt": "2026-12-16T20:31:57.361Z",
-      "task": "Integrate the tested IFC doorway evidence prototype.",
+      "status": "coding",
+      "updatedAt": "2026-12-16T21:29:29.407Z",
+      "task": "Integrating IFC doorway checks in the inspection screen.",
       "scope": "One existing hosted-opening profile; not a building-wide accessibility or safety finding.",
-      "evidence": "Four local HTTP cases passed: clear opening, off-host opening, physical obstruction, and unsupported geometry. Native solid intersection confirmed the first three. No code released.",
-      "next": "Integrate on an isolated branch, then rerun existing import/export checks and test the result through the app."
+      "evidence": "Four native prototype cases passed. The API and review panel are being built separately; main has not changed.",
+      "next": "Verify the combined check through the inspection screen and rerun the release tests."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",

@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-16T21:29:29.407Z","title":"Doorway check integration started","detail":"Main unchanged. API and inspection panel work started in parallel. Multi-storey intake still needs independent structural dimensions."},
     {"at":"2026-12-16T20:31:57.361Z","title":"Doorway geometry prototype passed four cases","detail":"Native IFC solids confirmed a clear opening, a misplaced opening, and a physical obstruction. Unsupported geometry stayed unresolved. This was a prototype; product main is unchanged."},
     {"at":"2026-12-16T20:29:13.307Z","title":"02:00 IST check: doorway geometry review started","detail":"No new product release. Export warnings are verified live. Next, test whether a supported doorway can be independently checked in a reopened model, not just listed as unresolved."},
     {"at":"2026-12-16T19:49:35Z","title":"Export review warnings published","detail":"Desktop and touch passed. All 424 native and 59 JavaScript tests passed. The panel lists unverified details without changing downloads."},
