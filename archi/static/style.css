@@ -377,4 +377,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .raster-bim-calibration{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #raster-bim-vertical{margin:9px 0}
 #raster-bim-evidence .raster-bim-check{display:flex;align-items:flex-start;gap:8px;margin:9px 0}
+#raster-bim-evidence .raster-bim-check[hidden]{display:none}
 #raster-bim-evidence .raster-bim-check input{width:auto;flex:0 0 auto;margin:3px 0 0}

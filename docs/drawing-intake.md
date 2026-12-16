@@ -199,3 +199,11 @@ bounded PNG profile with pinned Pillow, not arbitrary image decoding or an
 ingress sandbox. Hosted uploads and public reverse proxies are not part
 of this support. Use synthetic or trusted prepared local plans for the
 first acceptance run.
+
+The **Two perpendicular interior partitions** layout is an explicit separate
+profile for binary plans with four distinct traces. The two complete wall
+footprints may not cross, overlap, or meet, even where a doorway breaks an
+ink trace. Confirm each colored gap independently. Both gap rectangles,
+the exact source digest and the reviewed dimensions are signed together
+before saving. One assumed doorway height applies to both openings; no
+height is measured from the plan. The single-partition layout is unchanged.

@@ -2191,7 +2191,8 @@ function resetRasterBimFile(){
   resetRasterBimReview();
   rasterBimInput=null;
   $("raster-bim-evidence").hidden=true;
-  $("raster-bim-confirm").checked=false;
+  $("raster-bim-confirm").checked=$("raster-bim-second").checked=false;
+  delete $("raster-bim-overlay").dataset.secondGap;
   $("raster-bim-overlay").width=1;$("raster-bim-overlay").height=1;
 }
 function rasterBimReadout(text){$("raster-bim-status").textContent=text;}
@@ -2203,26 +2204,67 @@ function rasterBimDraft(){
       throw Error("Enter the independently known width and depth and the three vertical dimensions in whole mm.");
     measurements[k]=Number(raw);
   }
+  if(rasterBimInput?.pair){
+    if(!$("raster-bim-confirm").checked||!$("raster-bim-second").checked)
+      throw Error("Confirm each highlighted doorway separately before review.");
+    return {measurements,confirmed_gaps_px:rasterBimInput.gaps};
+  }
   if(!$("raster-bim-confirm").checked)throw Error("Confirm the highlighted interior gap is one doorway first.");
   return {measurements,confirmed_hosted_doorway:true};
 }
 function rasterBimHash(x){return typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);}
-function rasterBimLayout(d){
+function rasterBimLayout(d,pairGaps=null){
   if(!d||!Number.isSafeInteger(d.width_px)||!Number.isSafeInteger(d.height_px)||
      d.width_px<30||d.height_px<30||d.width_px>1200||d.height_px>1200||d.width_px*d.height_px>900000)
     throw Error("This evidence does not match the supported image dimensions.");
   const rect=x=>Array.isArray(x)&&x.length===4&&x.every(Number.isSafeInteger)&&
     x[0]>=0&&x[1]>=0&&x[0]<x[2]&&x[1]<x[3]&&x[2]<=d.width_px&&x[3]<=d.height_px;
-  if(!rect(d.outer_px)||!rect(d.inner_px)||!Array.isArray(d.traces_px)||d.traces_px.length!==2||!d.traces_px.every(rect))
+  if(!rect(d.outer_px)||!rect(d.inner_px)||!Array.isArray(d.traces_px)||d.traces_px.length!==(pairGaps?4:2)||!d.traces_px.every(rect))
     throw Error("The pixel overlay has an invalid contour.");
+  if(pairGaps){
+    if(!Array.isArray(pairGaps)||pairGaps.length!==2||!pairGaps.every(rect))
+      throw Error("The two observed door gaps could not be verified.");
+    return pairGaps;
+  }
   const [a,b]=d.traces_px;
   const horizontal=a[1]===b[1]&&a[3]===b[3]&&a[2]<b[0];
   const vertical=a[0]===b[0]&&a[2]===b[2]&&a[3]<b[1];
   if(horizontal===vertical)throw Error("One aligned opening could not be verified.");
   return horizontal?[a[2],a[1],b[0],a[3]]:[a[0],a[3],a[2],b[1]];
 }
+function rasterBimGapLabel(gap,id,layout){
+  // The pairing service only supports perpendicular pairs. Determine direction
+  // from the two trace faces, rather than an aspect-ratio guess for a thin gap.
+  const [x,y,X,Y]=gap;
+  const horizontal=layout.traces_px.some(r=>r[2]===x&&r[1]===y&&r[3]===Y)&&
+                   layout.traces_px.some(r=>r[0]===X&&r[1]===y&&r[3]===Y);
+  const position=`image x ${x}–${X}, y ${y}–${Y} pixels`;
+  return `${id}, ${horizontal?"horizontal":"vertical"} partition, ${position}`;
+}
+function rasterBimPaintGapIds(painter,gaps,w,h){
+  const font=Math.max(9,w*.043),pad=font*.2,boxH=font+pad*2;
+  painter.font=`bold ${font}px sans-serif`;painter.textBaseline="middle";
+  const placed=[];
+  for(const [i,[x,y,X,Y]] of gaps.entries()){
+    const tag=`D0${i+1}`,boxW=painter.measureText(tag).width+pad*2;
+    const cx=(x+X)/2,cy=(y+Y)/2;
+    const clamp=(v,size,total)=>Math.max(1,Math.min(v,total-size-1));
+    const options=[[cx-boxW/2,y-boxH-pad],[cx-boxW/2,Y+pad],[X+pad,cy-boxH/2],[x-boxW-pad,cy-boxH/2]]
+      .map(([a,b])=>[clamp(a,boxW,w),clamp(b,boxH,h)]);
+    const [a,b]=options.find(([qx,qy])=>placed.every(([px,py,pW,pH])=>
+      qx+boxW<px||px+pW<qx||qy+boxH<py||py+pH<qy))
+      ||[w-boxW-1,i*(boxH+2)+1];
+    placed.push([a,b,boxW,boxH]);
+    painter.strokeStyle="#1a2634";painter.beginPath();painter.moveTo(cx,cy);
+    painter.lineTo(a+boxW/2,b+boxH/2);painter.stroke();
+    painter.fillStyle="#ffffff";painter.fillRect(a,b,boxW,boxH);
+    painter.strokeRect(a,b,boxW,boxH);
+    painter.fillStyle="#172333";painter.fillText(tag,a+pad,b+boxH/2);
+  }
+}
 async function rasterBimDraw(input,whenCurrent){
-  const evidence=input.layout,gap=rasterBimLayout(evidence),bitmap=await createImageBitmap(input.file);
+  const evidence=input.layout,verified=rasterBimLayout(evidence,input.pair?input.gaps:null),
+    [gap,second]=input.pair?verified:[verified],bitmap=await createImageBitmap(input.file);
   try{
     if(!whenCurrent())return;
     if(bitmap.width!==evidence.width_px||bitmap.height!==evidence.height_px)
@@ -2230,11 +2272,12 @@ async function rasterBimDraw(input,whenCurrent){
     const c=$("raster-bim-overlay");c.width=bitmap.width;c.height=bitmap.height;
     const painter=c.getContext("2d");
     painter.drawImage(bitmap,0,0);painter.lineWidth=Math.max(1,bitmap.width/240);
-    for(const [boxes,color] of [[[evidence.outer_px,evidence.inner_px],"#2462b6"],[evidence.traces_px,"#bc5926"],[[gap],"#007b61"]]){
+    for(const [boxes,color] of [[[evidence.outer_px,evidence.inner_px],"#2462b6"],[evidence.traces_px,"#bc5926"],[[gap],"#007b61"],[second?[second]:[],"#4533ac"]]){
       painter.strokeStyle=color;
       for(const [x,y,X,Y] of boxes)painter.strokeRect(x,y,X-x,Y-y);
     }
     c.dataset.gap=gap.join(",");
+    if(second){c.dataset.secondGap=second.join(",");rasterBimPaintGapIds(painter,[gap,second],bitmap.width,bitmap.height);}
   }finally{bitmap.close();}
 }
 async function rasterBimWork(action){
@@ -2252,7 +2295,8 @@ async function rasterBimWork(action){
 const rasterBimCurrent=(epoch,file)=>rasterBimEpoch===epoch&&rasterBimFile()===file&&
   $("raster-bim-panel").open&&!$("upload-form").hidden&&!$("source-section").hidden;
 $("raster-bim-file").addEventListener("change",()=>{resetRasterBimFile();rasterBimReadout("");});
-for(const id of [...Object.values(rasterBimFields),"raster-bim-confirm"])
+$("raster-bim-profile").addEventListener("change",()=>{resetRasterBimFile();rasterBimReadout("");});
+for(const id of [...Object.values(rasterBimFields),"raster-bim-confirm","raster-bim-second"])
   $(id).addEventListener("input",()=>{resetRasterBimReview();if(rasterBimInput)rasterBimReadout("Dimensions or confirmation changed. Review again before creating.");});
 $("raster-bim-panel").addEventListener("toggle",()=>{if(!$("raster-bim-panel").open){resetRasterBimFile();rasterBimReadout("");}});
 $("raster-bim-inspect").addEventListener("click",()=>rasterBimWork(async()=>{
@@ -2265,14 +2309,30 @@ $("raster-bim-inspect").addEventListener("click",()=>rasterBimWork(async()=>{
   for(let i=0;i<bytes.length;i+=8192)sample+=String.fromCharCode(...bytes.subarray(i,i+8192));
   const png_base64=btoa(sample);
   if(!live())return;
-  const response=await send("/api/raster-bim/inspect",{png_base64});
+  const pair=$("raster-bim-profile").value==="pair",endpoint=pair?"raster-bim-pair":"raster-bim";
+  const response=await send("/api/"+endpoint+"/inspect",{png_base64});
   if(!live())return;
-  if(response.kind!=="raster_bim_evidence"||response.measured!==false||response.committed!==false||!rasterBimHash(response.source_sha256))
+  if(response.kind!==(pair?"raster_bim_pair_evidence":"raster_bim_evidence")||response.measured!==false||response.committed!==false||!rasterBimHash(response.source_sha256))
     throw Error("The unscaled evidence could not be verified.");
-  const input={file,png_base64,layout:response.layout,digest:response.source_sha256};
+  const input={file,png_base64,layout:response.layout,digest:response.source_sha256,pair,endpoint,gaps:response.gaps_px};
   await rasterBimDraw(input,live);
   if(!live())return;
   rasterBimInput=input;
+  $("raster-bim-second-label").hidden=!pair;
+  const canvas=$("raster-bim-overlay");
+  canvas.setAttribute("aria-label",pair
+    ?"Original image with observed shell, partition traces, and two labeled doorway gaps D01 and D02"
+    :"Original image with observed raster shell, partition traces and doorway-gap evidence");
+  $("raster-bim-legend").textContent=pair
+    ?"Blue: shell. Orange: partition traces. D01 and D02 label the two observed gaps. Pixel positions below are measured from the image’s top-left and do not imply physical scale."
+    :"Blue: outer and inner shell. Orange: partition traces. Green: doorway gap. Correct the entered dimensions or replace the PNG if the overlay is wrong.";
+  $("raster-bim-confirm-label").textContent=pair
+    ?`Confirm doorway ${rasterBimGapLabel(input.gaps[0],"D01",input.layout)}.`
+    :"I confirm the highlighted interior gap is a doorway.";
+  if(pair)$("raster-bim-second-text").textContent=`Confirm doorway ${rasterBimGapLabel(input.gaps[1],"D02",input.layout)}.`;
+  $("raster-bim-creation-note").textContent=pair
+    ?"Preview only. Create a project to save both editable partitions and hosted doorways, with the exterior locked."
+    :"Preview only. Create a project to save editable P01 and its hosted doorway D01, with the exterior locked.";
   $("raster-bim-evidence").hidden=false;
   rasterBimReadout("Image evidence only. Enter two independently known dimensions; the image has not been measured or saved.");
 }));
@@ -2281,12 +2341,12 @@ $("raster-bim-review").addEventListener("click",()=>rasterBimWork(async()=>{
   const input=rasterBimInput,epoch=rasterBimEpoch;
   if(!input||rasterBimFile()!==input.file)throw Error("Inspect the selected PNG first.");
   const draft={png_base64:input.png_base64,...rasterBimDraft()};
-  const response=await send("/api/raster-bim/review",draft);
+  const response=await send("/api/"+input.endpoint+"/review",draft);
   if(!rasterBimCurrent(epoch,input.file))return;
-  if(response.kind!=="raster_bim_review"||response.committed!==false||response.policy?.exterior_locked!==true||
+  if(response.kind!==(input.pair?"raster_bim_pair_review":"raster_bim_review")||response.committed!==false||response.policy?.exterior_locked!==true||
      response.source_sha256!==input.digest||JSON.stringify(response.evidence?.layout)!==JSON.stringify(input.layout)||
      !/^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(response.review_token)||
-     response.model?.partitions?.length!==1||response.model.partitions[0].id!=="P01"||
+     response.model?.partitions?.length!==(input.pair?2:1) || (input.pair && (JSON.stringify(response.evidence?.confirmed_gaps_px)!==JSON.stringify(input.gaps) || response.model.partitions[1].id!=="P02" || response.model.partitions[1].doorway?.id!=="D02"))||response.model.partitions[0].id!=="P01"||
      response.model.partitions[0].doorway?.id!=="D01")
     throw Error("The measured review did not match the selected raster and hosted doorway.");
   const scale=response.evidence.scale;
@@ -2294,12 +2354,12 @@ $("raster-bim-review").addEventListener("click",()=>rasterBimWork(async()=>{
      scale.numerator<=0||scale.denominator<=0)
     throw Error("The calibration response did not supply an exact scale.");
   const perPixel=scale.denominator===1?String(scale.numerator):scale.numerator+"/"+scale.denominator;
-  $("raster-bim-dimensions").textContent=`${response.model.length} × ${response.model.depth} mm · both axes ${perPixel} mm per pixel · P01 and D01.`;
+  $("raster-bim-dimensions").textContent=`${response.model.length} × ${response.model.depth} mm · both axes ${perPixel} mm per pixel · ${input.pair?"P01/D01 and P02/D02":"P01 and D01"}.`;
   const m=draft.measurements;
-  $("raster-bim-verified-heights").textContent=`Reviewed, not image-measured: ${m.wall_height_mm} mm walls, ${m.slab_thickness_mm} mm slab, ${m.doorway_height_mm} mm doorway height.`;
+  $("raster-bim-verified-heights").textContent=`Reviewed, not image-measured: ${m.wall_height_mm} mm walls, ${m.slab_thickness_mm} mm slab, ${m.doorway_height_mm} mm doorway height${input.pair?" (both openings)":""}.`;
   $("raster-bim-reviewed").hidden=false;
   rasterBimReadout("Both dimensions agree with the same scale. Review only; no project saved.");
-  rasterBimReviewed={draft,epoch,file:input.file,token:response.review_token};
+  rasterBimReviewed={draft,epoch,file:input.file,endpoint:input.endpoint,pair:input.pair,token:response.review_token};
 }));
 $("raster-bim-create").addEventListener("click",()=>rasterBimWork(async()=>{
   const entry=rasterBimReviewed;
@@ -2307,13 +2367,13 @@ $("raster-bim-create").addEventListener("click",()=>rasterBimWork(async()=>{
   if(JSON.stringify({png_base64:rasterBimInput.png_base64,...rasterBimDraft()})!==JSON.stringify(entry.draft))
     throw Error("Dimensions changed. Review the corrected calibration first.");
   resetRasterBimReview();
-  const fields=[$("raster-bim-file"),$("raster-bim-confirm"),...Object.values(rasterBimFields).map($)];
+  const fields=[$("raster-bim-file"),$("raster-bim-profile"),$("raster-bim-confirm"),$("raster-bim-second"),...Object.values(rasterBimFields).map($)];
   for(const field of fields)field.disabled=true;
   setBusy(true);
   try{
-    const saved=await send("/api/projects/from-raster-bim-review",{...entry.draft,review_token:entry.token});
+    const saved=await send("/api/projects/from-"+entry.endpoint+"-review",{...entry.draft,review_token:entry.token});
     if(saved.revision!==1||saved.source?.kind!=="raster"||saved.policy?.exterior_locked!==true||
-       saved.model?.partitions?.[0]?.doorway?.id!=="D01")
+       saved.model?.partitions?.[0]?.doorway?.id!=="D01" || (entry.pair && saved.model?.partitions?.[1]?.doorway?.id!=="D02"))
       throw Error("The created revision could not be verified. Check Saved projects before trying again.");
     sourceTitle=entry.file.name.replace(/\.png$/i,"")||"Measured PNG plan";
     resetRasterBimFile();

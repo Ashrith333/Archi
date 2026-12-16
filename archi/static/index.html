@@ -111,11 +111,13 @@
           <p class="subtle">First supported profile: a clean top-down black-and-white plan, one rectangular shell, one freestanding wall and one visible doorway gap. No perspective photos, hidden geometry or automatic scale.</p>
           <label for="raster-bim-file">Top-down plan PNG</label>
           <input id="raster-bim-file" type="file" accept=".png,image/png">
+          <label for="raster-bim-profile">Plan layout</label>
+          <select id="raster-bim-profile"><option value="single">One interior partition</option><option value="pair">Two perpendicular interior partitions</option></select>
           <button id="raster-bim-inspect" type="button">Inspect image</button>
           <p id="raster-bim-status" class="subtle" role="status" aria-live="polite"></p>
           <div id="raster-bim-evidence" hidden>
-            <canvas id="raster-bim-overlay" role="img" aria-label="Original image with observed raster shell, partition traces and doorway-gap evidence"></canvas>
-            <p class="subtle">Blue: outer and inner shell. Orange: partition traces. Green: doorway gap. Correct the entered dimensions or replace the PNG if the overlay is wrong.</p>
+            <canvas id="raster-bim-overlay" role="img" aria-describedby="raster-bim-legend" aria-label="Original image with observed raster shell, partition traces and doorway-gap evidence"></canvas>
+            <p id="raster-bim-legend" class="subtle">Blue: outer and inner shell. Orange: partition traces. Green: doorway gap. Correct the entered dimensions or replace the PNG if the overlay is wrong.</p>
             <div class="raster-bim-calibration">
               <div><label for="raster-bim-width">Known outer width (mm)</label>
               <input id="raster-bim-width" type="number" step="1" min="1" max="100000" inputmode="numeric"></div>
@@ -133,13 +135,14 @@
             <label for="raster-bim-door-height">Doorway height (mm, not read from image)</label>
             <input id="raster-bim-door-height" type="number" value="2100" step="1" min="1" max="100000" inputmode="numeric">
             </details>
-            <label class="raster-bim-check"><input id="raster-bim-confirm" type="checkbox"> I confirm the highlighted interior gap is a doorway.</label>
+            <label class="raster-bim-check"><input id="raster-bim-confirm" type="checkbox"> <span id="raster-bim-confirm-label">I confirm the highlighted interior gap is a doorway.</span></label>
+            <label id="raster-bim-second-label" class="raster-bim-check" hidden><input id="raster-bim-second" type="checkbox"> <span id="raster-bim-second-text">Confirm doorway D02.</span></label>
             <button id="raster-bim-review" type="button">Review calibrated BIM</button>
           </div>
           <div id="raster-bim-reviewed" class="instruction-preview" hidden>
             <strong id="raster-bim-dimensions"></strong>
             <p id="raster-bim-verified-heights" class="subtle"></p>
-            <p class="subtle">Preview only. Create a project to save editable P01 and its hosted doorway D01, with the exterior locked.</p>
+            <p id="raster-bim-creation-note" class="subtle">Preview only. Create a project to save editable P01 and its hosted doorway D01, with the exterior locked.</p>
             <button id="raster-bim-create" class="primary" type="button" disabled>Create reviewed BIM</button>
           </div>
         </details>

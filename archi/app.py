@@ -61,6 +61,7 @@ from dxf_import import parse_dxf
 import dxf_inspection
 import dxf_shell_review as dxf_shell
 import raster_bim
+import raster_bim_pair
 import dxf_interior_selection as dxf_interior
 from dxf_export import write_dxf_plan, write_dxf_exchange
 from section_dxf import write_a302
@@ -1155,21 +1156,26 @@ class Handler(BaseHTTPRequestHandler):
                                        reviewed_id=pid,lock_exterior=bool(lock))
             self.json(capabilities(result),201)
 
-    def raster_bim_review(self,phase):
+    def raster_bim_review(self,phase, *, pair=False):
         body=self.get_json(unique_keys=True,limit=raster_bim.MAX_BODY,exact_size=True)
-        fields={"png_base64","measurements","confirmed_hosted_doorway"}
+        confirmation="confirmed_gaps_px" if pair else "confirmed_hosted_doorway"
+        fields={"png_base64","measurements",confirmation}
+        engine=raster_bim_pair if pair else raster_bim
+        kind="raster_bim_pair" if pair else "raster_bim"
         if phase=="inspect":
             if body.keys()!={"png_base64"}:
                 raise InputError("Send the selected PNG only for the read-only evidence view.")
-            layout,digest=raster_bim.inspect(body["png_base64"])
-            self.json({"kind":"raster_bim_evidence","layout":layout,"source_sha256":digest,
-                       "measured":False,"committed":False})
+            if pair:
+                layout,gaps,digest=engine.inspect(body["png_base64"])
+            else:
+                layout,digest=engine.inspect(body["png_base64"])
+            self.json({"kind":kind+"_evidence","layout":layout,"source_sha256":digest,
+                       "measured":False,"committed":False,**({"gaps_px":gaps} if pair else {})})
             return
         apply=phase=="create"
         if body.keys()!=(fields|{"review_token"} if apply else fields):
             raise InputError("Supply the original PNG, five measured dimensions, and confirm the doorway.")
-        model,evidence,digest=raster_bim.review(body["png_base64"],body["measurements"],
-                                                body["confirmed_hosted_doorway"])
+        model,evidence,digest=engine.review(body["png_base64"],body["measurements"],body[confirmation])
         if apply:
             token=body["review_token"]
             if not isinstance(token,str) or not re.fullmatch(r"[0-9a-f]{32}\.[0-9a-f]{64}",token):
@@ -1177,16 +1183,16 @@ class Handler(BaseHTTPRequestHandler):
             pid,requested=token.split(".")
         else:
             pid=uuid.uuid4().hex
-        proof=chat_token(pid,1,digest,{"type":raster_bim.PROFILE},review_models=[model,evidence])
+        proof=chat_token(pid,1,digest,{"type":engine.PROFILE},review_models=[model,evidence])
         if apply and not hmac.compare_digest(proof,requested):
             raise InputError("The original image, dimensions or confirmed geometry changed; review again.")
         solids(model)
         if not apply:
-            self.json({"kind":"raster_bim_review","model":model,"evidence":evidence,
+            self.json({"kind":kind+"_review","model":model,"evidence":evidence,
                        "source_sha256":digest,"policy":{"exterior_locked":True},
-                       "warnings":raster_bim.WARNINGS,"committed":False,"review_token":pid+"."+proof})
+                       "warnings":engine.WARNINGS,"committed":False,"review_token":pid+"."+proof})
             return
-        result=self.create_project(model,list(raster_bim.WARNINGS),raster_bim.PLANNER,
+        result=self.create_project(model,list(engine.WARNINGS),raster_bim.PLANNER,
                                    {"kind":raster_bim.SOURCE,"sha256":digest,"raster_bim":evidence},
                                    reviewed_id=pid,lock_exterior=True)
         self.json(capabilities(result),201)
@@ -2185,7 +2191,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise InputError("The ASCII DXF upload is incomplete.")
             self.json(dxf_inspection.inspect(data))
             return
-        if method=="POST" and u.path in ("/api/raster-bim/inspect","/api/raster-bim/review","/api/projects/from-raster-bim-review"):
+        if method=="POST" and u.path in ("/api/raster-bim/inspect","/api/raster-bim/review","/api/projects/from-raster-bim-review",
+            "/api/raster-bim-pair/inspect","/api/raster-bim-pair/review","/api/projects/from-raster-bim-pair-review"):
             hosts={f"127.0.0.1:{self.server.server_port}",f"localhost:{self.server.server_port}"}
             host=self.headers.get("Host")
             if (self.server.server_address[0]!="127.0.0.1" or host not in hosts
@@ -2200,7 +2207,7 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Content-Type","").lower()!="application/json"):
                 raise InputError("Raster BIM accepts one bounded, unencoded local JSON body with an exact length.")
             phase="create" if u.path.startswith("/api/projects/") else u.path.rsplit("/",1)[1]
-            self.raster_bim_review(phase)
+            self.raster_bim_review(phase,pair="raster-bim-pair" in u.path)
             return
         if method=="POST" and u.path in ("/api/dxf-shell/preview","/api/projects/from-dxf-shell-review"):
             if u.query:
