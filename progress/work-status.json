@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T19:28:47.726Z",
+  "updatedAt": "2026-12-16T19:49:35Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -12,12 +12,12 @@
     },
     {
       "title": "Architectural completeness",
-      "status": "testing",
-      "updatedAt": "2026-12-16T19:28:47.726Z",
-      "task": "Make unverified architectural checks visible beside export controls.",
-      "scope": "Stair rails, balcony guards/access and lift doors; no change to export permission.",
-      "evidence": "1440px desktop and 390px touch checks passed. The Rhino download target and saved project bytes did not change. All 59 JavaScript tests passed. Full native regression is running.",
-      "next": "Verify the exact candidate before publishing; the feature reports unresolved checks and does not verify their geometry."
+      "status": "shipped",
+      "updatedAt": "2026-12-16T19:49:35Z",
+      "task": "Show unresolved architectural checks beside Export.",
+      "scope": "Stair rails, balcony guards/access and lift doors. Geometry conclusions and export behavior are unchanged.",
+      "evidence": "Desktop and touch plus all 424 native tests and 59 JavaScript tests passed. Existing downloaded-file reviewer remains separate.",
+      "next": "Add geometry-backed checks for supported features rather than merely disclosing gaps."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
