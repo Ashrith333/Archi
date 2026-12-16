@@ -38,6 +38,7 @@ from courtyard_roof import PROFILE as COURTYARD_ROOF_PROFILE, SCOPE as COURTYARD
 from window_assembly import PROFILE as COURTYARD_FRAME_PROFILE, layer_id as courtyard_frame_layer
 import pdf_width_review as vector_width
 import dxf_shell_review as dxf_shell
+import raster_bim
 from partition import partition_profile, valid_partition_mark, valid_partition_door_mark
 
 _UUID4 = re.compile(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
@@ -45,7 +46,7 @@ _REV = re.compile(r"revision-([1-9][0-9]{0,10})")
 _MARK = re.compile(r"[DW][0-9]{1,4}")
 _HASH = re.compile(r"[0-9a-f]{64}")
 _GUID = re.compile(r"[0-3][A-Za-z0-9_$]{21}")
-_KINDS = {"brief", "pdf", "dxf", "ifc", snapshot.SOURCE, authoring.SOURCE}
+_KINDS = {"brief", "pdf", "dxf", "ifc", raster_bim.SOURCE, snapshot.SOURCE, authoring.SOURCE}
 _BRIEF_METHOD = "deterministic-written-brief-v1"
 _IFC_SCALES = {"mm": 1, "cm": 10, "m": 1000, "inch": 25.4, "inches": 25.4,
                "foot": 304.8, "feet": 304.8}
@@ -171,6 +172,8 @@ def _source(raw, model, *, include_provenance=False):
     if include_provenance is not True:
         return src
     src["sha256"] = raw["sha256"]
+    if kind==raster_bim.SOURCE:
+        src["raster_bim"]=raster_bim.provenance(raw.get("raster_bim"),model)
     if kind=="pdf" and "pdf_width_review" in raw:
         src["pdf_width_review"]=vector_width.provenance(raw["pdf_width_review"],model)
     brief_methods=(COURTYARD_METHOD,SHORT_COURTYARD_METHOD) if is_courtyard(model) else (_BRIEF_METHOD,)
@@ -608,6 +611,13 @@ def _manifest(project, pid, n, *, include_provenance=False, wrapped=None):
             if _source_kind(doc["source"])!="pdf" or is_courtyard(model):
                 raise _BadRecord("Width adjudication requires matching vector PDF model evidence.")
             vector_width.provenance(doc["source"]["pdf_width_review"],model)
+        if _source_kind(doc["source"])==raster_bim.SOURCE or "raster_bim" in doc["source"]:
+            if (_source_kind(doc["source"])!=raster_bim.SOURCE or is_courtyard(model)
+                    or doc["source"].keys()!={"kind","sha256","raster_bim"}):
+                raise _BadRecord("Raster evidence belongs to the explicit measured rectangular profile only.")
+            raster_bim.provenance(doc["source"]["raster_bim"],model,initial=n==1)
+            if n==1 and not policy_for(doc)["exterior_locked"]:
+                raise _BadRecord("The reviewed raster model must start with its exterior locked.")
         if "dxf_shell_review" in doc["source"]:
             if _source_kind(doc["source"])!="dxf" or is_courtyard(model) or "dxf" in doc["source"]:
                 raise _BadRecord("The contour review belongs only to its explicit rectangular DXF shell.")

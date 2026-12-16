@@ -369,3 +369,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #a101-redline-notes {padding-left:20px; margin-block:8px;}
 #a101-redline-notes li {overflow-wrap:anywhere;margin-block:6px;}
 #a101-redline-notes p {white-space:pre-wrap;margin:0;font-weight:600;}
+
+#raster-bim-panel summary{cursor:pointer;font-weight:650}
+#raster-bim-overlay{display:block;width:100%;height:auto;background:white;border:1px solid #a6acc1;border-radius:6px}
+#raster-bim-evidence{margin-top:8px}
+
+.raster-bim-calibration{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#raster-bim-vertical{margin:9px 0}
+#raster-bim-evidence .raster-bim-check{display:flex;align-items:flex-start;gap:8px;margin:9px 0}
+#raster-bim-evidence .raster-bim-check input{width:auto;flex:0 0 auto;margin:3px 0 0}

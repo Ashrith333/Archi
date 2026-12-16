@@ -21,12 +21,13 @@ SMOKE = (
 )
 IMPORTS = {
     "cadquery": "cadquery", "PyMuPDF": "pymupdf", "reportlab": "reportlab",
-    "rhino3dm": "rhino3dm", "ezdxf": "ezdxf", "ifcopenshell": "ifcopenshell",
+    "rhino3dm": "rhino3dm", "ezdxf": "ezdxf", "ifcopenshell": "ifcopenshell", "Pillow": "PIL",
 }
 NATIVE_MODULES = {
     "ifcopenshell._ifcopenshell_wrapper": "ifcopenshell",
     "rhino3dm._rhino3dm": "rhino3dm",
     "pymupdf._mupdf": "PyMuPDF",
+    "PIL._imaging": "Pillow",
     "OCP": "cadquery-ocp", "OCP.OCP": "cadquery-ocp",
 }
 BROWSER = {"status": "not-run", "reason": "browser-harness-not-enabled-in-this-command"}

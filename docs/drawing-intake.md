@@ -163,3 +163,39 @@ are the ones you intended. Choose the outer and inner contours explicitly.
 Nothing is preselected or sent automatically between workspaces. Either
 workspace can still refuse hidden, unmeasured, invalid or unsupported
 drawing data. This is not a cross-workspace project migration.
+
+### Calibrated PNG to editable rectangular BIM
+
+In **Upload a drawing → Build from a calibrated PNG**, inspect a clean,
+binary top-down PNG. Inspection only shows observed pixels: a complete,
+uniform rectangular exterior, two aligned freestanding interior traces and
+the visible gap between them. It has no scale, no saved project and no
+inferred model. The first supported profile is purposefully narrow; a
+perspective photo, labels and marks, skew, ambiguous extra linework, open
+exterior or unequal scales are refused, not silently simplified.
+
+Enter the two independently known exterior dimensions in millimetres;
+one from each axis. They must independently imply the same exact
+millimetres-per-pixel ratio. Confirm the highlighted gap is a doorway,
+and check the suggested wall, slab and doorway heights. These vertical
+values are reviewed assumptions, never measurements from the PNG. Change
+the inputs or image and review again before creating. The model records
+which dimensions were supplied independently and which were reviewed
+non-image values. No hidden windows, rooms, finishes or structure are
+inferred.
+
+**Create reviewed BIM** explicitly saves revision 1 with an exterior
+lock, editable native partition P01 and hosted doorway D01. In Interior
+partitions, a doorway shift changes D01 in a new revision. IFC4 export
+carries typed walls, stable marks and a native hosted opening. The
+original PNG is not persisted; the immutable review retains its SHA-256
+and bounded calibrated contour evidence. This is not a general
+image-to-BIM, survey or construction workflow. In-image dimension
+extraction and user confirmation is a separate next milestone and is
+not performed by this gate.
+
+This slice is for the exact local loopback workspace only. It validates a
+bounded PNG profile with pinned Pillow, not arbitrary image decoding or an
+ingress sandbox. Hosted uploads and public reverse proxies are not part
+of this support. Use synthetic or trusted prepared local plans for the
+first acceptance run.

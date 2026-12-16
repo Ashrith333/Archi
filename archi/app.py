@@ -60,6 +60,7 @@ from rules import changed_exterior_rules, policy_for, require_exterior_editable,
 from dxf_import import parse_dxf
 import dxf_inspection
 import dxf_shell_review as dxf_shell
+import raster_bim
 import dxf_interior_selection as dxf_interior
 from dxf_export import write_dxf_plan, write_dxf_exchange
 from section_dxf import write_a302
@@ -539,6 +540,9 @@ def commit(project,draft,*,pair_review=None):
         source=draft["source"]
         if ("dxf_shell_review" in prior or "dxf_shell_review" in source) and prior!=source:
             raise InputError("An edit cannot change the reviewed DXF boundaries or vertical inputs.")
+    if n>1 and draft.get("source",{}).get("kind")==raster_bim.SOURCE:
+        if read_rev(project,n-1)["source"]!=draft["source"]:
+            raise InputError("An edit cannot change the calibrated original PNG evidence.")
     if n>1 and not is_courtyard(draft["model"]):
         prior=read_rev(project,n-1)
         op=draft["operation"]
@@ -1043,7 +1047,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError: raise InputError("Invalid request length.") from None
         if not 0<size<=limit: raise InputError("Request body is missing or larger than the allowed size.")
         return self.rfile.read(size)
-    def get_json(self, *, unique_keys=False, limit=16384):
+    def get_json(self, *, unique_keys=False, limit=16384, exact_size=False):
         if self.headers.get_content_type()!="application/json": raise InputError("Expected JSON request.")
         def checked_dict(pairs):
             obj=dict(pairs)
@@ -1052,7 +1056,10 @@ class Handler(BaseHTTPRequestHandler):
             return obj
         try:
             opts={"object_pairs_hook":checked_dict} if unique_keys else {}
-            d=json.loads(self.body(limit),**opts)
+            raw=self.body(limit)
+            if exact_size and len(raw)!=int(self.headers["Content-Length"]):
+                raise InputError("The JSON request body is incomplete.")
+            d=json.loads(raw,**opts)
         except InputError: raise
         except (ValueError, UnicodeError, RecursionError, OverflowError): raise InputError("Expected valid JSON.") from None
         if not isinstance(d,dict): raise InputError("Expected a JSON object.")
@@ -1147,6 +1154,42 @@ class Handler(BaseHTTPRequestHandler):
                                        {"kind":"pdf","sha256":digest,"pdf_width_review":record},
                                        reviewed_id=pid,lock_exterior=bool(lock))
             self.json(capabilities(result),201)
+
+    def raster_bim_review(self,phase):
+        body=self.get_json(unique_keys=True,limit=raster_bim.MAX_BODY,exact_size=True)
+        fields={"png_base64","measurements","confirmed_hosted_doorway"}
+        if phase=="inspect":
+            if body.keys()!={"png_base64"}:
+                raise InputError("Send the selected PNG only for the read-only evidence view.")
+            layout,digest=raster_bim.inspect(body["png_base64"])
+            self.json({"kind":"raster_bim_evidence","layout":layout,"source_sha256":digest,
+                       "measured":False,"committed":False})
+            return
+        apply=phase=="create"
+        if body.keys()!=(fields|{"review_token"} if apply else fields):
+            raise InputError("Supply the original PNG, five measured dimensions, and confirm the doorway.")
+        model,evidence,digest=raster_bim.review(body["png_base64"],body["measurements"],
+                                                body["confirmed_hosted_doorway"])
+        if apply:
+            token=body["review_token"]
+            if not isinstance(token,str) or not re.fullmatch(r"[0-9a-f]{32}\.[0-9a-f]{64}",token):
+                raise InputError("Review this raster and its exact calibration before creating.")
+            pid,requested=token.split(".")
+        else:
+            pid=uuid.uuid4().hex
+        proof=chat_token(pid,1,digest,{"type":raster_bim.PROFILE},review_models=[model,evidence])
+        if apply and not hmac.compare_digest(proof,requested):
+            raise InputError("The original image, dimensions or confirmed geometry changed; review again.")
+        solids(model)
+        if not apply:
+            self.json({"kind":"raster_bim_review","model":model,"evidence":evidence,
+                       "source_sha256":digest,"policy":{"exterior_locked":True},
+                       "warnings":raster_bim.WARNINGS,"committed":False,"review_token":pid+"."+proof})
+            return
+        result=self.create_project(model,list(raster_bim.WARNINGS),raster_bim.PLANNER,
+                                   {"kind":raster_bim.SOURCE,"sha256":digest,"raster_bim":evidence},
+                                   reviewed_id=pid,lock_exterior=True)
+        self.json(capabilities(result),201)
 
     def reviewed_dxf_shell(self,apply):
         body=self.get_json(unique_keys=True,limit=dxf_shell.MAX_BODY)
@@ -2141,6 +2184,23 @@ class Handler(BaseHTTPRequestHandler):
             if len(data)!=int(self.headers["Content-Length"]):
                 raise InputError("The ASCII DXF upload is incomplete.")
             self.json(dxf_inspection.inspect(data))
+            return
+        if method=="POST" and u.path in ("/api/raster-bim/inspect","/api/raster-bim/review","/api/projects/from-raster-bim-review"):
+            hosts={f"127.0.0.1:{self.server.server_port}",f"localhost:{self.server.server_port}"}
+            host=self.headers.get("Host")
+            if (self.server.server_address[0]!="127.0.0.1" or host not in hosts
+                    or len(self.headers.get_all("Host",[]))!=1
+                    or len(self.headers.get_all("Origin",[]))>1
+                    or self.headers.get("Origin") not in (None,"http://"+str(host))):
+                raise InputError("Raster BIM review is available only on this exact local loopback workspace.")
+            if (u.query or "Transfer-Encoding" in self.headers or "Content-Encoding" in self.headers
+                    or len(self.headers.get_all("Content-Length",[]))!=1
+                    or len(self.headers.get_all("Content-Type",[]))!=1
+                    or not re.fullmatch(r"[1-9][0-9]{0,6}",self.headers.get("Content-Length",""))
+                    or self.headers.get("Content-Type","").lower()!="application/json"):
+                raise InputError("Raster BIM accepts one bounded, unencoded local JSON body with an exact length.")
+            phase="create" if u.path.startswith("/api/projects/") else u.path.rsplit("/",1)[1]
+            self.raster_bim_review(phase)
             return
         if method=="POST" and u.path in ("/api/dxf-shell/preview","/api/projects/from-dxf-shell-review"):
             if u.query:
