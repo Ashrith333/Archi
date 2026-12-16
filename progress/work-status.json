@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T22:48:57.611Z",
+  "updatedAt": "2026-12-16T23:30:39.883Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -21,21 +21,21 @@
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
-      "status": "queued",
-      "updatedAt": "2026-12-16T18:27:00Z",
-      "task": "Prepare independent inspection and reconstruction benchmarks.",
+      "status": "testing",
+      "updatedAt": "2026-12-16T23:30:39.883Z",
+      "task": "Verify a small real LiDAR fixture for labeling evaluation.",
       "scope": "Roof mesh inspection and a separate true LiDAR point-cloud test.",
       "evidence": "An exterior inspection dataset was identified. The CADground roof mesh tests inspection, not LiDAR labeling.",
-      "next": "Verify the independent LiDAR fixture and reference dimensions before testing labeling or reconstruction."
+      "next": "Check license, registration and independent reference; keep labeling separate from dimensional accuracy."
     },
     {
       "title": "Model views and sheets",
-      "status": "shipped",
-      "updatedAt": "2026-12-16T22:48:22Z",
-      "task": "Named interior doorway sections are available in Contents.",
+      "status": "coding",
+      "updatedAt": "2026-12-16T23:30:39.883Z",
+      "task": "Build direct access to a named exterior elevation in Contents.",
       "scope": "Use existing section geometry, tied to the revision being viewed.",
-      "evidence": "Real geometry for both axes and historical revisions verified on desktop and touch. 433 native and 61 JavaScript tests passed.",
-      "next": "Extend model-backed named views only to supported geometry with independently verified projection."
+      "evidence": "Named doorway sections are on main and verified. No new release.",
+      "next": "Verify orientation and revision-specific output through the existing model."
     }
   ]
 }
