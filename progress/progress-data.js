@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "9eb2ebbfde54b7c941c194cb208f95b61f6fc7e9",
+  main: "042e8917a739dc748dba94d971d89e5a0338653d",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-16T21:51:23.644Z","title":"IFC doorway evidence release verified","detail":"433 native tests and 61 JavaScript tests passed, plus actual IFC desktop and touch checks. This does not change the published parity score."},
     {"at":"2026-12-16T21:31:59.684Z","title":"Integrated check passed in the browser","detail":"Five actual IFC cases passed on both desktop and touch. The full native regression is running; nothing released."},
     {"at":"2026-12-16T21:29:29.407Z","title":"Doorway check integration started","detail":"Main unchanged. API and inspection panel work started in parallel. Multi-storey intake still needs independent structural dimensions."},
     {"at":"2026-12-16T20:31:57.361Z","title":"Doorway geometry prototype passed four cases","detail":"Native IFC solids confirmed a clear opening, a misplaced opening, and a physical obstruction. Unsupported geometry stayed unresolved. This was a prototype; product main is unchanged."},
@@ -49,6 +50,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"sha":"042e8917a739dc748dba94d971d89e5a0338653d","at":"2026-12-16T21:50:57Z","title":"Read-only IFC doorway checks","detail":"Checks supported unfilled rectangular openings through their declared wall and identifies modeled obstructions. Does not verify access or egress; no parity-score change."},
     {"sha":"9eb2ebbfde54b7c941c194cb208f95b61f6fc7e9","at":"2026-12-16T19:49:35Z","title":"Unresolved checks beside Export","detail":"Review warnings cover stairs, balconies and lifts and distinguish presentation materials from native readback. No new geometry verification or parity score change."},
     {"sha":"af002772233255b1b64ee84d63d4bb817d83b9c4","at":"2026-12-16T18:22:56Z","title":"Rhino export evidence review","detail":"The local reviewer reopens the exact supplied Rhino export to verify named material bindings. Unresolved design checks stay visible; no parity-score change."},
     {sha:"a2447487c24438fe33798cc5f0ab7ac8159af365",at:"2026-12-16T12:45:42Z",title:"Searchable Contents beside Layers",detail:"Opens existing saved model views and sheets. Desktop and touch verified; 423 native and 59 JavaScript tests passed. No score change."},
