@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-16T22:27:36.626Z","title":"Named model section work started","detail":"Main still contains the verified IFC doorway release. The school remains on hold for independent structural dimensions. Work moved to a model-backed section in Contents."},
     {"at":"2026-12-16T21:51:23.644Z","title":"IFC doorway evidence release verified","detail":"433 native tests and 61 JavaScript tests passed, plus actual IFC desktop and touch checks. This does not change the published parity score."},
     {"at":"2026-12-16T21:31:59.684Z","title":"Integrated check passed in the browser","detail":"Five actual IFC cases passed on both desktop and touch. The full native regression is running; nothing released."},
     {"at":"2026-12-16T21:29:29.407Z","title":"Doorway check integration started","detail":"Main unchanged. API and inspection panel work started in parallel. Multi-storey intake still needs independent structural dimensions."},

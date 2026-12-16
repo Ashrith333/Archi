@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T21:51:23.644Z",
+  "updatedAt": "2026-12-16T22:27:36.626Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -27,6 +27,15 @@
       "scope": "Roof mesh inspection and a separate true LiDAR point-cloud test.",
       "evidence": "An exterior inspection dataset was identified. The CADground roof mesh tests inspection, not LiDAR labeling.",
       "next": "Verify the independent LiDAR fixture and reference dimensions before testing labeling or reconstruction."
+    },
+    {
+      "title": "Model views and sheets",
+      "status": "coding",
+      "updatedAt": "2026-12-16T22:27:36.626Z",
+      "task": "Add a named section to Contents for a supported saved model.",
+      "scope": "Use existing section geometry, tied to the revision being viewed.",
+      "evidence": "The previous IFC update and tracker deployment both verified. No new product release.",
+      "next": "Verify the new section against the saved model and test through Contents on desktop and touch."
     }
   ]
 }
