@@ -51,6 +51,18 @@ checked real IFC types, storey containment, hosted doorway cuts and stable
 identifiers after a doorway move. These were synthetic models; no testing
 inside Revit Desktop was performed.
 
+## Inspect doorway geometry without importing
+
+In the drawing uploader, select an IFC4 file and choose **Check IFC compatibility**.
+For supported, tagged rectangular door voids in a single-storey file, the report
+can give the opening width, height and wall thickness, flag a void that does not
+pass through its declared host, or identify a modeled element that overlaps the
+opening. It leaves cases such as door fills, joined walls, and unsupported solids
+unverified. No doorway result is not evidence that a building has no problems.
+
+This read-only check does not create a project, change an import decision, or
+verify door installation, finished-floor clearance, accessibility, or egress.
+
 ## Supported IFC4 intake
 
 The deliberately narrow reader accepts a single-storey rectangular envelope

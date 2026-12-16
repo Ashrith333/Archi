@@ -4,6 +4,7 @@ from math import isfinite
 from threading import BoundedSemaphore
 
 import ifc_import as intake
+from ifc_doorway_inspection import inspect_apertures
 from model import InputError, validate
 
 
@@ -52,6 +53,7 @@ def _report(f):
     return dict(kind="ifc_inspection",committed=False,schema="IFC4",source_unit=unit,
                 storeys=list(rows.values()),totals=totals,unresolved=unresolved,
                 opening_elements=len(f.by_type("IfcOpeningElement")),
+                doorway_geometry=inspect_apertures(f,factor),
                 profile_match=reason is None,reason=reason)
 
 

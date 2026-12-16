@@ -7,7 +7,56 @@
   const status=get("inspect-ifc-status"), summary=get("inspect-ifc-summary");
   const rows=get("inspect-ifc-rows"), note=get("inspect-ifc-note");
   if(!file||!button||!panel||!section||!form||!build)return;
+  const doorways=get("inspect-ifc-doorways"), doorwayScope=get("inspect-ifc-doorway-scope");
+  const doorwayRows=get("inspect-ifc-doorway-rows"), doorwayNote=get("inspect-ifc-doorway-note");
+  const MAX_APERTURES=64, MAX_BLOCKER_IDS=4;
+  const doorwayStatuses=new Map([
+    ["verified","Through-opening confirmed within wall"],
+    ["host_mismatch","Does not pass through its declared wall"],
+    ["obstructed","Overlaps another modeled element"],
+    ["unresolved","Not verified"]
+  ]);
+  const reasonableDimension=n=>Number.isFinite(n)&&n>0&&n<=1e11;
+  const boundedNote=value=>typeof value==="string"?value.trim().slice(0,240):"";
   let pending=null;
+  function clearDoorways(){
+    if(!doorways)return;
+    doorways.hidden=true;
+    doorwayScope.textContent=doorwayNote.textContent="";
+    doorwayRows.replaceChildren();
+  }
+  function renderDoorways(report){
+    if(!doorways||!Array.isArray(report?.rows))return;
+    const limited=report.rows.slice(0,MAX_APERTURES);
+    if(!limited.length&&!boundedNote(report.reason))return;
+    doorways.hidden=false;
+    doorwayScope.textContent="Checks unfilled rectangular openings through the wall only. Does not check access, egress, or construction compliance.";
+    for(const row of limited){
+      const mark=typeof row?.mark==="string"&&/^D[0-9]{1,4}$/i.test(row.mark)?row.mark:"Doorway";
+      let label=doorwayStatuses.get(row?.status)||doorwayStatuses.get("unresolved");
+      let detail=boundedNote(row?.reason);
+      if(row?.status==="verified"){
+        const dims=[row.width_mm,row.height_mm,row.thickness_mm];
+        if(dims.every(reasonableDimension)){
+          const formatted=dims.map(x=>x.toLocaleString(undefined,{maximumFractionDigits:3})).join(" × ");
+          detail=formatted+" mm (width × height × wall thickness)";
+        }else{
+          label=doorwayStatuses.get("unresolved");
+          detail="The report does not include valid opening dimensions.";
+        }
+      }
+      if(row?.status==="obstructed"&&Array.isArray(row.blocking_guids)){
+        const ids=row.blocking_guids.slice(0,MAX_BLOCKER_IDS)
+          .filter(id=>typeof id==="string"&&/^[0-3][A-Za-z0-9_$]{21}$/.test(id));
+        if(ids.length)detail="Blocking IFC IDs: "+ids.join(", ")+(row.blocking_guids.length>MAX_BLOCKER_IDS?" (first four reported)":"");
+      }
+      const li=document.createElement("li");
+      li.textContent=mark+" · "+label+(detail?". "+detail:"");
+      doorwayRows.append(li);
+    }
+    const limitedText=report.rows.length>MAX_APERTURES?"Only the first "+MAX_APERTURES+" doorway results are shown.":"";
+    doorwayNote.textContent=[boundedNote(report.reason),limitedText].filter(Boolean).join(" ");
+  }
   const source=()=>file.files?.[0];
   const sync=()=>{
     button.hidden=!/\.ifc$/i.test(source()?.name||"");
@@ -19,6 +68,7 @@
     panel.hidden=true;
     status.textContent=summary.textContent=note.textContent="";
     rows.replaceChildren();
+    clearDoorways();
     sync();
   }
   const counts=c=>Object.entries({walls:"wall",slabs:"slab",doors:"door",windows:"window"})
@@ -43,6 +93,7 @@
     const missing=Object.values(data.unresolved).some(Boolean)?
       "Not directly assigned to one storey: "+counts(data.unresolved)+". ":"";
     note.textContent=missing+"Declared elevations, not measured heights. Storey rows count direct assignments only. Door and window products are separate from openings. No project saved.";
+    renderDoorways(data.doorway_geometry);
   }
   button.addEventListener("click",async()=>{
     if(button.disabled||button.hidden||form.hidden||section.hidden)return;
@@ -63,7 +114,7 @@
       if(!r.ok)throw Error(data.error||"IFC check failed.");
       render(data);
     }catch(error){
-      if(current()){rows.replaceChildren();summary.textContent=note.textContent="";status.textContent=error.message;}
+      if(current()){rows.replaceChildren();clearDoorways();summary.textContent=note.textContent="";status.textContent=error.message;}
     }finally{if(own===pending){pending=null;sync();}}
   });
   file.addEventListener("change",clear);
