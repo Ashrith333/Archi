@@ -2130,6 +2130,20 @@ class Handler(BaseHTTPRequestHandler):
         self.json(project_names.display(self.server.data,item))
     def dispatch(self,method):
         u=urlsplit(self.path)
+        if method=="GET" and u.path in ("/guided-evidence","/guided-evidence.js","/guided-evidence.css"):
+            self.no_get_body()
+            if u.query or u.fragment:
+                raise InputError("The drawing evidence page does not take URL options.")
+            name,mime={
+                "/guided-evidence":("guided-evidence.html","text/html; charset=utf-8"),
+                "/guided-evidence.js":("guided-evidence.js","text/javascript; charset=utf-8"),
+                "/guided-evidence.css":("guided-evidence.css","text/css; charset=utf-8"),
+            }[u.path]
+            self.send_bytes((APP/"static"/name).read_bytes(),mime,headers={
+                "Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'; frame-ancestors 'none'",
+                "Referrer-Policy":"no-referrer",
+            })
+            return
         if method=="GET" and u.path in ("/","/ui.js","/style.css","/composed-sheet.js"):
             name,mime={"/":("index.html","text/html; charset=utf-8"),"/ui.js":("ui.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/composed-sheet.js":("composed-sheet.js","text/javascript; charset=utf-8")}[u.path]
             self.send_bytes((APP/"static"/name).read_bytes(),mime)

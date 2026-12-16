@@ -207,3 +207,16 @@ ink trace. Confirm each colored gap independently. Both gap rectangles,
 the exact source digest and the reviewed dimensions are signed together
 before saving. One assumed doorway height applies to both openings; no
 height is measured from the plan. The single-partition layout is unchanged.
+
+### Annotated drawing evidence check (read only)
+
+From ordinary drawing intake, open **Check the drawing without uploading
+it**. The browser retains the original opaque PNG only for that tab, displays
+a non-destructive crop or polarity, and lets you place reference points
+at two printed witness spans. Enter their printed lengths in mm after
+checking the units. The independent-scale residual and optional local
+edge evidence are for review, not approval of the separate calibrated
+binary-PNG builder. No model, saved project, or export is produced. Cancel,
+replacement, or leaving the check clears the drawing and the evidence.
+Transparent and partially transparent pixels are refused before display
+or evidence scoring.
