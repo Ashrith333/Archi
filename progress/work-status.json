@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T21:29:29.407Z",
+  "updatedAt": "2026-12-16T21:31:59.684Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -12,12 +12,12 @@
     },
     {
       "title": "Architectural completeness",
-      "status": "coding",
-      "updatedAt": "2026-12-16T21:29:29.407Z",
-      "task": "Integrating IFC doorway checks in the inspection screen.",
+      "status": "testing",
+      "updatedAt": "2026-12-16T21:31:59.684Z",
+      "task": "Running the full regression for the integrated IFC doorway check.",
       "scope": "One existing hosted-opening profile; not a building-wide accessibility or safety finding.",
-      "evidence": "Four native prototype cases passed. The API and review panel are being built separately; main has not changed.",
-      "next": "Verify the combined check through the inspection screen and rerun the release tests."
+      "evidence": "Real IFC files passed desktop and touch testing without writes. All 61 JavaScript tests passed.",
+      "next": "Verify all 433 native tests before publishing."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
