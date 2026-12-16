@@ -23,6 +23,7 @@
       <button id="open-projects" class="workspace-command" type="button" aria-controls="project-library" aria-expanded="false">Projects</button>
       <button id="new-model" class="workspace-command" type="button" aria-controls="source-section" aria-expanded="false" hidden>New model</button>
       <button id="open-context" class="workspace-command" type="button" aria-controls="context-panel" aria-expanded="false" hidden>Brief</button>
+      <button id="open-contents" class="workspace-command" type="button" aria-controls="contents-panel" aria-expanded="false" hidden>Contents</button>
       <button id="open-layers" class="workspace-command" type="button" aria-controls="layer-panel" aria-expanded="false" hidden>Layers</button>
       <button id="open-history" class="workspace-command" type="button" aria-controls="history-panel" aria-expanded="false" hidden>History</button>
       <button id="open-export" class="workspace-command primary" type="button" aria-controls="export-panel" aria-expanded="false" hidden>Export</button>
@@ -765,6 +766,16 @@
   </section>
   <aside class="sidebar inspector" aria-labelledby="inspector-title">
     <div class="sidebar-head"><h2 id="inspector-title">Layers</h2></div>
+    <nav id="inspector-navigation" class="inspector-navigation" aria-label="Model controls" hidden>
+      <button id="inspector-contents" type="button" aria-controls="contents-panel" aria-pressed="false">Contents</button>
+      <button id="inspector-layers" type="button" aria-controls="layer-panel" aria-pressed="false">Layers</button>
+    </nav>
+    <section id="contents-panel" class="sidebar-section" aria-label="Available project views" hidden>
+      <label for="contents-search">Search contents</label>
+      <input id="contents-search" type="search" maxlength="80" placeholder="Find a view or sheet" autocomplete="off">
+      <ul id="contents-views" class="history-menu"></ul>
+      <p id="contents-empty" role="status" hidden>No matching contents.</p>
+    </section>
     <section id="layer-panel" class="sidebar-section layer-panel" aria-label="Layer controls">
       <div class="layer-toolbar"><span id="layer-count">No layers yet</span><button id="layers-show-all" type="button" disabled>Show all</button></div>
       <details id="underlay-tools" class="width-tweak" hidden>

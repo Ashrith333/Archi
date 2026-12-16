@@ -476,7 +476,7 @@ function updateExports(){
     "No visible layers. Show a layer or choose Entire model. PDF, IFC, and DXF still use the entire model.";
 }
 exportScope.addEventListener("change",updateExports);
-const projectCommands=["new-model","open-context","open-layers","open-history","open-export"];
+const projectCommands=["new-model","open-context","open-contents","open-layers","open-history","open-export"];
 const sourceSection=$("source-section"), historyPanel=$("history-panel");
 const workspace=$("geometry").closest("main"), inspector=$("inspector-title").closest("aside");
 function showStartMode(mode){
@@ -527,9 +527,17 @@ function showInspector(which,pinnedComparison=null){
   $("context-panel").hidden=which!=="context";
   $("sheets-panel").hidden=which!=="sheets";
   $("layer-panel").hidden=which!=="layers";
+  const contents=which==="contents"||which==="sheets";
+  $("open-contents").setAttribute("aria-expanded",String(contents));
+  $("contents-panel").hidden=!contents;
+  $("inspector-navigation").hidden=!contents&&which!=="layers";
+  $("inspector-contents").setAttribute("aria-pressed",String(contents));
+  $("inspector-layers").setAttribute("aria-pressed",String(which==="layers"));
+  if(contents)refreshContents();
+
   $("export-panel").hidden=which!=="export";
   historyPanel.hidden=which!=="history";
-  $("inspector-title").textContent={history:"Version history",export:"Export files",context:"Project brief",sheets:"Drawing sheets"}[which]||"Layers";
+  $("inspector-title").textContent={history:"Version history",export:"Export files",context:"Project brief",sheets:"Contents",contents:"Contents"}[which]||"Layers";
   if(which==="history")return refreshHistory(pinnedComparison);
 }
 function inspectFromHeader(which){
@@ -541,6 +549,58 @@ function inspectFromHeader(which){
   }
 }
 $("open-layers").addEventListener("click",()=>inspectFromHeader("layers"));
+const contentsSearch=$("contents-search");
+function openContents(){showInspector(viewerMode==="sheets"?"sheets":"contents");}
+$("open-contents").addEventListener("click",()=>{
+  if(workspace.dataset.inspector==="contents"||workspace.dataset.inspector==="sheets"){showInspector("closed");return;}
+  openContents();
+  if(window.matchMedia("(max-width: 1020px)").matches)inspector.scrollIntoView({block:"nearest"});
+});
+$("inspector-contents").addEventListener("click",openContents);
+$("inspector-layers").addEventListener("click",()=>showInspector("layers"));
+contentsSearch.addEventListener("input",refreshContents);
+function refreshContents(){
+  if($("contents-panel").hidden)return;
+  const list=$("contents-views");
+  const projectKey=project?.id||null;
+  if(list._projectKey!==projectKey){list._projectKey=projectKey;contentsSearch.value="";}
+  const query=contentsSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matches=text=>query.every(word=>text.toLowerCase().includes(word));
+  const active=document.activeElement?.dataset?.contentKey;
+  list.replaceChildren();
+  function add(key,label,action,current=false){
+    if(!matches(label))return;
+    const row=document.createElement("li"),button=document.createElement("button");
+    button.type="button";button.dataset.contentKey=key;button.textContent=label;
+    if(current)button.setAttribute("aria-current","true");
+    button.addEventListener("click",()=>{if(!busy)action();});
+    row.append(button);list.append(row);
+    if(active===key)button.focus({preventScroll:true});
+  }
+  const openView=mode=>{switchViewer(mode,false);openContents();};
+  if(project&&!busy){
+    add("model","3D model",()=>openView("model"),viewerMode==="model");
+    if(!$("workspace-plan").hidden&&!$("workspace-plan").disabled)
+      add("plan","Plan view",()=>openView("plan"),viewerMode==="plan");
+    if(viewerMode!=="sheets"&&!$("workspace-sheets").hidden&&!$("workspace-sheets").disabled)
+      add("sheets","Drawing sheets",()=>switchViewer("sheets"));
+    if(modelViewCanUse()){
+      for(const item of readModelViews(project.id)??[])
+        add("saved:"+item.name,"Saved view · "+item.name,()=>{
+          modelViewChoice.value=item.name;
+          refreshModelViewPanel(item.name);
+          $("model-view-open").click();
+        });
+    }
+  }
+  let visibleSheets=0;
+  if(viewerMode==="sheets")for(const row of $("sheet-list").children){
+    row.hidden=!matches(row.textContent);
+    if(!row.hidden)visibleSheets++;
+  }
+  $("contents-empty").hidden=!query.length||Boolean(list.children.length||visibleSheets);
+}
+
 $("open-export").addEventListener("click",()=>inspectFromHeader("export"));
 $("open-history").addEventListener("click",()=>inspectFromHeader("history"));
 $("open-context").addEventListener("click",()=>inspectFromHeader("context"));
@@ -842,6 +902,7 @@ function setBusy(v){
   syncCourtyardRestore();
   syncUnderlayControls();
   syncPickedInterior();
+  refreshContents();
 }
 async function request(url,options={}){
   const res=await fetch(url,options);
@@ -5418,6 +5479,7 @@ function switchViewer(which,inspectorChange=true){
     if(inspectorChange&&workspace.dataset.inspector==="sheets")showInspector(returnInspector);
     draw();
   }
+  refreshContents();
 }
 function sheetSize(){
   $("sheet-image").style.width=sheetZoom+"%";
@@ -5488,6 +5550,7 @@ async function loadSheets(view){
   $("active-sheet-meta").textContent="Saved revision "+view.revision;
   sheetCatalog=[];
   $("sheet-list").replaceChildren();
+  refreshContents();
   singleSheetLink();
   $("sheet-download").removeAttribute("href");
   $("sheet-download").hidden=true;
@@ -5535,6 +5598,7 @@ async function loadSheets(view){
     }
     if(!isCourt&&!hasFrames(view)&&sheetCatalog.some(item=>item.id==="A101"))globalThis.archiA101Redline?.choose(view);
     selectSheet(sheetCatalog.find(item=>item.id===activeSheet)||sheetCatalog[0]);
+    refreshContents();
   }catch(error){
     if(serial!==sheetSeq)return;
     $("sheets-note").textContent=error.message;$("sheet-load").textContent=error.message;
@@ -6312,6 +6376,7 @@ function refreshModelViewPanel(preferred=modelViewChoice.value){
   $("model-view-open").disabled=$("model-view-remove").disabled=!modelViewChoice.value;
   $("model-view-save").disabled=views===null;
   if(pid&&modelViewPanel.open&&views===null)modelViewSay("Saved views in this browser could not be read. Nothing changed.");
+  refreshContents();
 }
 modelViewPanel.addEventListener("toggle",()=>{if(modelViewPanel.open)refreshModelViewPanel();});
 modelViewChoice.addEventListener("change",()=>refreshModelViewPanel());

@@ -379,3 +379,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #raster-bim-evidence .raster-bim-check{display:flex;align-items:flex-start;gap:8px;margin:9px 0}
 #raster-bim-evidence .raster-bim-check[hidden]{display:none}
 #raster-bim-evidence .raster-bim-check input{width:auto;flex:0 0 auto;margin:3px 0 0}
+
+.inspector-navigation{display:flex;gap:6px;padding:0 16px 12px}
+.inspector-navigation button{flex:1;min-width:0}
+.inspector-navigation button[aria-pressed=true]{border-color:#a6b3c9;background:var(--tint)}
+#contents-search{width:100%;margin:5px 0 3px}
