@@ -584,6 +584,18 @@ function refreshContents(){
       add("plan","Plan view",()=>openView("plan"),viewerMode==="plan");
     if(viewerMode!=="sheets"&&!$("workspace-sheets").hidden&&!$("workspace-sheets").disabled)
       add("sheets","Drawing sheets",()=>switchViewer("sheets"));
+    if(!$("view-section").disabled&&project.model&&!project.model.schema){
+      const viewed=project;
+      for(const row of getOpeningChoices(viewed)){
+        if(row.exterior||row.center<=0||row.center>=1e6)continue;
+        const station=row.center.toFixed(9).replace(/0+$/, "").replace(/\.$/, "");
+        if(Number(station)!==row.center)continue;
+        const key="door-section:"+row.id;
+        const label=`Doorway section · ${row.id} · ${row.partitionId}`;
+        add(key,label,()=>openDoorSection(viewed,row,station,key,label),
+          !sectionPanel.hidden&&namedSectionKey===key);
+      }
+    }
     if(modelViewCanUse()){
       for(const item of readModelViews(project.id)??[])
         add("saved:"+item.name,"Saved view · "+item.name,()=>{
@@ -1003,7 +1015,7 @@ $("width-tweak-form").addEventListener("submit",e=>{
   $("instruction").value=`Make ${w.id} ${tweakWidth.value} mm wide`;
   $("plan-form").requestSubmit();
 });
-let sectionRequest=0;
+let sectionRequest=0,namedSectionKey=null;
 const sectionPanel=$("section-tools"), sectionSvg=$("section-diagram");
 const sectionAxis=$("section-axis"), sectionPosition=$("section-position"), sectionRevision=$("section-revision");
 const sectionStatus=$("section-status"), sectionLayers=$("section-layers");
@@ -1060,17 +1072,41 @@ function sectionSuggestion(){
 }
 function clearSection(message="Choose a plane and coordinate."){
   sectionRequest++;
+  const wasNamed=namedSectionKey!==null;
+  namedSectionKey=null;
+  $("section-title").textContent="Exact section cut";
+  sectionSvg.setAttribute("aria-label","Exact section contours");
+  for(const key of ["revision","areaMm2","axis"])delete sectionSvg.dataset[key];
   sectionSvg.replaceChildren();sectionSvg.setAttribute("hidden","");
   sectionLayers.replaceChildren();sectionLayers.hidden=true;
   clearSpaceReport();
   sectionStatus.textContent=message;
   sectionStatus.dataset.error="false";
   $("section-run").disabled=!project;
+  if(wasNamed)refreshContents();
+}
+function openDoorSection(viewed,row,station,key,label){
+  if(!project||project!==viewed||busy||$("view-section").disabled)return;
+  switchViewer("model",false);
+  openContents();
+  closeMeasure();
+  clearSection();
+  sectionAxis.value=row.axis;
+  sectionPosition.value=station;
+  sectionRevision.value=String(viewed.revision);
+  namedSectionKey=key;
+  $("section-title").textContent=label;
+  sectionSvg.setAttribute("aria-label",label+" · exact contours");
+  setSectionOpen(true);
+  refreshContents();
+  $("section-title").scrollIntoView({block:"start"});
+  $("section-form").requestSubmit();
 }
 function setSectionOpen(open){
   sectionPanel.hidden=!open;
   $("view-section").setAttribute("aria-expanded",String(open));
   if(open)sectionAxis.focus({preventScroll:true});
+  else if(namedSectionKey!==null)clearSection();
 }
 $("view-section").addEventListener("click",()=>{
   const open=sectionPanel.hidden;
@@ -1130,7 +1166,12 @@ $("section-form").addEventListener("submit",async e=>{
   try{
     const query=new URLSearchParams({axis:sectionAxis.value,coordinate_mm:sectionPosition.value,revision:sectionRevision.value});
     const data=await request(route("/section")+"?"+query);
-    if(token===sectionRequest&&project?.id===pid)presentSection(data);
+    if(token!==sectionRequest||project?.id!==pid)return;
+    if(data?.source_revision!==Number(query.get("revision"))||data?.plane?.axis!==query.get("axis")||
+       data?.plane?.coordinate_mm!==Number(query.get("coordinate_mm"))||data?.units!=="mm")
+      throw Error("The section did not match the requested plane and revision. Try again.");
+    presentSection(data);
+    if(namedSectionKey&&!sectionPanel.hidden)$("section-title").scrollIntoView({block:"start"});
   }catch(err){if(token===sectionRequest){sectionStatus.textContent=err.message;sectionStatus.dataset.error="true";}}
   finally{if(token===sectionRequest)$("section-run").disabled=false;}
 });

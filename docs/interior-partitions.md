@@ -80,3 +80,15 @@ reserve marks from removed objects. [IFC4 export](ifc-handoff.md) writes
 typed partition walls with hosted rectangular doorway voids. Archi can re-import an eligible IFC shell with one explicitly marked
 freestanding partition and its supported doorway. Use the matching DXF
 profile to bring other supported partition layouts back as editable projects.
+
+
+## Open a doorway section
+
+Open **Contents** and search for a named doorway or its partition mark, for
+example **Doorway section · D65 · P26**. Choose the result for an exact cut
+through the doorway's center, perpendicular to its span. This applies to
+explicit interior partition openings in supported rectangular models. The
+section is cut from the solid geometry of the revision currently open; open an
+older revision in History to inspect its earlier geometry. An unsupported cut
+shows a reason rather than a substitute illustration. The shortcut does not
+save changes or create a drawing sheet.
