@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T19:26:46.132Z",
+  "updatedAt": "2026-12-16T19:28:47.726Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -12,12 +12,12 @@
     },
     {
       "title": "Architectural completeness",
-      "status": "coding",
-      "updatedAt": "2026-12-16T19:26:46.132Z",
+      "status": "testing",
+      "updatedAt": "2026-12-16T19:28:47.726Z",
       "task": "Make unverified architectural checks visible beside export controls.",
       "scope": "Stair rails, balcony guards/access and lift doors; no change to export permission.",
-      "evidence": "The native material reviewer already shipped and passed 424 native and 59 JavaScript tests. The new browser warnings are not shipped.",
-      "next": "Verify the warning states on desktop and touch without changing project geometry or export behavior."
+      "evidence": "1440px desktop and 390px touch checks passed. The Rhino download target and saved project bytes did not change. All 59 JavaScript tests passed. Full native regression is running.",
+      "next": "Verify the exact candidate before publishing; the feature reports unresolved checks and does not verify their geometry."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
