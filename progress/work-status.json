@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T22:27:36.626Z",
+  "updatedAt": "2026-12-16T22:30:28.150Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -30,12 +30,12 @@
     },
     {
       "title": "Model views and sheets",
-      "status": "coding",
-      "updatedAt": "2026-12-16T22:27:36.626Z",
-      "task": "Add a named section to Contents for a supported saved model.",
+      "status": "testing",
+      "updatedAt": "2026-12-16T22:30:28.150Z",
+      "task": "Verifying searchable named doorway sections.",
       "scope": "Use existing section geometry, tied to the revision being viewed.",
-      "evidence": "The previous IFC update and tracker deployment both verified. No new product release.",
-      "next": "Verify the new section against the saved model and test through Contents on desktop and touch."
+      "evidence": "Desktop and touch passed: actual model contours, correct archived revision, no writes. All 61 JavaScript tests passed.",
+      "next": "Complete the 433-test native regression before publishing."
     }
   ]
 }
