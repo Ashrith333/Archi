@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T19:49:35Z",
+  "updatedAt": "2026-12-16T20:29:13.307Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -12,12 +12,12 @@
     },
     {
       "title": "Architectural completeness",
-      "status": "shipped",
-      "updatedAt": "2026-12-16T19:49:35Z",
-      "task": "Show unresolved architectural checks beside Export.",
-      "scope": "Stair rails, balcony guards/access and lift doors. Geometry conclusions and export behavior are unchanged.",
-      "evidence": "Desktop and touch plus all 424 native tests and 59 JavaScript tests passed. Existing downloaded-file reviewer remains separate.",
-      "next": "Add geometry-backed checks for supported features rather than merely disclosing gaps."
+      "status": "coding",
+      "updatedAt": "2026-12-16T20:29:13.307Z",
+      "task": "Test geometry-backed doorway review in supported exports.",
+      "scope": "One existing hosted-opening profile; not a building-wide accessibility or safety finding.",
+      "evidence": "The Export panel already discloses unresolved checks. The geometry-backed check is in development, not released.",
+      "next": "Verify a native doorway and an obstructed or wrongly hosted negative before release."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
