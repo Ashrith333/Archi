@@ -288,6 +288,42 @@ def rhino_brep(model, name):
         raise InputError(f"Could not position the Rhino solid for {name}.")
     return brep
 
+# Presentation only. These are not source material, construction, or finish specifications.
+_RHINO_PRESENTATION = {
+    "wall": ("Archi Preview - Wall", (174, 182, 186, 255), 0.0),
+    "floor": ("Archi Preview - Floor", (158, 157, 151, 255), 0.0),
+    "partition": ("Archi Preview - Interior partition", (192, 178, 160, 255), 0.0),
+    "roof": ("Archi Preview - Roof and canopy", (126, 133, 140, 255), 0.0),
+    "frame": ("Archi Preview - Window frame", (135, 103, 78, 255), 0.0),
+    "glass": ("Archi Preview - Glazing", (118, 173, 194, 255), 0.62),
+    "neutral": ("Archi Preview - Neutral geometry", (160, 166, 169, 255), 0.0),
+}
+
+
+def _rhino_presentation_key(model, layer):
+    if layer.startswith("partition_"):
+        return "partition"
+    if is_courtyard(model):
+        if layer.startswith("glazing_"):
+            return "glass"
+        if layer.startswith("assembly_"):
+            return "frame"
+        if layer.startswith(("roof_", "canopy_")):
+            return "roof"
+        if layer.startswith("floor_"):
+            return "floor"
+        if any(row["id"] == layer for row in model["walls"]):
+            return "wall"
+    elif layer in WALLS:
+        return "wall"
+    elif layer == "slab":
+        return "floor"
+    return "neutral"
+
+
+_RHINO_MATERIAL_NOTE = "Archi presentation materials only; not finish specifications."
+
+
 def export_rhino(model, layers, path, revision):
     r = rhino3dm
     if r is None:
@@ -303,14 +339,36 @@ def export_rhino(model, layers, path, revision):
     doc.Settings.ModelAbsoluteTolerance = 0.001
     doc.Strings.SetString("archi:revision",str(revision))
     labels={item["id"]:item["label"] for item in layer_catalog(model)}
+    doc.Strings.SetString("archi:materials", _RHINO_MATERIAL_NOTE)
+    assignments = {}
+    material_ids = {}
     for name in layers:
         if name not in labels: raise InputError("A requested Rhino layer is absent from this revision.")
         attrs = r.ObjectAttributes()
         attrs.Name = labels[name]
-        idx = doc.Layers.AddLayer(name,(133,167,178,255))
-        if idx < 0:
+        key = _rhino_presentation_key(model, name)
+        assignments[name] = key
+        title, color, transparency = _RHINO_PRESENTATION[key]
+        if key not in material_ids:
+            material = r.Material()
+            material.Name = title
+            material.DiffuseColor = color
+            material.Transparency = transparency
+            index = len(doc.Materials)
+            doc.Materials.Add(material)
+            if len(doc.Materials) != index + 1:
+                raise InputError(f"Could not create the Rhino material for {name}.")
+            material_ids[key] = index
+        layer = r.Layer()
+        layer.Name = name
+        layer.Color = color
+        layer.RenderMaterialIndex = material_ids[key]
+        idx = len(doc.Layers)
+        doc.Layers.Add(layer)
+        if len(doc.Layers) != idx + 1:
             raise InputError(f"Could not create the Rhino layer for {name}.")
         attrs.LayerIndex = idx
+        attrs.MaterialSource = r.ObjectMaterialSource.MaterialFromLayer
         attrs.SetUserString("archi:layer",name)
         brep = rhino_brep(model,name)
         if brep is None or not brep.IsSolid or not brep.IsValid or brep.SolidOrientation != r.BrepSolidOrientation.Outward:
@@ -325,9 +383,21 @@ def export_rhino(model, layers, path, revision):
         raise InputError("Could not read back the Rhino file and confirm millimetre units.")
     if courtyard and len(reopened.Layers)!=len(layers):
         raise InputError("Rhino readback does not match the exact courtyard layer catalogue.")
+    if (len(reopened.Materials) != len(material_ids)
+            or reopened.Strings.GetValue("archi:materials") != _RHINO_MATERIAL_NOTE):
+        raise InputError("Rhino readback did not retain the requested presentation materials.")
     recovered = {}
     for obj in reopened.Objects:
-        name = reopened.Layers[obj.Attributes.LayerIndex].Name
+        layer = reopened.Layers[obj.Attributes.LayerIndex]
+        name = layer.Name
+        if name not in assignments or not 0 <= layer.RenderMaterialIndex < len(reopened.Materials):
+            raise InputError("Rhino readback did not retain the requested layer material binding.")
+        title, color, transparency = _RHINO_PRESENTATION[assignments[name]]
+        material = reopened.Materials[layer.RenderMaterialIndex]
+        if (obj.Attributes.MaterialSource != r.ObjectMaterialSource.MaterialFromLayer
+                or material.Name != title or material.DiffuseColor != color
+                or abs(material.Transparency - transparency) > 1e-9):
+            raise InputError("Rhino readback did not retain the exact layer presentation material.")
         if name in recovered or not isinstance(obj.Geometry,r.Brep) or not obj.Geometry.IsValid or not obj.Geometry.IsSolid:
             raise InputError("Rhino readback did not contain one valid closed B-rep per layer.")
         if courtyard:

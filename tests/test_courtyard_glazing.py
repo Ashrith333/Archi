@@ -113,6 +113,44 @@ class CourtyardGlazing(unittest.TestCase):
         dx = self.parse(self.call(at + f'/export/dxf?revision={rev}'))
         self.assertFalse(any(e.dxf.layer.startswith('ARCHI_COURT_CUT_GLAZING') for e in dx.modelspace()))
 
+    def verify_rhino_materials(self, at, revision, scope, glazed):
+        r = rhino.rh
+        url = at + f'/export/3dm?revision={revision}' + (f'&layers={scope}' if scope else '')
+        doc = r.File3dm.FromByteArray(self.call(url))
+        self.assertEqual(doc.Strings.GetValue('archi:revision'), str(revision))
+        self.assertIn('not finish specifications', doc.Strings.GetValue('archi:materials'))
+        glass = ('Archi Preview - Glazing', (118, 173, 194, 255), .62)
+        frame = ('Archi Preview - Window frame', (135, 103, 78, 255), 0.)
+        wall = ('Archi Preview - Wall', (174, 182, 186, 255), 0.)
+        floor = ('Archi Preview - Floor', (158, 157, 151, 255), 0.)
+        canopy = ('Archi Preview - Roof and canopy', (126, 133, 140, 255), 0.)
+        output = {}
+        used = set()
+        for obj in doc.Objects:
+            self.assertEqual(obj.Attributes.MaterialSource, r.ObjectMaterialSource.MaterialFromLayer)
+            self.assertTrue(obj.Geometry.IsValid and obj.Geometry.IsSolid)
+            layer = doc.Layers[obj.Attributes.LayerIndex]
+            self.assertNotIn(layer.Name, output)
+            self.assertEqual(obj.Attributes.GetUserString('archi:layer'), layer.Name)
+            used.add(layer.RenderMaterialIndex)
+            m = doc.Materials[layer.RenderMaterialIndex]
+            output[layer.Name] = (m.Name, m.DiffuseColor, round(m.Transparency, 8))
+        self.assertEqual(used, set(range(len(doc.Materials))))
+        self.assertEqual(set(output), {layer.Name for layer in doc.Layers})
+        self.assertEqual({x for x in output if x.startswith('glazing_')},
+                         set(SPECS) if glazed else set())
+        if scope:
+            self.assertEqual(output, dict.fromkeys(SPECS, glass))
+            self.assertEqual(len(doc.Materials), 1)
+        else:
+            self.assertEqual(len(output), 27 if glazed else 21)
+            self.assertEqual(output['assembly_w73'], frame)
+            self.assertEqual(output['outside_west'], wall)
+            self.assertEqual(output['floor_west'], floor)
+            self.assertEqual(output['canopy_west'], canopy)
+            self.assertEqual({x for x in output.values()}, {frame, wall, floor, canopy} | ({glass} if glazed else set()))
+        return output
+
     def test_review_and_true_panes_do_not_modify_archives(self):
         self.launch()
         p = self.create(base.CASES[0][1])
@@ -144,6 +182,7 @@ class CourtyardGlazing(unittest.TestCase):
         frozen = self.snapshot()
         current = self.geometry(at, 5, old)
         if rhino.rh is not None:
+            self.verify_rhino_materials(at, 5, SCOPE, True)
             native = self.rhino_download(at, 5, set(SPECS))
             for mark in native:
                 self.same(native[mark], current[mark])
@@ -166,6 +205,11 @@ class CourtyardGlazing(unittest.TestCase):
                   and not (q.bounds(solid)[3] <= 180 and 3950 < q.bounds(solid)[1] < 4010)]
         self.assertEqual(len(stable), 19)
         shifted = self.geometry(at, 6, stable, shift=165)
+        if rhino.rh is not None:
+            # Both archive reads use the newer head without borrowing its layers.
+            self.verify_rhino_materials(at, 4, None, False)
+            self.assertEqual(self.verify_rhino_materials(at, 5, None, True),
+                             self.verify_rhino_materials(at, 6, None, True))
         if q.ifcopenshell is not None:
             self.assertEqual(self.ifc(at, 5, current), self.ifc(at, 6, shifted))
         self.call(at + '/rules', {'revision': 6, 'exterior_locked': True})

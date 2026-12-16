@@ -52,6 +52,10 @@ For revision-pinned spreadsheet handoff, see the [exterior openings CSV guide](d
   These are inspection controls; hiding a layer does not edit model geometry.
 - STEP, Rhino 3DM, and GLB support **Entire model** or **Visible layers**,
   including active partitions. Rhino 3DM requires the Rhino dependency.
+  In supported 3DM profiles, native layer materials are presentation only, not
+  finish specifications. Existing courtyard glazing panes and their timber grids
+  receive distinct transparent and opaque materials; openings without pane geometry
+  do not gain glazing.
 - PDF sheets and editable DXF plans include all partitions and their doorway
   gaps. PDF is A3 at 1:50; the section shows the marked A–A cut.
 - DXF for re-import preserves an editable snapshot of walls and doorways,
