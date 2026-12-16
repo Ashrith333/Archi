@@ -1,0 +1,32 @@
+{
+  "updatedAt": "2026-12-16T18:28:33Z",
+  "lanes": [
+    {
+      "title": "Multi-storey drawing intake",
+      "status": "blocked",
+      "updatedAt": "2026-12-16T18:28:33Z",
+      "task": "Five-storey preview verified on a synthetic fixture; actual drawing export remains blocked.",
+      "scope": "Dimension review and storey geometry; no private drawing files published.",
+      "evidence": "2 desktop/touch synthetic paths, 2 prior local HTTP tests, 2 private drawing review browser paths, and 2 API negative groups passed. Native readback preserved five slab footprints, elevations, and the first-floor-only void. No real building export.",
+      "next": "Verify the real drawing coordinates and the controlling dimensions before generating geometry."
+    },
+    {
+      "title": "Architectural completeness",
+      "status": "shipped",
+      "updatedAt": "2026-12-16T18:22:56Z",
+      "task": "Verify native material evidence in supported Rhino exports.",
+      "scope": "tools/completeness_review.py; tests/test_completeness_review.py.",
+      "evidence": "424 native and 59 JavaScript tests passed. Rail, balcony, and lift checks remain unresolved.",
+      "next": "Extend validated evidence to supported geometry checks without claiming construction compliance."
+    },
+    {
+      "title": "Exterior LiDAR and scan-to-BIM",
+      "status": "queued",
+      "updatedAt": "2026-12-16T18:27:00Z",
+      "task": "Prepare independent inspection and reconstruction benchmarks.",
+      "scope": "Roof mesh inspection and a separate true LiDAR point-cloud test.",
+      "evidence": "An exterior inspection dataset was identified. The CADground roof mesh tests inspection, not LiDAR labeling.",
+      "next": "Verify the independent LiDAR fixture and reference dimensions before testing labeling or reconstruction."
+    }
+  ]
+}
