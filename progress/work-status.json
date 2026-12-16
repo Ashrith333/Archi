@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T23:30:39.883Z",
+  "updatedAt": "2026-12-16T23:44:10.925Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -21,21 +21,21 @@
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
-      "status": "testing",
-      "updatedAt": "2026-12-16T23:30:39.883Z",
-      "task": "Verify a small real LiDAR fixture for labeling evaluation.",
+      "status": "blocked",
+      "updatedAt": "2026-12-16T23:44:10.925Z",
+      "task": "Real exterior comparison needs accessible scan bytes.",
       "scope": "Roof mesh inspection and a separate true LiDAR point-cloud test.",
-      "evidence": "An exterior inspection dataset was identified. The CADground roof mesh tests inspection, not LiDAR labeling.",
-      "next": "Check license, registration and independent reference; keep labeling separate from dimensional accuracy."
+      "evidence": "Two matching scan files were identified in a published dataset. The comparison code passed synthetic checks, but the archive blocked both downloads. No real labels or dimensions measured.",
+      "next": "Obtain authorized copies or use a smaller accessible licensed benchmark with a measured reference."
     },
     {
       "title": "Model views and sheets",
-      "status": "coding",
-      "updatedAt": "2026-12-16T23:30:39.883Z",
-      "task": "Build direct access to a named exterior elevation in Contents.",
+      "status": "testing",
+      "updatedAt": "2026-12-16T23:44:10.925Z",
+      "task": "Verify elevation sheet navigation and phone placement.",
       "scope": "Use existing section geometry, tied to the revision being viewed.",
-      "evidence": "Named doorway sections are on main and verified. No new release.",
-      "next": "Verify orientation and revision-specific output through the existing model."
+      "evidence": "Current and archived vector geometry verified. Final phone test checks that the sheet appears in view after selecting it.",
+      "next": "Rerun desktop and touch plus full regression after the phone fix."
     }
   ]
 }

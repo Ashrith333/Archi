@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-16T23:44:10.925Z","title":"Elevation vectors verified; phone navigation being corrected","detail":"Saved revisions reopened with the correct elevation sheets. A phone check found the result offscreen after selection. Separately, real LiDAR files were identified, but download failed and no real metrics were produced."},
     {"at":"2026-12-16T23:30:39.883Z","title":"Exterior elevation and LiDAR validation started","detail":"Main still contains the verified doorway sections. Work is underway on a revision-backed elevation and a separate real scan benchmark. The multi-storey school remains on hold for independently verified dimensions."},
     {"at":"2026-12-16T22:48:57.611Z","title":"Named doorway sections released","detail":"Contents now opens an exact saved-revision cut through supported modeled interior openings. Full regression and both viewports verified. No parity-score change."},
     {"at":"2026-12-16T22:30:28.150Z","title":"Named doorway sections passed browser checks","detail":"Mouse and touch opened the requested native cut in the current and archived saved revision. Native regression running; no product release yet."},
