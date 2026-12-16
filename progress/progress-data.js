@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "042e8917a739dc748dba94d971d89e5a0338653d",
+  main: "7793c4f57126af5982fdca9cad278e353ffe4705",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-16T22:48:57.611Z","title":"Named doorway sections released","detail":"Contents now opens an exact saved-revision cut through supported modeled interior openings. Full regression and both viewports verified. No parity-score change."},
     {"at":"2026-12-16T22:30:28.150Z","title":"Named doorway sections passed browser checks","detail":"Mouse and touch opened the requested native cut in the current and archived saved revision. Native regression running; no product release yet."},
     {"at":"2026-12-16T22:27:36.626Z","title":"Named model section work started","detail":"Main still contains the verified IFC doorway release. The school remains on hold for independent structural dimensions. Work moved to a model-backed section in Contents."},
     {"at":"2026-12-16T21:51:23.644Z","title":"IFC doorway evidence release verified","detail":"433 native tests and 61 JavaScript tests passed, plus actual IFC desktop and touch checks. This does not change the published parity score."},
@@ -52,6 +53,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"sha":"7793c4f57126af5982fdca9cad278e353ffe4705","at":"2026-12-16T22:48:22Z","title":"Named native doorway sections in Contents","detail":"One click opens an exact geometry cut of the active revision. Verified archive behavior and read-only state on desktop and touch; 433 native and 61 JavaScript tests passed."},
     {"sha":"042e8917a739dc748dba94d971d89e5a0338653d","at":"2026-12-16T21:50:57Z","title":"Read-only IFC doorway checks","detail":"Checks supported unfilled rectangular openings through their declared wall and identifies modeled obstructions. Does not verify access or egress; no parity-score change."},
     {"sha":"9eb2ebbfde54b7c941c194cb208f95b61f6fc7e9","at":"2026-12-16T19:49:35Z","title":"Unresolved checks beside Export","detail":"Review warnings cover stairs, balconies and lifts and distinguish presentation materials from native readback. No new geometry verification or parity score change."},
     {"sha":"af002772233255b1b64ee84d63d4bb817d83b9c4","at":"2026-12-16T18:22:56Z","title":"Rhino export evidence review","detail":"The local reviewer reopens the exact supplied Rhino export to verify named material bindings. Unresolved design checks stay visible; no parity-score change."},

@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T22:30:28.150Z",
+  "updatedAt": "2026-12-16T22:48:57.611Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -30,12 +30,12 @@
     },
     {
       "title": "Model views and sheets",
-      "status": "testing",
-      "updatedAt": "2026-12-16T22:30:28.150Z",
-      "task": "Verifying searchable named doorway sections.",
+      "status": "shipped",
+      "updatedAt": "2026-12-16T22:48:22Z",
+      "task": "Named interior doorway sections are available in Contents.",
       "scope": "Use existing section geometry, tied to the revision being viewed.",
-      "evidence": "Desktop and touch passed: actual model contours, correct archived revision, no writes. All 61 JavaScript tests passed.",
-      "next": "Complete the 433-test native regression before publishing."
+      "evidence": "Real geometry for both axes and historical revisions verified on desktop and touch. 433 native and 61 JavaScript tests passed.",
+      "next": "Extend model-backed named views only to supported geometry with independently verified projection."
     }
   ]
 }
