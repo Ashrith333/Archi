@@ -65,6 +65,21 @@ def check(browser, root, pid, mobile, out):
         click('#contents-views button[data-content-key="model"]')
         expect(el("#solid-view")).to_be_visible()
         expect(el("#sheet-view")).to_be_hidden()
+        click("#open-export")
+        review = el("#export-review-limits")
+        expect(review).to_be_visible()
+        expect(review.locator("p").first).to_be_hidden()
+        before_download = el("#export-3dm").get_attribute("href")
+        assert before_download and "revision=5" in before_download, before_download
+        click("#export-review-limits summary")
+        expect(review.locator("p").first).to_contain_text("Unresolved does not mean an element is missing")
+        expect(review.locator("li")).to_have_text([
+            "Stair rails and landing guards", "Balcony guards and clear access",
+            "Lift landing doors at served floors",
+        ])
+        expect(review.get_by_text("tools/completeness_review.py")).to_be_visible()
+        expect(review.get_by_text("This panel does not read the downloaded file.", exact=False)).to_be_visible()
+        assert el("#export-3dm").get_attribute("href") == before_download
         assert page.evaluate("innerWidth===document.documentElement.scrollWidth")
         assert not errors, errors
         print(f"PASS {width}px {'touch' if mobile else 'mouse'}", flush=True)
