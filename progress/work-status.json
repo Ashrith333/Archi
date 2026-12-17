@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T10:33:53.492Z",
+  "updatedAt": "2026-12-17T10:35:59.147Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -138,12 +138,12 @@
     },
     {
       "title": "First public editor release",
-      "status": "testing",
-      "updatedAt": "2026-12-17T10:33:53.492Z",
+      "status": "blocked",
+      "updatedAt": "2026-12-17T10:35:59.147Z",
       "task": "Verify supported drawing import, one reversible edit, saved history and CAD export as one workflow.",
       "scope": "Start with synthetic data in an invite-only rehearsal. No general upload access.",
-      "evidence": "Prior release passed 17 local acceptance tests, desktop and phone import-to-IFC, and synthetic HTTPS isolation and recovery. Exact current release replay is running.",
-      "next": "Verify the current build locally, then repeat the acceptance checks on an authorized private host before inviting testers."
+      "evidence": "All 17 local acceptance tests passed on the released build. Desktop and phone editing/IFC re-import and a synthetic HTTPS isolation, restart and restore rehearsal passed. No hosted editor or parity change.",
+      "next": "Repeat on a separately authorized private host before inviting testers. Public uploads remain off."
     }
   ]
 }
