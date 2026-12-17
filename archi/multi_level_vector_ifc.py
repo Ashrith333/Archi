@@ -210,12 +210,9 @@ def _verify(data, layout):
     return report
 
 
-def export_ifc(pdf, manifest, destination):
-    """Revalidate the actual source, build native IFC, then verify staged bytes before link."""
+def build_verified_ifc(pdf, manifest):
+    """Revalidate original inputs and independently reopen generated IFC4 in memory."""
     _need(ifc is not None, "IFC4 slab export requires optional IfcOpenShell.")
-    out = Path(destination)
-    _need(out.suffix.lower() == ".ifc" and not os.path.lexists(out),
-          "Choose a new .ifc destination; existing paths are never replaced.")
     evidence = review_vector_stack(pdf, manifest)
     _need(evidence.get("pdf_sha256") == sha256(pdf).hexdigest(), "Review source digest mismatch.")
     layout = _layout(evidence)
@@ -223,19 +220,27 @@ def export_ifc(pdf, manifest, destination):
     digest = sha256(json.dumps(manifest, allow_nan=False, sort_keys=True, separators=(",",":")).encode()).hexdigest()
     data = _build(layout, source, digest)
     _need(0 < len(data) <= MAX_IFC_BYTES, "Generated IFC4 exceeds the supported size.")
+    slabs = _verify(data, layout)
+    return data, {"kind":"reviewed_rectangular_slab_ifc4", "units":"mm", "pdf_sha256":source,
+                  "manifest_sha256":digest, "ifc_sha256":sha256(data).hexdigest(), "bytes":len(data),
+                  "footprint_mm":evidence["footprint_mm"], "void":evidence["void"], "slabs":slabs,
+                  "scope":"Typed slab solids only; no walls, columns, materials or construction verification."}
+
+
+def export_ifc(pdf, manifest, destination):
+    """Verify native IFC bytes before linking a byte-checked private disk copy."""
+    out = Path(destination)
+    _need(out.suffix.lower() == ".ifc" and not os.path.lexists(out),
+          "Choose a new .ifc destination; existing paths are never replaced.")
+    data, report = build_verified_ifc(pdf, manifest)
     with tempfile.TemporaryDirectory(prefix=".slab-ifc-", dir=out.parent) as parent:
         stage = Path(parent) / "geometry.ifc"
         with os.fdopen(os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stream:
             stream.write(data)
         stage.chmod(0o600)
-        verified = _bounded(stage, MAX_IFC_BYTES)
-        _need(verified == data, "Staged IFC4 changed.")
-        slabs = _verify(verified, layout)
+        _need(_bounded(stage, MAX_IFC_BYTES) == data, "Staged IFC4 changed.")
         os.link(stage, out)
-    return {"kind":"reviewed_rectangular_slab_ifc4", "units":"mm", "pdf_sha256":source,
-            "manifest_sha256":digest, "ifc_sha256":sha256(data).hexdigest(), "bytes":len(data),
-            "footprint_mm":evidence["footprint_mm"], "void":evidence["void"], "slabs":slabs,
-            "scope":"Typed slab solids only; no walls, columns, materials or construction verification."}
+    return report
 
 
 def main():

@@ -1,4 +1,4 @@
-"""Single read-only loopback route for reviewing marked five-level plans."""
+"""Local marked-plan evidence review and explicit, in-memory IFC4 download."""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -11,6 +11,9 @@ from bounded_preview_worker import PreviewWorkerError, run_preview_worker
 
 PAGE = "/review-marked-stack"
 REVIEW = "/api/review-marked-stack"
+DOWNLOAD = "/api/download-marked-stack-ifc"
+MAX_IFC = 256 * 1024
+CONFIRM = "five-level-slab-ifc4"
 ASSETS = {
     PAGE: ("marked-stack.html", "text/html; charset=utf-8"),
     PAGE + ".js": ("marked-stack.js", "text/javascript; charset=utf-8"),
@@ -67,32 +70,45 @@ def serve(handler, method, path, static):
         return handler.send_bytes((static / file).read_bytes(), media, headers={
             "Content-Security-Policy": _CSP, "Referrer-Policy": "no-referrer",
         })
-    if method != "POST" or path != REVIEW:
+    if method != "POST" or path not in (REVIEW, DOWNLOAD):
         raise FileNotFoundError
     if (len(lengths) != 1 or not re.fullmatch(r"[1-9][0-9]{0,5}", lengths[0]) or
             not 6 <= int(lengths[0]) <= _CAP or types != ["application/octet-stream"]):
         return error("Supply one PDF up to 256 KiB and one review manifest up to 32 KiB.")
+    if path == DOWNLOAD and headers.get_all("X-Archi-Confirm", []) != [CONFIRM]:
+        return error("Explicit confirmation is required for the slab-only IFC4 download.")
     if not _LOCK.acquire(blocking=False):
         return error("Another marked drawing review is running. Try again shortly.", 503)
     try:
-        reply, status = _review(handler, int(lengths[0]))
+        reply, status = (_review if path == REVIEW else _download)(handler, int(lengths[0]))
     finally:
         # A client may send the next request before the previous HTTP write
         # returns. The slot covers only bounded input and worker processing.
         _LOCK.release()
+    if path == DOWNLOAD and status == 200:
+        data, meta = reply
+        return handler.send_bytes(data, "application/octet-stream", headers=meta)
     return handler.json(reply, status)
+
+
+def _receive(handler, length):
+    try:
+        payload = _body(handler, length)
+    except (ValueError, OSError):
+        raise ValueError("Upload incomplete. Select both files and try again.") from None
+    n = int.from_bytes(payload[:4], "big")
+    if not 1 <= n <= MAX_PDF or not 1 <= len(payload)-4-n <= MAX_MANIFEST:
+        raise ValueError("The review requires one complete bounded PDF and JSON manifest.")
+    return payload, n
 
 
 def _review(handler, length):
     def refuse(reason):
         return {"error": reason}, 422
     try:
-        payload = _body(handler, length)
-    except (ValueError, OSError):
-        return refuse("Upload incomplete. Select both files and try again.")
-    n = int.from_bytes(payload[:4], "big")
-    if not 1 <= n <= MAX_PDF or not 1 <= len(payload)-4-n <= MAX_MANIFEST:
-        return refuse("The review requires one complete bounded PDF and JSON manifest.")
+        payload, n = _receive(handler, length)
+    except ValueError as exc:
+        return refuse(str(exc))
     child = Path(__file__).resolve().with_name("marked_stack_worker.py")
     try:
         result = json.loads(run_preview_worker(
@@ -111,3 +127,27 @@ def _review(handler, length):
         return refuse("The local reviewer returned inconsistent evidence.")
     result["manifest_sha256"] = sha256(payload[4+n:]).hexdigest()
     return result, 200
+
+
+def _download(handler, length):
+    try:
+        payload, n = _receive(handler, length)
+    except ValueError as exc:
+        return {"error":str(exc)}, 422
+    refused = ({"error":"No IFC4 was generated. Verify both files and local optional IFC4 support."}, 422)
+    child = Path(__file__).resolve().with_name("marked_stack_ifc_worker.py")
+    try:
+        data = run_preview_worker(
+            (sys.executable, "-I", "-B", str(child)), payload,
+            cwd=child.parent, output_limit=MAX_IFC, timeout=18,
+        )
+    except PreviewWorkerError:
+        return refused
+    if not data.startswith(b"ISO-10303-21;") or not data.rstrip().endswith(b"END-ISO-10303-21;"):
+        return refused
+    return (data, {
+        "Content-Disposition": 'attachment; filename="archi-five-level-slabs.ifc"',
+        "X-Archi-Pdf-Sha256": sha256(payload[4:4+n]).hexdigest(),
+        "X-Archi-Manifest-Sha256": sha256(payload[4+n:]).hexdigest(),
+        "X-Archi-Ifc-Sha256": sha256(data).hexdigest(),
+    }), 200

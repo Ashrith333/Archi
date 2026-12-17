@@ -6,6 +6,7 @@ import re
 import fitz
 
 PROFILE = "reviewed-vector-stack-v1"
+WALL_PROFILE = "reviewed-vector-stack-walls-v1"
 MAX_PDF_BYTES = 256 * 1024
 MAX_MANIFEST_BYTES = 32 * 1024
 MAX_PAGE_PT = 2400
@@ -142,7 +143,7 @@ def _manifest(sheet):
     return page, world, templates, normalized, void_pt, local
 
 
-def _marks(doc, page, reviewed_box):
+def _marks(doc, page, reviewed_box, *, max_captions=16):
     _need(not doc.is_repaired and not doc.is_encrypted and not doc.needs_pass and
           not doc.get_ocgs() and doc.embfile_count() == 0,
           "The PDF must be intact, unlocked and free of optional layers or attachments.")
@@ -200,7 +201,7 @@ def _marks(doc, page, reviewed_box):
         else:
             raise ReviewDiscrepancy("An unsupported vector mark is present.")
     spans = page.get_texttrace()
-    _need(0 < len(spans) <= 16, "Use bounded, separate evidence captions.")
+    _need(0 < len(spans) <= max_captions, "Use bounded, separate evidence captions.")
     for row in spans:
         chars = row["chars"]
         _need(row.get("type") == 0 and row.get("opacity") == 1 and
@@ -230,15 +231,71 @@ def _consume(items, want, match, why):
 
 def review_vector_stack(pdf, manifest):
     """Report source-backed planar evidence and separate reviewed heights; never save."""
+    return _review_vector_stack(pdf, manifest)
+
+
+def review_vector_stack_wall_evidence(pdf, envelope):
+    """Add one measured interior wall plan rectangle per panel; no wall geometry export."""
+    _fields(envelope, "profile", "stack", "walls")
+    _need(envelope["profile"] == WALL_PROFILE, "Use the explicit measured-wall review profile.")
+    _fields(envelope["walls"], *_TEMPLATES)
+    return _review_vector_stack(pdf, envelope["stack"], walls=envelope["walls"])
+
+
+def _wall_expectations(walls, templates, levels, void_level, void_pt):
+    if walls is None:
+        return {}
+    result = {}
+    void_panel = next(row["template"] for row in levels if row["id"] == void_level)
+    for ident, t in templates.items():
+        record = walls[ident]
+        _fields(record, "outline_pt", "written_origin_mm", "written_size_mm")
+        pt = _box(record["outline_pt"])
+        _need(_contains(t["footprint"], pt, strict=True),
+              f"Wall {ident} must lie strictly within the measured slab footprint.")
+        scale = t["scale"]
+        hx, hy, HX, HY = t["footprint"]
+        x, y, X, Y = pt
+        # Keep the comparison meaningful even at the coarsest plotted scale.
+        _need(min(x-hx, y-hy, HX-X, HY-Y)*scale >= 1,
+              f"Wall {ident} must have at least 1 mm clearance from the footprint edge.")
+        if ident == void_panel:
+            a, b, A, B = void_pt
+            _need(max(a-X, b-Y, x-A, y-B)*scale >= 1,
+                  f"Wall {ident} crosses, touches or is within 1 mm of the slab void.")
+        origin = ((x-hx)*scale, (y-hy)*scale)
+        size = ((X-x)*scale, (Y-y)*scale)
+        _need(_series(record["written_origin_mm"], 2) == origin and
+              _series(record["written_size_mm"], 2) == size,
+              f"Wall {ident} printed dimensions disagree with the calibrated outline.")
+        thickness, length = sorted(size)
+        _need(50 <= thickness <= 1000 and length >= 3*thickness,
+              f"Wall {ident} is outside the supported straight-wall plan rectangle profile.")
+        result[ident] = {
+            "outline_pt": pt,
+            "origin_caption": f"WALL {ident} ORIGIN MM " + " ".join(record["written_origin_mm"]),
+            "size_caption": f"WALL {ident} SIZE MM " + " ".join(record["written_size_mm"]),
+            "evidence": {"panel": ident, "levels": list(t["levels"]),
+                         "outline_mm": list(map(str, (*origin, origin[0]+size[0], origin[1]+size[1]))),
+                         "axis": "X" if size[0] > size[1] else "Y",
+                         "length_mm": str(length), "thickness_mm": str(thickness)},
+        }
+    return result
+
+
+def _review_vector_stack(pdf, manifest, *, walls=None):
     page_box, grid, templates, levels, void_pt, void_mm = _manifest(manifest)
     _need(type(pdf) is bytes and 0 < len(pdf) <= MAX_PDF_BYTES and pdf.startswith(b"%PDF-"),
           "Supply a bounded, original vector PDF.")
+    void_level = manifest["void"]["level"]
+    wall_data = _wall_expectations(walls, templates, levels, void_level, void_pt)
     source_digest = sha256(pdf).hexdigest()
     _need(source_digest == manifest["pdf_sha256"], "The reviewed PDF digest does not match.")
     try:
         with fitz.open(stream=pdf, filetype="pdf") as doc:
             _need(not doc.needs_pass and len(doc) == 1, "Use one unencrypted PDF page.")
-            rects, lines, labels = _marks(doc, doc[0], page_box)
+            rects, lines, labels = _marks(doc, doc[0], page_box,
+                                          max_captions=22 if wall_data else 16)
 
         def label(want, bounds):
             _consume(labels, want,
@@ -259,15 +316,19 @@ def review_vector_stack(pdf, manifest):
                     _consume(lines, want, lambda got, needed: _near(got[0], needed[0]) and
                              _near(got[1], needed[1]), "A grid stroke is absent, moved or duplicated.")
         _consume(rects, void_pt, _near, "The closed void outline is missing or duplicated.")
-        void_level = manifest["void"]["level"]
         label(f"VOID {void_level}", void_pt)
+        for ident, row in wall_data.items():
+            _consume(rects, row["outline_pt"], _near,
+                     f"A measured outline for wall {ident} is missing, moved or duplicated.")
+            label(row["origin_caption"], templates[ident]["crop"])
+            label(row["size_caption"], templates[ident]["crop"])
         _need(not rects and not lines and not labels, "Unexpected drawn or printed evidence remains.")
     except ReviewDiscrepancy:
         raise
     except (RuntimeError, ValueError, KeyError, IndexError, TypeError, OverflowError):
         raise ReviewDiscrepancy("The marked vector PDF could not be read reliably.") from None
 
-    return {"kind": "multi_level_vector_review", "profile": PROFILE, "status": "evidence_only",
+    result = {"kind": "multi_level_vector_review", "profile": PROFILE, "status": "evidence_only",
             "pdf_sha256": source_digest, "page": 1, "can_generate_geometry": False,
             "grid_mm": {axis: list(map(str, values)) for axis, values in grid.items()},
             "levels": levels, "footprint_mm": ["0", "0", str(grid["x"][-1]), str(grid["y"][-1])],
@@ -276,3 +337,8 @@ def review_vector_stack(pdf, manifest):
                           "vertical": "explicit_reviewed_input_not_source_extracted"},
             "panels": {ident: {"levels": t["levels"], "mm_per_pdf_point": str(t["scale"])}
                        for ident, t in templates.items()}}
+    if wall_data:
+        result.update(kind="multi_level_vector_wall_evidence", profile=WALL_PROFILE,
+                      walls=[row["evidence"] for row in wall_data.values()],
+                      wall_scope="Plan evidence only; no wall heights, geometry export or structural claims.")
+    return result

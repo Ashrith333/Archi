@@ -6,7 +6,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "archi"))
 
-from multi_level_vector_review import MAX_MANIFEST_BYTES, MAX_PDF_BYTES, ReviewDiscrepancy, review_vector_stack
+from multi_level_vector_review import (MAX_MANIFEST_BYTES, MAX_PDF_BYTES, ReviewDiscrepancy,
+                                       review_vector_stack, review_vector_stack_wall_evidence)
 
 
 def _bounded(path, max_bytes):
@@ -30,11 +31,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pdf", type=Path, help="original bounded vector PDF")
     parser.add_argument("manifest", type=Path, help="explicit reviewed evidence JSON")
+    parser.add_argument("--wall-evidence", action="store_true",
+                        help="Require the explicit measured-wall evidence envelope. No wall export.")
     args = parser.parse_args(argv)
     try:
         pdf = _bounded(args.pdf, MAX_PDF_BYTES)
         manifest = json.loads(_bounded(args.manifest, MAX_MANIFEST_BYTES), object_pairs_hook=_unique)
-        result = review_vector_stack(pdf, manifest)
+        reviewer = review_vector_stack_wall_evidence if args.wall_evidence else review_vector_stack
+        result = reviewer(pdf, manifest)
     except (OSError, ValueError, RecursionError) as exc:
         print(f"Review refused: {exc}", file=sys.stderr)
         return 2

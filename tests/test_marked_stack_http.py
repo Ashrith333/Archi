@@ -87,6 +87,28 @@ class MarkedStackHTTP(unittest.TestCase):
                 self.assertFalse({"footprint_mm","manifest_sha256"} & json.load(response).keys())
         self.assertEqual(before,self.snapshot())
 
+    def test_ifc_requires_explicit_confirmation_and_rechecks_inputs(self):
+        path="/api/download-marked-stack-ifc"
+        before=self.snapshot()
+        pdf,m=files()
+        badp,badm=files(footprint_defect="absent")
+        for where,body,options,code in (
+            (path,packet(pdf,m),{},422),
+            (path,packet(pdf,m),{"X-Archi-Confirm":"yes"},422),
+            (path,packet(badp,badm),{"X-Archi-Confirm":"five-level-slab-ifc4"},422),
+            (path,packet(badp,m),{"X-Archi-Confirm":"five-level-slab-ifc4"},422),
+            (path+"?build=1",packet(pdf,m),{"X-Archi-Confirm":"five-level-slab-ifc4"},422),
+            (path,packet(pdf,m),{"X-Archi-Confirm":"five-level-slab-ifc4","Origin":"https://different.example"},403),
+        ):
+            with self.subTest(where=where,options=options),self.assertRaises(HTTPError) as err:
+                self.post(body,where,**options)
+            with err.exception as response:
+                self.assertEqual(response.code,code)
+                self.assertIsNone(response.headers.get("Content-Disposition"))
+                self.assertIsNone(response.headers.get("X-Archi-Ifc-Sha256"))
+                self.assertEqual(set(json.load(response)),{"error"})
+        self.assertEqual(before,self.snapshot())
+
 
 class ReviewResponseSlot(unittest.TestCase):
     def test_review_slot_released_before_http_reply(self):
@@ -101,22 +123,32 @@ class ReviewResponseSlot(unittest.TestCase):
         header["Host"] = f"127.0.0.1:{port}"
         header["Content-Type"] = "application/octet-stream"
         header["Content-Length"] = "6"
-        for status in (200, 422):
-            with self.subTest(status=status):
-                slot = BoundedSemaphore(1)
-                def write(result, code):
-                    self.assertEqual(code, status)
-                    self.assertTrue(slot.acquire(blocking=False),
-                                    "The parse slot must not be held while sending the response")
-                    slot.release()
-                    return result
-                response = {"status": status}
-                def collect(_handler, size):
-                    self.assertEqual(size, 6)
-                    self.assertFalse(slot.acquire(blocking=False),
-                                     "The parse slot must remain held while processing")
-                    return response, status
-                handler = SimpleNamespace(path=PATH, headers=header,
-                                          server=SimpleNamespace(server_port=port), json=write)
-                with patch.object(marked_stack_http, "_LOCK", slot), patch.object(marked_stack_http, "_review", collect):
-                    self.assertIs(marked_stack_http.serve(handler, "POST", PATH, None), response)
+        for path, function in ((PATH, "_review"), (marked_stack_http.DOWNLOAD, "_download")):
+            for status in (200, 422):
+                with self.subTest(path=path,status=status):
+                    slot = BoundedSemaphore(1)
+                    def write(result, code):
+                        self.assertEqual(code, status)
+                        self.assertTrue(slot.acquire(blocking=False),
+                                        "The parse slot must not be held while sending the response")
+                        slot.release()
+                        return result
+                    marker = {"X-Test":"mock worker passed"}
+                    data = b"mock IFC4"
+                    def send(content, typ, *, headers):
+                        self.assertEqual((content,typ,headers),(data,"application/octet-stream",marker))
+                        return write(content, 200)
+                    binary = path == marked_stack_http.DOWNLOAD and status == 200
+                    response = (data, marker) if binary else {"status": status}
+                    def collect(_handler, size):
+                        self.assertEqual(size, 6)
+                        self.assertFalse(slot.acquire(blocking=False),
+                                         "The parse slot must remain held while processing")
+                        return response, status
+                    if path == marked_stack_http.DOWNLOAD and header.get("X-Archi-Confirm") is None:
+                        header["X-Archi-Confirm"] = marked_stack_http.CONFIRM
+                    handler = SimpleNamespace(path=path, headers=header, send_bytes=send,
+                                              server=SimpleNamespace(server_port=port), json=write)
+                    with patch.object(marked_stack_http, "_LOCK", slot), patch.object(marked_stack_http, function, collect):
+                        self.assertIs(marked_stack_http.serve(handler, "POST", path, None),
+                                      data if binary else response)

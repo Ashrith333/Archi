@@ -3,7 +3,16 @@
 Open **Review a marked five-level drawing** beside the main drawing upload on
 the local Archi page. Select the original marked vector PDF and its paired JSON
 manifest, then choose **Review drawing**. A review does not build a model, create
-an export, or change an open project. Changing either file clears old evidence.
+an export, or change an open project. Changing either file clears old evidence
+and cancels any pending browser response.
+
+After a successful first-floor-void review, **Download verified slab IFC4** is
+a separate action. It requires optional local IfcOpenShell support. The local
+worker rechecks both original files, builds and reopens the IFC4 in memory, and
+returns it only after verification. The app does not save either source file,
+the export, or a project. Your browser handles saving the download. A new
+file selection requires a new review. The IFC4 contains five typed slabs and
+the first-floor opening only, not a complete building or native Revit families.
 
 The review is limited to the [marked vector sheet profile](marked-vector-stack-review.md).
 It reports the shared drawn footprint and level-specific void, and lists the
