@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T12:34:30.002Z",
+  "updatedAt": "2026-12-17T13:32:32.449Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -13,10 +13,10 @@
     {
       "title": "Architectural completeness",
       "status": "shipped",
-      "updatedAt": "2026-12-17T12:34:30.002Z",
+      "updatedAt": "2026-12-17T13:32:32.449Z",
       "task": "Report explicit railing records and documented stair relationships from IFC.",
       "scope": "Keep railing records separate from proof of physical guards or compliance.",
-      "evidence": "497 native and 61 JavaScript tests passed on the published source. Physical coverage and compliance stay unresolved.",
+      "evidence": "Released audit verified against the original records in the public AC20-FZK-Haus example (Institute for Automation and Applied Informatics / Karlsruhe Institute of Technology). Two typed handrails, no direct stair links. A planted link and stale digest were checked independently.",
       "next": "Prototype read-only evidence checks on clean and deliberately incomplete synthetic fixtures."
     },
     {
