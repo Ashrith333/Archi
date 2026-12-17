@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T01:28:11.660Z",
+  "updatedAt": "2026-12-17T01:31:50.565Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -48,12 +48,12 @@
     },
     {
       "title": "Five-level browser review and IFC",
-      "status": "coding",
-      "updatedAt": "2026-12-17T01:28:11.660Z",
-      "task": "Connect marked drawing review to the app and test an IFC4 handoff.",
+      "status": "testing",
+      "updatedAt": "2026-12-17T01:31:50.565Z",
+      "task": "Verify actual local browser review and typed IFC4 native geometry.",
       "scope": "Local read-only evidence review and separately verified typed slab-only IFC; no school source used.",
-      "evidence": "Last released local STEP pilot verified. The browser and IFC tasks are separate.",
-      "next": "Test native storey and opening relationships and make sure browser review cannot save or change a model."
+      "evidence": "The read-only UI passed on desktop and touch. Independent IFC reading confirmed five slabs assigned to their own storeys, with one first-floor void.",
+      "next": "Finish 447 native tests and check the exact staged release."
     }
   ]
 }
