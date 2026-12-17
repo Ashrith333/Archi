@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T08:34:27.000Z",
+  "updatedAt": "2026-12-17T08:39:39.000Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -120,12 +120,12 @@
     },
     {
       "title": "Public sample sandbox",
-      "status": "testing",
-      "updatedAt": "2026-12-17T08:26:19.867Z",
-      "task": "Try a sample door change and download an exact corresponding STEP model.",
+      "status": "shipped",
+      "updatedAt": "2026-12-17T08:39:39.000Z",
+      "task": "Try a sample door change and download the corresponding STEP model.",
       "scope": "Synthetic sample only, no accounts, inputs, uploads, or paid hosting.",
-      "evidence": "Local desktop mouse/keyboard and phone touch tests passed; not deployed.",
-      "next": "Publish a separate sample page only after approval."
+      "evidence": "GitHub Pages deployment verified. Both STEP downloads matched the exact tested files, and desktop and touch controls passed.",
+      "next": "Sample only; no real project uploads or editing are enabled."
     },
     {
       "title": "DXF and IFC transfer audits",
