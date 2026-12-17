@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T08:39:39.000Z",
+  "updatedAt": "2026-12-17T09:31:46.653Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -129,12 +129,21 @@
     },
     {
       "title": "DXF and IFC transfer audits",
-      "status": "testing",
-      "updatedAt": "2026-12-17T08:34:27.000Z",
+      "status": "shipped",
+      "updatedAt": "2026-12-17T09:31:46.653Z",
       "task": "Review source DXF units and inspect cached dimensions; flag missing IFC entities after exchange.",
       "scope": "Offline inspection only. No DWG converter, project saves or geometry writes.",
-      "evidence": "All 11 focused audit tests and 61 JavaScript checks passed. The full native suite is still running.",
-      "next": "Complete exact full suite."
+      "evidence": "494 native and 61 JavaScript checks passed.",
+      "next": "Use these receipts as supporting evidence for the first editor workflow."
+    },
+    {
+      "title": "First public editor release",
+      "status": "testing",
+      "updatedAt": "2026-12-17T09:31:46.653Z",
+      "task": "Verify supported drawing import, one reversible edit, saved history and CAD export as one workflow.",
+      "scope": "Start with synthetic data in an invite-only rehearsal. No general upload access.",
+      "evidence": "The static sample is live. The full editor remains local; a complete launch workflow and durable hosting still need verification.",
+      "next": "Prove the workflow end to end, then verify account isolation, upload limits, deletion and recovery before allowing public projects."
     }
   ]
 }
