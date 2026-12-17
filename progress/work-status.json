@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T02:12:35.740Z",
+  "updatedAt": "2026-12-17T02:26:17.994Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -54,6 +54,24 @@
       "scope": "Local read-only evidence review and separately verified typed slab-only IFC; no school source used.",
       "evidence": "448 native and 61 JavaScript tests passed. Desktop and touch confirmed no project writes. Native IFC confirmed one slab per storey and a first-floor-only void.",
       "next": "Add a separately verified browser export step or extend measured geometry beyond slabs. The real school remains gated."
+    },
+    {
+      "title": "Measured wall evidence",
+      "status": "coding",
+      "updatedAt": "2026-12-17T02:26:17.994Z",
+      "task": "Prototype a strictly marked wall review beyond slab outlines.",
+      "scope": "Generic synthetic plans only; no authored school walls or IFC wall claims.",
+      "evidence": "Five-level slab baseline rechecked on main; separate candidate started.",
+      "next": "Test matching dimensions, conflicting dimensions, and walls outside the reviewed footprint."
+    },
+    {
+      "title": "Local IFC download",
+      "status": "coding",
+      "updatedAt": "2026-12-17T02:26:17.994Z",
+      "task": "Prototype a separate explicit IFC download from the reviewed browser flow.",
+      "scope": "Revalidate exact inputs locally without saving source or creating a project.",
+      "evidence": "Browser review and command-line IFC remain the current published workflows.",
+      "next": "Verify returned geometry, stale inputs, and desktop and touch behavior."
     }
   ]
 }
