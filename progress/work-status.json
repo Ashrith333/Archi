@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T02:30:40.945Z",
+  "updatedAt": "2026-12-17T03:34:43.248Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -57,21 +57,21 @@
     },
     {
       "title": "Measured wall evidence",
-      "status": "testing",
-      "updatedAt": "2026-12-17T02:30:40.945Z",
+      "status": "shipped",
+      "updatedAt": "2026-12-17T03:34:43.248Z",
       "task": "Prototype a strictly marked wall review beyond slab outlines.",
       "scope": "Generic synthetic plans only; no authored school walls or IFC wall claims.",
-      "evidence": "18 focused cases passed, including contradictory dimensions and footprint or void conflicts. No walls are exported.",
-      "next": "Pass the full suite on the exact integrated build before publishing."
+      "evidence": "Published. Tests verify printed measurements and reject conflicting, duplicate, or out-of-footprint evidence. This is not a wall export.",
+      "next": "Validate editable geometry for strictly supported reviewed walls without inferring height."
     },
     {
       "title": "Local IFC download",
-      "status": "testing",
-      "updatedAt": "2026-12-17T02:30:40.945Z",
+      "status": "shipped",
+      "updatedAt": "2026-12-17T03:34:43.248Z",
       "task": "Prototype a separate explicit IFC download from the reviewed browser flow.",
       "scope": "Revalidate exact inputs locally without saving source or creating a project.",
-      "evidence": "Desktop and touch downloaded IFC4 that reopened with five slabs and one first-floor opening. Invalid or stale inputs did not download.",
-      "next": "Pass the full suite on the exact integrated build before publishing."
+      "evidence": "Published. Verified desktop and touch downloads, independent IFC readback, and refusal for stale and invalid input. Exact integrated regression passed.",
+      "next": "Extend beyond slabs only when the additional element evidence is independently validated."
     }
   ]
 }

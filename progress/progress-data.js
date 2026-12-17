@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "3b8f616b16157edb341e1d9155c5b06be98b002c",
+  main: "dfebbb9a69ab18d6cd8c0aaf310c658c891f941d",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T03:34:43.248Z","title":"Local IFC download and measured-wall checks released","detail":"Exact integrated build passed 455 native and 61 JavaScript checks. Desktop and touch downloads reopened as five typed slabs with a first-floor-only opening. Wall checks report evidence; they do not export walls. Original parity score unchanged."},
     {"at":"2026-12-17T02:30:40.945Z","title":"Wall review and IFC download entered regression","detail":"Measured wall evidence passed focused checks; the browser downloaded real IFC on desktop and touch. Full integration testing is underway. The published product and original parity score are unchanged."},
     {"at":"2026-12-17T02:26:17.994Z","title":"Wall evidence and direct IFC download started","detail":"Main is unchanged. Separate candidates are underway for measured wall evidence beyond slabs and an explicit local IFC download. No new feature or parity claims; real building geometry still requires independent dimensions."},
     {"at":"2026-12-17T02:12:35.740Z","title":"Browser drawing review and IFC4 slab export released","detail":"Back-to-back review is now reliable in regression. The browser remains read-only; the separate IFC tool writes five typed slabs with one first-floor through-opening. No parity-score change."},
@@ -65,6 +66,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-17T03:34:26Z","sha":"dfebbb9a69ab18d6cd8c0aaf310c658c891f941d","title":"Local browser IFC4 download and marked-wall evidence","detail":"Download a freshly verified slab IFC4 after explicit review. An opt-in CLI checks marked interior wall outlines against printed origin, size and the calibrated grid; no wall geometry is exported."},
     {"sha":"3b8f616b16157edb341e1d9155c5b06be98b002c","at":"2026-12-17T02:12:05Z","title":"In-app marked drawing review and IFC4 slab export","detail":"Checks the original marked PDF and its evidence manifest without saving a project. Separate IFC CLI exports five storeys and first-floor-only opening. Desktop, touch and native geometry verified."},
     {"sha":"fbefeaec8cc9c09f2ba71a7923e81e5265d34a2c","at":"2026-12-17T00:49:30Z","title":"Marked vector sheet to five editable slabs","detail":"Local review and STEP CLI check drawn outlines, written dimensions, and separately supplied heights. The first-floor-only void was independently reopened. Not general PDF, structural or construction output."},
     {"sha":"c543b1228875fe265de8b2f9f056c87bbab49c4d","at":"2026-12-17T00:03:42Z","title":"Searchable exterior elevation sheets","detail":"Direct access from Contents to existing revision-bound sheets. Tested orientation, vector outlines and mobile placement. No new projection engine."},
