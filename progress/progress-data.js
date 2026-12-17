@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T01:28:11.660Z","title":"Browser review and IFC work started","detail":"The local five-slab STEP release is verified. Work is moving in parallel on a browser review and an editable IFC handoff. No new product release or school geometry."},
     {"at":"2026-12-17T00:49:58.233Z","title":"Five-level slab pilot released","detail":"A marked vector sheet can produce five editable closed STEP slab solids through the new local tools. Exact native and independent FreeCAD checks passed on synthetic data. The real school remains unapproved; parity score did not change."},
     {"at":"2026-12-17T00:31:55.138Z","title":"Independent five-level slab readback passed","detail":"The local pilot needs explicit footprint outlines, checked dimensions, and reviewed heights. Five synthetic slabs reopened correctly, including the first-floor-only void. Full regression has not finished."},
     {"at":"2026-12-17T00:26:47.690Z","title":"Five-level drawing pilot started","detail":"Main is unchanged. Work returned to a five-level vector intake pilot with independently defined verification. The real school remains on hold for dimensions that can be independently checked."},

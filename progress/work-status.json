@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T00:49:58.233Z",
+  "updatedAt": "2026-12-17T01:28:11.660Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -45,6 +45,15 @@
       "scope": "Synthetic, independently measured controls and an explicit level-only void. Does not change the real school model.",
       "evidence": "441 native and 61 JavaScript tests passed. Independent CAD readback verified five closed synthetic slabs and a first-floor-only void.",
       "next": "Add broader measured-plan coverage and a clear in-app reviewer flow before claiming school intake."
+    },
+    {
+      "title": "Five-level browser review and IFC",
+      "status": "coding",
+      "updatedAt": "2026-12-17T01:28:11.660Z",
+      "task": "Connect marked drawing review to the app and test an IFC4 handoff.",
+      "scope": "Local read-only evidence review and separately verified typed slab-only IFC; no school source used.",
+      "evidence": "Last released local STEP pilot verified. The browser and IFC tasks are separate.",
+      "next": "Test native storey and opening relationships and make sure browser review cannot save or change a model."
     }
   ]
 }
