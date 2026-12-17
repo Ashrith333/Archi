@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T11:33:10.126Z","title":"Architectural evidence review started","detail":"Latest local editor pilot remains verified. Reviewing a read-only check for whether railing evidence is present in a BIM file. No new release or change to the parity score."},
     {"at":"2026-12-17T10:35:59.147Z","title":"Current editor release passed local pilot checks","detail":"All 17 local acceptance tests passed on the released build. Desktop and phone editing/IFC re-import and a synthetic HTTPS isolation, restart and restore rehearsal passed. No hosted editor or parity change."},
     {"at":"2026-12-17T09:31:46.653Z","title":"DXF inventory and IFC transfer audits released","detail":"Offline checks report DXF units and drawing evidence and identify missing IFC entities after exchange. 494 native and 61 JavaScript checks passed. The public editor is not deployed."},
     {"at":"2026-12-17T08:39:39.000Z","title":"Public sample sandbox is live","detail":"Preview, apply and undo one sample door move. Both STEP downloads match the exact tested files. The full product and parity score are unchanged."},

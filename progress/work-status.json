@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T10:35:59.147Z",
+  "updatedAt": "2026-12-17T11:33:10.126Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -12,12 +12,12 @@
     },
     {
       "title": "Architectural completeness",
-      "status": "shipped",
-      "updatedAt": "2026-12-16T21:50:57Z",
-      "task": "Read-only IFC doorway checks published.",
-      "scope": "One existing hosted-opening profile; not a building-wide accessibility or safety finding.",
-      "evidence": "433 native and 61 JavaScript tests passed. Real IFC files also verified on desktop and touch without project writes.",
-      "next": "Extend evidence-based review to other architectural elements only when a supported model can verify them."
+      "status": "coding",
+      "updatedAt": "2026-12-17T11:33:10.126Z",
+      "task": "Add a read-only check for explicit railing records in IFC models.",
+      "scope": "Keep railing records separate from proof of physical guards or compliance.",
+      "evidence": "Earlier doorway check remains released; railing check is in development.",
+      "next": "Test present, missing and uncertain model evidence on synthetic files before integrating."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
