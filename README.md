@@ -75,6 +75,8 @@ For revision-pinned spreadsheet handoff, see the [exterior openings CSV guide](d
 Native editable 2D DXF plan export and a bounded DXF re-import profile are documented
 in the [DXF handoff guide](docs/dxf-handoff.md). For optional IFC4 import and BIM interchange,
 see the [IFC4 handoff guide](docs/ifc-handoff.md).
+The local [marked five-level vector review](docs/marked-vector-stack-review.md)
+checks a narrow, explicitly marked vector-PDF profile without saving a model.
 
 In the latest centered four-room courtyard from an explicit dimensional brief,
 with locked exterior and no later geometry or layer protection, **Review a North
