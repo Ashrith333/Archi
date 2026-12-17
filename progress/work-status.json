@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T03:34:43.248Z",
+  "updatedAt": "2026-12-17T04:37:44.007Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -58,11 +58,11 @@
     {
       "title": "Measured wall evidence",
       "status": "shipped",
-      "updatedAt": "2026-12-17T03:34:43.248Z",
-      "task": "Prototype a strictly marked wall review beyond slab outlines.",
+      "updatedAt": "2026-12-17T04:37:44.007Z",
+      "task": "Export editable STEP walls from supported reviewed drawings and separate heights.",
       "scope": "Generic synthetic plans only; no authored school walls or IFC wall claims.",
-      "evidence": "Published. Tests verify printed measurements and reject conflicting, duplicate, or out-of-footprint evidence. This is not a wall export.",
-      "next": "Validate editable geometry for strictly supported reviewed walls without inferring height."
+      "evidence": "Five synthetic solids independently reopened at expected bounds and volumes. Incompatible heights are rejected.",
+      "next": "Test one explicitly reviewed subtractive opening before extending support."
     },
     {
       "title": "Local IFC download",
@@ -72,6 +72,15 @@
       "scope": "Revalidate exact inputs locally without saving source or creating a project.",
       "evidence": "Published. Verified desktop and touch downloads, independent IFC readback, and refusal for stale and invalid input. Exact integrated regression passed.",
       "next": "Extend beyond slabs only when the additional element evidence is independently validated."
+    },
+    {
+      "title": "Marked opening evidence",
+      "status": "shipped",
+      "updatedAt": "2026-12-17T04:37:44.007Z",
+      "task": "Check one marked opening’s width and position in a measured wall.",
+      "scope": "Read-only plan review. No assumed heights, wall cuts, geometry, or door semantics.",
+      "evidence": "Exact synthetic CLI proof and 466 native and 61 JavaScript regression checks passed.",
+      "next": "Join authorized vertical dimensions to create and independently reopen a real wall cut."
     }
   ]
 }
