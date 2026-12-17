@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "c3bb65acdd531b78d4557d7d10424cd3dcbcf739",
+  main: "1c62735502175267612cb6443becf4435cd98c2e",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T08:26:19.867Z","title":"Browser evidence review and optional beam benchmark released","detail":"Wall/opening review passed desktop and touch; the existing slab download still works. The optional beam CLI matched analytical cases. 483 native and 61 JavaScript checks passed. Sample-only sandbox passed local tests but is not hosted."},
     {"at":"2026-12-17T07:31:02.101Z","title":"One IFC4 export now retains both real openings","detail":"Both native cuts reopened against their correct hosts. The exact release passed 479 native and 61 JavaScript checks. The independent structural-solver study is separate and does not change parity."},
     {"at":"2026-12-17T06:33:17.146Z","title":"Verified wall cut STEP and typed wall IFC released","detail":"Replayed interrupted test batches against the same source. All 475 native and 61 JavaScript checks passed. STEP has one real wall cut; IFC has uncut walls and the first-floor slab opening. Parity score unchanged."},
     {"at":"2026-12-17T06:30:23.299Z","title":"Wall cut and typed IFC passed native reopening","detail":"The synthetic wall cut reopened in FreeCAD. The separate IFC reopened with five uncut walls, five slabs and the first-floor slab opening. An interrupted full test run is replaying unfinished batches. Main and parity score are unchanged."},
@@ -70,6 +71,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-17T08:23:54Z","sha":"1c62735502175267612cb6443becf4435cd98c2e","title":"Local browser wall/opening review and optional beam benchmark","detail":"Read-only review checks original marked inputs. The optional solver supports only two reviewed synthetic beam cases. No general drawing or construction claim."},
     {"at":"2026-12-17T07:30:16Z","sha":"c3bb65acdd531b78d4557d7d10424cd3dcbcf739","title":"Real reviewed wall and slab openings in one IFC4","detail":"Opt-in local export for explicitly marked vector plans and reviewed heights. Both distinct opening relations, exact native wall and slab cuts, and the other solids were verified. No inferred doors or design certification."},
     {"at":"2026-12-17T06:32:39Z","sha":"bc6de3d8c7e4ce7f836da4812a784dc6ec7fa402","title":"Reviewed wall cut in STEP and typed walls in IFC4","detail":"Two local exports: one verified through-opening in the STEP wall set, and a separate IFC4 with five uncut walls and five slabs. No IFC wall cut yet."},
     {"at":"2026-12-17T04:37:08Z","sha":"bccb98670fa0e0723a732ba359ced1000cae3ade","title":"Editable wall STEP and reviewed opening spans","detail":"Local wall export uses separately reviewed heights. The read-only opening CLI accepts one explicitly witnessed host span and rejects ambiguous or stale evidence. No actual wall cuts or real school geometry."},

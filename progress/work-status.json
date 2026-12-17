@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T07:31:02.101Z",
+  "updatedAt": "2026-12-17T08:26:19.867Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -108,6 +108,33 @@
       "scope": "Five explicitly marked levels and separate height review; no assumed doors.",
       "evidence": "Verified both opening hosts and physical cuts, with all 479 native and 61 JavaScript checks passing.",
       "next": "Bring reviewed wall and opening evidence into the local browser without changing export scope."
+    },
+    {
+      "title": "Local browser wall and opening review",
+      "status": "shipped",
+      "updatedAt": "2026-12-17T08:26:19.867Z",
+      "task": "Show measured walls and opening positions in the marked drawing review.",
+      "scope": "Read-only. Export is still separate and scope-limited.",
+      "evidence": "Exact integrated desktop and touch passed, including all prior IFC slab download behavior.",
+      "next": "Test broader real drawing intake without guessing dimensions."
+    },
+    {
+      "title": "Public sample sandbox",
+      "status": "testing",
+      "updatedAt": "2026-12-17T08:26:19.867Z",
+      "task": "Try a sample door change and download an exact corresponding STEP model.",
+      "scope": "Synthetic sample only, no accounts, inputs, uploads, or paid hosting.",
+      "evidence": "Local desktop mouse/keyboard and phone touch tests passed; not deployed.",
+      "next": "Publish a separate sample page only after approval."
+    },
+    {
+      "title": "DXF and IFC transfer audits",
+      "status": "testing",
+      "updatedAt": "2026-12-17T08:26:19.867Z",
+      "task": "Review source DXF units and inspect cached dimensions; flag missing IFC entities after exchange.",
+      "scope": "Offline inspection only. No DWG converter, project saves or geometry writes.",
+      "evidence": "Verified synthetic DXF and actual round-trip IFC inputs. Exact regression is running.",
+      "next": "Complete exact full suite."
     }
   ]
 }
