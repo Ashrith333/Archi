@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "c543b1228875fe265de8b2f9f056c87bbab49c4d",
+  main: "fbefeaec8cc9c09f2ba71a7923e81e5265d34a2c",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T00:49:58.233Z","title":"Five-level slab pilot released","detail":"A marked vector sheet can produce five editable closed STEP slab solids through the new local tools. Exact native and independent FreeCAD checks passed on synthetic data. The real school remains unapproved; parity score did not change."},
     {"at":"2026-12-17T00:31:55.138Z","title":"Independent five-level slab readback passed","detail":"The local pilot needs explicit footprint outlines, checked dimensions, and reviewed heights. Five synthetic slabs reopened correctly, including the first-floor-only void. Full regression has not finished."},
     {"at":"2026-12-17T00:26:47.690Z","title":"Five-level drawing pilot started","detail":"Main is unchanged. Work returned to a five-level vector intake pilot with independently defined verification. The real school remains on hold for dimensions that can be independently checked."},
     {"at":"2026-12-17T00:04:10.698Z","title":"Direct elevation sheet navigation released","detail":"Verified saved revisions keep their own elevation sheets, and the selected drawing is visible on mobile. The full suite passed. No parity-score change."},
@@ -58,6 +59,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"sha":"fbefeaec8cc9c09f2ba71a7923e81e5265d34a2c","at":"2026-12-17T00:49:30Z","title":"Marked vector sheet to five editable slabs","detail":"Local review and STEP CLI check drawn outlines, written dimensions, and separately supplied heights. The first-floor-only void was independently reopened. Not general PDF, structural or construction output."},
     {"sha":"c543b1228875fe265de8b2f9f056c87bbab49c4d","at":"2026-12-17T00:03:42Z","title":"Searchable exterior elevation sheets","detail":"Direct access from Contents to existing revision-bound sheets. Tested orientation, vector outlines and mobile placement. No new projection engine."},
     {"sha":"7793c4f57126af5982fdca9cad278e353ffe4705","at":"2026-12-16T22:48:22Z","title":"Named native doorway sections in Contents","detail":"One click opens an exact geometry cut of the active revision. Verified archive behavior and read-only state on desktop and touch; 433 native and 61 JavaScript tests passed."},
     {"sha":"042e8917a739dc748dba94d971d89e5a0338653d","at":"2026-12-16T21:50:57Z","title":"Read-only IFC doorway checks","detail":"Checks supported unfilled rectangular openings through their declared wall and identifies modeled obstructions. Does not verify access or egress; no parity-score change."},

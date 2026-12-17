@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T00:31:55.138Z",
+  "updatedAt": "2026-12-17T00:49:58.233Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -39,12 +39,12 @@
     },
     {
       "title": "Five-level vector intake pilot",
-      "status": "testing",
-      "updatedAt": "2026-12-17T00:31:55.138Z",
-      "task": "Verify a marked vector PDF through five editable STEP slabs.",
+      "status": "shipped",
+      "updatedAt": "2026-12-17T00:49:30Z",
+      "task": "Local STEP slab pilot published for explicitly marked vector sheets.",
       "scope": "Synthetic, independently measured controls and an explicit level-only void. Does not change the real school model.",
-      "evidence": "FreeCAD reopened five closed slabs from a separate synthetic drawing and found a through-opening only on the first floor. Grid lines without a slab outline were refused.",
-      "next": "Finish the 441-test regression and publish only the verified local tools."
+      "evidence": "441 native and 61 JavaScript tests passed. Independent CAD readback verified five closed synthetic slabs and a first-floor-only void.",
+      "next": "Add broader measured-plan coverage and a clear in-app reviewer flow before claiming school intake."
     }
   ]
 }
