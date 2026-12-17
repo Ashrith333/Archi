@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T08:26:19.867Z",
+  "updatedAt": "2026-12-17T08:34:27.000Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -130,10 +130,10 @@
     {
       "title": "DXF and IFC transfer audits",
       "status": "testing",
-      "updatedAt": "2026-12-17T08:26:19.867Z",
+      "updatedAt": "2026-12-17T08:34:27.000Z",
       "task": "Review source DXF units and inspect cached dimensions; flag missing IFC entities after exchange.",
       "scope": "Offline inspection only. No DWG converter, project saves or geometry writes.",
-      "evidence": "Verified synthetic DXF and actual round-trip IFC inputs. Exact regression is running.",
+      "evidence": "All 11 focused audit tests and 61 JavaScript checks passed. The full native suite is still running.",
       "next": "Complete exact full suite."
     }
   ]

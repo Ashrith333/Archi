@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T08:34:27.000Z","title":"DXF and IFC audits in full regression","detail":"All 11 focused audit tests and 61 JavaScript tests passed. The full native suite is still running. No change to the latest product release or parity score."},
     {"at":"2026-12-17T08:26:19.867Z","title":"Browser evidence review and optional beam benchmark released","detail":"Wall/opening review passed desktop and touch; the existing slab download still works. The optional beam CLI matched analytical cases. 483 native and 61 JavaScript checks passed. Sample-only sandbox passed local tests but is not hosted."},
     {"at":"2026-12-17T07:31:02.101Z","title":"One IFC4 export now retains both real openings","detail":"Both native cuts reopened against their correct hosts. The exact release passed 479 native and 61 JavaScript checks. The independent structural-solver study is separate and does not change parity."},
     {"at":"2026-12-17T06:33:17.146Z","title":"Verified wall cut STEP and typed wall IFC released","detail":"Replayed interrupted test batches against the same source. All 475 native and 61 JavaScript checks passed. STEP has one real wall cut; IFC has uncut walls and the first-floor slab opening. Parity score unchanged."},
