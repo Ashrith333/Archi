@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T11:33:10.126Z",
+  "updatedAt": "2026-12-17T12:34:30.002Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -12,12 +12,12 @@
     },
     {
       "title": "Architectural completeness",
-      "status": "coding",
-      "updatedAt": "2026-12-17T11:33:10.126Z",
-      "task": "Add a read-only check for explicit railing records in IFC models.",
+      "status": "shipped",
+      "updatedAt": "2026-12-17T12:34:30.002Z",
+      "task": "Report explicit railing records and documented stair relationships from IFC.",
       "scope": "Keep railing records separate from proof of physical guards or compliance.",
-      "evidence": "Earlier doorway check remains released; railing check is in development.",
-      "next": "Test present, missing and uncertain model evidence on synthetic files before integrating."
+      "evidence": "497 native and 61 JavaScript tests passed on the published source. Physical coverage and compliance stay unresolved.",
+      "next": "Prototype read-only evidence checks on clean and deliberately incomplete synthetic fixtures."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
@@ -144,6 +144,15 @@
       "scope": "Start with synthetic data in an invite-only rehearsal. No general upload access.",
       "evidence": "All 17 local acceptance tests passed on the released build. Desktop and phone editing/IFC re-import and a synthetic HTTPS isolation, restart and restore rehearsal passed. No hosted editor or parity change.",
       "next": "Repeat on a separately authorized private host before inviting testers. Public uploads remain off."
+    },
+    {
+      "title": "Read-only BIM integration",
+      "status": "queued",
+      "updatedAt": "2026-12-17T12:34:30.002Z",
+      "task": "Design checks before automated modeling or approved family/type changes.",
+      "scope": "Read-only first; prefer verifiable element IDs and source-backed findings.",
+      "evidence": "Priorities defined. Native Revit integration has not shipped.",
+      "next": "Evaluate on clean and fault-seeded synthetic fixtures without model writes."
     }
   ]
 }
