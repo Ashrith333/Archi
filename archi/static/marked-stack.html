@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Review a marked five-level drawing · Archi</title>
+  <link rel="stylesheet" href="/review-marked-stack.css">
+  <script src="/review-marked-stack.js" defer></script>
+</head>
+<body>
+<main>
+  <nav><a href="/">← Back to Archi</a></nav>
+  <h1>Review a marked five-level drawing</h1>
+  <p>Check the drawn footprint and void in one explicitly marked vector PDF. Heights and thicknesses come from the paired JSON, not the drawing. This local review does not import a model, save a project, or create an export.</p>
+  <form id="stack-form">
+    <label for="stack-pdf">Original marked PDF</label>
+    <input id="stack-pdf" type="file" accept=".pdf,application/pdf" required>
+    <label for="stack-manifest">Review manifest (JSON)</label>
+    <input id="stack-manifest" type="file" accept=".json,application/json" required>
+    <button id="stack-review" type="submit" disabled>Review drawing</button>
+  </form>
+  <p id="stack-status" role="status" aria-live="polite">Select both files to start.</p>
+  <section id="stack-result" aria-labelledby="stack-result-title" hidden>
+    <h2 id="stack-result-title">Checked drawing evidence</h2>
+    <p id="stack-footprint"></p>
+    <p id="stack-void"></p>
+    <h3>Heights and thicknesses supplied for review</h3>
+    <p>These values are checked for order and overlap, not extracted from the PDF.</p>
+    <ul id="stack-levels"></ul>
+    <p>No project, CAD file, or export was created. This check does not verify walls, columns, or construction readiness.</p>
+  </section>
+</main>
+</body>
+</html>

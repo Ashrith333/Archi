@@ -2175,6 +2175,9 @@ class Handler(BaseHTTPRequestHandler):
         if getattr(self.server,"scan_ruler_enabled",False) and (u.path.startswith("/api/ruler/") or u.path.startswith("/ruler")):
             from scan_http import serve
             return serve(self,method,u.path,APP/"static")
+        if u.path in ("/review-marked-stack", "/review-marked-stack.js", "/review-marked-stack.css", "/api/review-marked-stack"):
+            from marked_stack_http import serve
+            return serve(self,method,u.path,APP/"static")
         if method=="GET" and u.path=="/ifc-inspection.js":
             self.send_bytes((APP/"static"/"ifc-inspection.js").read_bytes(),"text/javascript; charset=utf-8")
             return

@@ -1,5 +1,8 @@
 # Review a marked five-level vector sheet
 
+For the local browser check, see [review a marked drawing in Archi](marked-vector-stack-browser-review.md).
+For a typed five-slab IFC4 handoff, see [marked stack IFC export](marked-vector-stack-ifc.md).
+
 This read-only, local CLI checks a deliberately narrow drafting profile. It
 does not import arbitrary PDFs, choose a drawing scale, or generate geometry.
 It does not store source bytes, save a project, infer slab thickness or heights,

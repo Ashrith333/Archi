@@ -1,0 +1,113 @@
+"""Single read-only loopback route for reviewing marked five-level plans."""
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import sys
+import threading
+import time
+
+from bounded_preview_worker import PreviewWorkerError, run_preview_worker
+
+PAGE = "/review-marked-stack"
+REVIEW = "/api/review-marked-stack"
+ASSETS = {
+    PAGE: ("marked-stack.html", "text/html; charset=utf-8"),
+    PAGE + ".js": ("marked-stack.js", "text/javascript; charset=utf-8"),
+    PAGE + ".css": ("marked-stack.css", "text/css; charset=utf-8"),
+}
+MAX_PDF = 256 * 1024
+MAX_MANIFEST = 32 * 1024
+_CAP = MAX_PDF + MAX_MANIFEST + 4
+_LOCK = threading.BoundedSemaphore(1)
+_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+        "form-action 'none'; base-uri 'none'; worker-src 'none'; frame-ancestors 'none'")
+
+
+def _body(handler, length):
+    end = time.monotonic() + 8
+    buf = bytearray()
+    while len(buf) < length:
+        left = end - time.monotonic()
+        if left <= 0:
+            raise ValueError
+        handler.connection.settimeout(left)
+        chunk = handler.rfile.read1(min(65536, length - len(buf)))
+        if not chunk:
+            raise ValueError
+        buf.extend(chunk)
+    handler.connection.settimeout(8)
+    return bytes(buf)
+
+
+def serve(handler, method, path, static):
+    handler.close_connection = True
+    headers = handler.headers
+
+    def error(reason, status=422):
+        return handler.json({"error": reason}, status)
+
+    if handler.path != path:
+        return error("This review does not accept URL options.")
+    lengths, types = [headers.get_all(key, []) for key in ("Content-Length", "Content-Type")]
+    hosts = headers.get_all("Host", [])
+    origins = headers.get_all("Origin", [])
+    sites = headers.get_all("Sec-Fetch-Site", [])
+    allowed = {f"{host}:{handler.server.server_port}" for host in ("127.0.0.1", "localhost", "[::1]")}
+    if (len(hosts) != 1 or hosts[0] not in allowed or
+            origins not in ([], ["http://" + hosts[0]]) or
+            sites not in ([], ["same-origin"], ["none"])):
+        return error("Open this review on the same loopback address.", 403)
+    if "Transfer-Encoding" in headers or "Content-Encoding" in headers:
+        return error("Send one unencoded request.")
+    if method == "GET" and path in ASSETS:
+        if types or lengths not in ([], ["0"]):
+            return error("The review page does not accept an upload.")
+        file, media = ASSETS[path]
+        return handler.send_bytes((static / file).read_bytes(), media, headers={
+            "Content-Security-Policy": _CSP, "Referrer-Policy": "no-referrer",
+        })
+    if method != "POST" or path != REVIEW:
+        raise FileNotFoundError
+    if (len(lengths) != 1 or not re.fullmatch(r"[1-9][0-9]{0,5}", lengths[0]) or
+            not 6 <= int(lengths[0]) <= _CAP or types != ["application/octet-stream"]):
+        return error("Supply one PDF up to 256 KiB and one review manifest up to 32 KiB.")
+    if not _LOCK.acquire(blocking=False):
+        return error("Another marked drawing review is running. Try again shortly.", 503)
+    try:
+        reply, status = _review(handler, int(lengths[0]))
+    finally:
+        # A client may send the next request before the previous HTTP write
+        # returns. The slot covers only bounded input and worker processing.
+        _LOCK.release()
+    return handler.json(reply, status)
+
+
+def _review(handler, length):
+    def refuse(reason):
+        return {"error": reason}, 422
+    try:
+        payload = _body(handler, length)
+    except (ValueError, OSError):
+        return refuse("Upload incomplete. Select both files and try again.")
+    n = int.from_bytes(payload[:4], "big")
+    if not 1 <= n <= MAX_PDF or not 1 <= len(payload)-4-n <= MAX_MANIFEST:
+        return refuse("The review requires one complete bounded PDF and JSON manifest.")
+    child = Path(__file__).resolve().with_name("marked_stack_worker.py")
+    try:
+        result = json.loads(run_preview_worker(
+            (sys.executable, "-I", "-B", str(child)), payload,
+            cwd=child.parent, output_limit=8192, timeout=8,
+        ))
+    except (PreviewWorkerError, ValueError, RecursionError):
+        return refuse("The local reviewer could not verify these files.")
+    if type(result) is not dict:
+        return refuse("The local reviewer could not verify these files.")
+    if result == {"refused": True}:
+        return refuse("The PDF and manifest did not prove the supported marked drawing profile.")
+    if (result.get("kind") != "multi_level_vector_review" or
+            result.get("status") != "evidence_only" or result.get("can_generate_geometry") is not False or
+            result.get("pdf_sha256") != sha256(payload[4:4+n]).hexdigest()):
+        return refuse("The local reviewer returned inconsistent evidence.")
+    result["manifest_sha256"] = sha256(payload[4+n:]).hexdigest()
+    return result, 200
