@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T06:30:23.299Z","title":"Wall cut and typed IFC passed native reopening","detail":"The synthetic wall cut reopened in FreeCAD. The separate IFC reopened with five uncut walls, five slabs and the first-floor slab opening. An interrupted full test run is replaying unfinished batches. Main and parity score are unchanged."},
     {"at":"2026-12-17T04:37:44.007Z","title":"Reviewed wall STEP and opening evidence released","detail":"Five closed dimensioned wall solids reopened in FreeCAD. A separate marked opening check verifies positions and widths without cutting walls. All 466 native and 61 JavaScript checks passed. No parity-score change."},
     {"at":"2026-12-17T03:34:43.248Z","title":"Local IFC download and measured-wall checks released","detail":"Exact integrated build passed 455 native and 61 JavaScript checks. Desktop and touch downloads reopened as five typed slabs with a first-floor-only opening. Wall checks report evidence; they do not export walls. Original parity score unchanged."},
     {"at":"2026-12-17T02:30:40.945Z","title":"Wall review and IFC download entered regression","detail":"Measured wall evidence passed focused checks; the browser downloaded real IFC on desktop and touch. Full integration testing is underway. The published product and original parity score are unchanged."},
