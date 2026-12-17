@@ -92,3 +92,12 @@ section is cut from the solid geometry of the revision currently open; open an
 older revision in History to inspect its earlier geometry. An unsupported cut
 shows a reason rather than a substitute illustration. The shortcut does not
 save changes or create a drawing sheet.
+
+## Open an exterior elevation sheet
+
+In **Contents**, search for an available exterior elevation by direction or
+sheet number, for example **A401 · South elevation**. Selecting it opens the
+existing revision-specific drawing sheet and its vector PDF download. The
+shortcut does not generate extra elevations or change the model. Available
+sides come from the selected revision's drawing catalog; current or archived
+revisions are never substituted.
