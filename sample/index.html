@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Archi | Sample workspace</title>
+<link rel="stylesheet" href="./sample.css">
+<script defer src="./sample-revisions.js"></script>
+<script defer src="./sample.js"></script>
+<header><span class="wordmark">Archi</span><span class="badge">Sample workspace</span></header>
+<main>
+  <h1>Try a door edit</h1>
+  <p class="intro">Select the south door, preview an 800 mm move east and apply it. Download the solid STEP file for the revision you’re viewing.</p>
+  <noscript>This sample needs JavaScript. No data is uploaded.</noscript>
+  <div class="workspace" id="workspace" hidden>
+    <section class="plan-pane" aria-labelledby="plan-heading">
+      <div class="section-top"><h2 id="plan-heading">Floor plan</h2><span id="revision" class="badge"></span></div>
+      <svg id="plan" role="img" viewBox="-500 -450 9150 6390" aria-labelledby="plan-title plan-description"><title id="plan-title">Synthetic test room plan</title><desc id="plan-description"></desc><g id="geometry"></g></svg>
+      <p class="footnote">8,150 × 5,340 mm shell · north ↑ · schematic plan for this sample</p>
+    </section>
+    <aside aria-labelledby="tools-heading">
+      <h2 id="tools-heading">Elements</h2>
+      <button type="button" id="door" aria-pressed="false">D31 · South door</button>
+      <button type="button" id="window" aria-pressed="false">W42 · East window</button>
+      <p id="properties" class="properties"></p>
+      <hr>
+      <h2>Change</h2>
+      <button type="button" id="preview">Preview move east · 800 mm</button>
+      <button type="button" id="apply" class="primary">Apply preview</button>
+      <button type="button" id="undo">Undo</button>
+      <button type="button" id="reset">Reset sample</button>
+      <p id="status" role="status" class="properties"></p>
+      <hr>
+      <a id="download" class="export" download>Download solid STEP</a>
+    </aside>
+  </div>
+  <p class="footnote">Uses a built-in synthetic sample and two prevalidated Archi revisions only. No project files, accounts, uploads or server-side edits.</p>
+</main>
+</html>
