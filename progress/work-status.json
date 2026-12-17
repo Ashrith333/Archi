@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T00:04:10.698Z",
+  "updatedAt": "2026-12-17T00:26:47.690Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -36,6 +36,15 @@
       "scope": "Use existing section geometry, tied to the revision being viewed.",
       "evidence": "Current and archived vector sheets verified on desktop and touch. On phones, selection brings the sheet into view. All 433 native and 61 JavaScript tests passed.",
       "next": "Return to the multi-storey intake and scan benchmarks; no further view gains claimed."
+    },
+    {
+      "title": "Five-level vector intake pilot",
+      "status": "coding",
+      "updatedAt": "2026-12-17T00:26:47.690Z",
+      "task": "Connect a single marked drawing sheet to editable slab geometry for five levels.",
+      "scope": "Synthetic, independently measured controls and an explicit level-only void. Does not change the real school model.",
+      "evidence": "Separate workers are building the evidence checks, a new holdout and native STEP verification.",
+      "next": "Verify the first-floor void and all five saved slab elevations against independently defined dimensions."
     }
   ]
 }
