@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "fbefeaec8cc9c09f2ba71a7923e81e5265d34a2c",
+  main: "3b8f616b16157edb341e1d9155c5b06be98b002c",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T02:12:35.740Z","title":"Browser drawing review and IFC4 slab export released","detail":"Back-to-back review is now reliable in regression. The browser remains read-only; the separate IFC tool writes five typed slabs with one first-floor through-opening. No parity-score change."},
     {"at":"2026-12-17T01:50:15.351Z","title":"Full regression caught an intermittent busy response","detail":"A rapid repeat request hit the busy limit after a prior review had returned. Correcting the local request sequencing before release; IFC proof is unchanged."},
     {"at":"2026-12-17T01:31:50.565Z","title":"Browser review and IFC native checks passed","detail":"The synthetic input worked on desktop and touch without project writes. A separate IFC readback verified five storeys and the first-floor opening. Full regression is still running."},
     {"at":"2026-12-17T01:28:11.660Z","title":"Browser review and IFC work started","detail":"The local five-slab STEP release is verified. Work is moving in parallel on a browser review and an editable IFC handoff. No new product release or school geometry."},
@@ -62,6 +63,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"sha":"3b8f616b16157edb341e1d9155c5b06be98b002c","at":"2026-12-17T02:12:05Z","title":"In-app marked drawing review and IFC4 slab export","detail":"Checks the original marked PDF and its evidence manifest without saving a project. Separate IFC CLI exports five storeys and first-floor-only opening. Desktop, touch and native geometry verified."},
     {"sha":"fbefeaec8cc9c09f2ba71a7923e81e5265d34a2c","at":"2026-12-17T00:49:30Z","title":"Marked vector sheet to five editable slabs","detail":"Local review and STEP CLI check drawn outlines, written dimensions, and separately supplied heights. The first-floor-only void was independently reopened. Not general PDF, structural or construction output."},
     {"sha":"c543b1228875fe265de8b2f9f056c87bbab49c4d","at":"2026-12-17T00:03:42Z","title":"Searchable exterior elevation sheets","detail":"Direct access from Contents to existing revision-bound sheets. Tested orientation, vector outlines and mobile placement. No new projection engine."},
     {"sha":"7793c4f57126af5982fdca9cad278e353ffe4705","at":"2026-12-16T22:48:22Z","title":"Named native doorway sections in Contents","detail":"One click opens an exact geometry cut of the active revision. Verified archive behavior and read-only state on desktop and touch; 433 native and 61 JavaScript tests passed."},

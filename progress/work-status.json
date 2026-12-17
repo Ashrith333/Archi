@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T01:50:15.351Z",
+  "updatedAt": "2026-12-17T02:12:35.740Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -48,12 +48,12 @@
     },
     {
       "title": "Five-level browser review and IFC",
-      "status": "testing",
-      "updatedAt": "2026-12-17T01:50:15.351Z",
-      "task": "Fix a false busy response during back-to-back drawing checks.",
+      "status": "shipped",
+      "updatedAt": "2026-12-17T02:12:05Z",
+      "task": "Read-only marked drawing check and typed IFC4 slab export published.",
       "scope": "Local read-only evidence review and separately verified typed slab-only IFC; no school source used.",
-      "evidence": "Full regression caught a browser review request returning busy when the previous result had already been sent. Native IFC readback still passes.",
-      "next": "Verify slot release before the response and rerun the full regression. Nothing released yet."
+      "evidence": "448 native and 61 JavaScript tests passed. Desktop and touch confirmed no project writes. Native IFC confirmed one slab per storey and a first-floor-only void.",
+      "next": "Add a separately verified browser export step or extend measured geometry beyond slabs. The real school remains gated."
     }
   ]
 }
