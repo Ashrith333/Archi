@@ -7,6 +7,7 @@ import fitz
 
 PROFILE = "reviewed-vector-stack-v1"
 WALL_PROFILE = "reviewed-vector-stack-walls-v1"
+OPENING_PROFILE = "reviewed-vector-stack-host-opening-v1"
 MAX_PDF_BYTES = 256 * 1024
 MAX_MANIFEST_BYTES = 32 * 1024
 MAX_PAGE_PT = 2400
@@ -242,6 +243,19 @@ def review_vector_stack_wall_evidence(pdf, envelope):
     return _review_vector_stack(pdf, envelope["stack"], walls=envelope["walls"])
 
 
+def review_vector_stack_opening_evidence(pdf, envelope):
+    """Review one witnessed opening span without constructing or classifying it."""
+    _fields(envelope, "profile", "wall_review", "opening")
+    _need(envelope["profile"] == OPENING_PROFILE, "Use the explicit hosted opening profile.")
+    wall_review = envelope["wall_review"]
+    _fields(wall_review, "profile", "stack", "walls")
+    _need(wall_review["profile"] == WALL_PROFILE, "A measured wall review is required.")
+    _fields(wall_review["walls"], *_TEMPLATES)
+    _fields(envelope["opening"], "panel", "level", "offset_mm", "width_mm")
+    return _review_vector_stack(pdf, wall_review["stack"], walls=wall_review["walls"],
+                                opening=envelope["opening"])
+
+
 def _wall_expectations(walls, templates, levels, void_level, void_pt):
     if walls is None:
         return {}
@@ -283,19 +297,51 @@ def _wall_expectations(walls, templates, levels, void_level, void_pt):
     return result
 
 
-def _review_vector_stack(pdf, manifest, *, walls=None):
+def _opening_expectation(opening, wall_data, templates):
+    if opening is None:
+        return None
+    panel, level = opening["panel"], opening["level"]
+    _need(type(panel) is str and panel in wall_data and type(level) is str
+          and wall_data[panel]["evidence"]["levels"] == [level],
+          "The opening must name a measured host on a uniquely identified level.")
+    wall = wall_data[panel]
+    axis = wall["evidence"]["axis"]
+    scale = templates[panel]["scale"]
+    x, y, X, Y = wall["outline_pt"]
+    offset, width = _decimal(opening["offset_mm"]), _decimal(opening["width_mm"])
+    length = ((X - x) if axis == "X" else (Y - y)) * scale
+    # A 1 mm nominal guard is comfortably larger than two geometric parse
+    # tolerances even at the maximal accepted plotted scale (500 mm/pt).
+    _need(width >= 1 and offset >= 1 and length - offset - width >= 1,
+          "The two jambs must be distinct and strictly inside both host wall ends.")
+    stations = (offset, offset + width)
+    if axis == "X":
+        jambs = [((x + s/scale, y), (x + s/scale, Y)) for s in stations]
+    else:
+        jambs = [((x, y + s/scale), (X, y + s/scale)) for s in stations]
+    return {
+        "caption": f"OPEN {panel} {level} MM {opening['offset_mm']} {opening['width_mm']}",
+        "jambs": jambs,
+        "evidence": {"panel": panel, "level": level, "axis": axis,
+                     "offset_mm": str(offset), "width_mm": str(width),
+                     "end_offset_mm": str(offset + width)},
+    }
+
+
+def _review_vector_stack(pdf, manifest, *, walls=None, opening=None):
     page_box, grid, templates, levels, void_pt, void_mm = _manifest(manifest)
     _need(type(pdf) is bytes and 0 < len(pdf) <= MAX_PDF_BYTES and pdf.startswith(b"%PDF-"),
           "Supply a bounded, original vector PDF.")
     void_level = manifest["void"]["level"]
     wall_data = _wall_expectations(walls, templates, levels, void_level, void_pt)
+    opening_data = _opening_expectation(opening, wall_data, templates)
     source_digest = sha256(pdf).hexdigest()
     _need(source_digest == manifest["pdf_sha256"], "The reviewed PDF digest does not match.")
     try:
         with fitz.open(stream=pdf, filetype="pdf") as doc:
             _need(not doc.needs_pass and len(doc) == 1, "Use one unencrypted PDF page.")
             rects, lines, labels = _marks(doc, doc[0], page_box,
-                                          max_captions=22 if wall_data else 16)
+                                          max_captions=23 if opening_data else 22 if wall_data else 16)
 
         def label(want, bounds):
             _consume(labels, want,
@@ -322,6 +368,12 @@ def _review_vector_stack(pdf, manifest, *, walls=None):
                      f"A measured outline for wall {ident} is missing, moved or duplicated.")
             label(row["origin_caption"], templates[ident]["crop"])
             label(row["size_caption"], templates[ident]["crop"])
+        if opening_data:
+            for jamb in opening_data["jambs"]:
+                _consume(lines, jamb, lambda got, want: _near(got[0], want[0]) and
+                         _near(got[1], want[1]),
+                         "A required full-thickness jamb stroke is absent, moved or duplicated.")
+            label(opening_data["caption"], templates[opening_data["evidence"]["panel"]]["crop"])
         _need(not rects and not lines and not labels, "Unexpected drawn or printed evidence remains.")
     except ReviewDiscrepancy:
         raise
@@ -341,4 +393,8 @@ def _review_vector_stack(pdf, manifest, *, walls=None):
         result.update(kind="multi_level_vector_wall_evidence", profile=WALL_PROFILE,
                       walls=[row["evidence"] for row in wall_data.values()],
                       wall_scope="Plan evidence only; no wall heights, geometry export or structural claims.")
+    if opening_data:
+        result.update(kind="multi_level_vector_opening_evidence", profile=OPENING_PROFILE,
+                      opening=opening_data["evidence"],
+                      opening_scope="Witnessed plan span only; no height, type or wall cut inferred.")
     return result

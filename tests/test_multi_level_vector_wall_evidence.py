@@ -16,7 +16,7 @@ from multi_level_vector_review import (ReviewDiscrepancy, review_vector_stack,
                                        review_vector_stack_wall_evidence)
 
 
-def wall_fixture(defect=None):
+def wall_fixture(defect=None, *, mark_opening=None, vertical_b=False):
     """Generate physical marks and separately authored expected plan dimensions."""
     panels = {
         "A": ((28, 28), 50, (16, 14, 201, 232), "L1"),
@@ -28,6 +28,8 @@ def wall_fixture(defect=None):
         "B": [2000, 2400, 2600, 300],
         "C": [6600, 1000, 300, 3200],
     }
+    if vertical_b:
+        data["B"] = [2000, 2400, 300, 2600]
     if defect == "outside":
         data["A"][0] = -50
     elif defect == "touch_void":
@@ -89,6 +91,8 @@ def wall_fixture(defect=None):
         walls[k]={"outline_pt":list(map(decimal,(px(u),py(v),px(u+w),py(v+h)))),
                   "written_origin_mm":list(map(str,(u,v))),
                   "written_size_mm":list(map(str,(w,h)))}
+    if mark_opening:
+        mark_opening(pdf)
     pdf.save()
     raw=output.getvalue()
     stack["pdf_sha256"]=sha256(raw).hexdigest()
