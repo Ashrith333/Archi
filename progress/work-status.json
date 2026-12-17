@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T00:26:47.690Z",
+  "updatedAt": "2026-12-17T00:31:55.138Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -39,12 +39,12 @@
     },
     {
       "title": "Five-level vector intake pilot",
-      "status": "coding",
-      "updatedAt": "2026-12-17T00:26:47.690Z",
-      "task": "Connect a single marked drawing sheet to editable slab geometry for five levels.",
+      "status": "testing",
+      "updatedAt": "2026-12-17T00:31:55.138Z",
+      "task": "Verify a marked vector PDF through five editable STEP slabs.",
       "scope": "Synthetic, independently measured controls and an explicit level-only void. Does not change the real school model.",
-      "evidence": "Separate workers are building the evidence checks, a new holdout and native STEP verification.",
-      "next": "Verify the first-floor void and all five saved slab elevations against independently defined dimensions."
+      "evidence": "FreeCAD reopened five closed slabs from a separate synthetic drawing and found a through-opening only on the first floor. Grid lines without a slab outline were refused.",
+      "next": "Finish the 441-test regression and publish only the verified local tools."
     }
   ]
 }
