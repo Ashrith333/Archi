@@ -25,7 +25,7 @@ let snapshotReview=null,snapshotEpoch=0,separateSourceMode="snapshot";
 let underlayReview=null,underlayEpoch=0;
 let restoreReview=null,restoreEpoch=0;
 let chatProposalSerial=0,entryClarification=null,courtOptions=null,roomLinkChoice=null,interiorPositionOptions=null;
-let focusedElevationSheet=null;
+let focusedContentsSheet=null;
 let viewerMode="model", sheetCatalog=[], activeSheet="A101", sheetSeq=0, sheetZoom=100, orthogonalProject=null, returnInspector="layers";
 const exportScope=$("export-scope");
 const defaultExportDetails=$("export-details-text").textContent;
@@ -551,29 +551,32 @@ function inspectFromHeader(which){
 }
 $("open-layers").addEventListener("click",()=>inspectFromHeader("layers"));
 const contentsSearch=$("contents-search");
-const elevationCatalogs=new WeakMap();
-function elevationSheetSource(view){
+const contentsDrawingCatalogs=new WeakMap();
+const courtyardSectionTitles=new Map([["C301","North–south section"],["C302","East–west section"]]);
+const normalizeContentsSearch=text=>text.toLowerCase().replace(/[-–—]/g," ");
+function contentsDrawingSource(view){
   const court=Boolean(courtyardGraph(view));
   const prefix=!court&&orthogonalProject===view.id?"/drawings/orthogonal":"/drawings";
   return {url:"/api/projects/"+view.id+prefix,suffix:"?revision="+view.revision,
-    ids:court?["C401","C402","C403","C411","C412","C413","C414"]:["A401","A402"]};
+    ids:court?[...courtyardSectionTitles.keys(),"C401","C402","C403","C411","C412","C413","C414"]:["A401","A402"]};
 }
-function knownElevationSheets(view){
-  const source=elevationSheetSource(view);
-  const cached=elevationCatalogs.get(view);
+function knownContentsDrawings(view){
+  const source=contentsDrawingSource(view);
+  const cached=contentsDrawingCatalogs.get(view);
   if(cached?.url===source.url)return cached.items;
   const entry={url:source.url,items:[]};
-  elevationCatalogs.set(view,entry);
+  contentsDrawingCatalogs.set(view,entry);
   request(source.url+source.suffix).then(data=>{
     if(data?.id!==view.id||data?.revision!==view.revision||!Array.isArray(data.sheets))return;
     entry.items=source.ids.flatMap(id=>{
       const candidates=data.sheets.filter(item=>item?.id===id);
       const sheet=candidates[0];
       return candidates.length===1&&typeof sheet.title==="string"&&
-        /^(North|South|East|West)(?: [a-z-]+)* elevation$/.test(sheet.title)&&
+        (courtyardSectionTitles.has(id)?sheet.title===courtyardSectionTitles.get(id):
+          /^(North|South|East|West)(?: [a-z-]+)* elevation$/.test(sheet.title))&&
         sheet.preview_url===source.url+"/"+id+source.suffix?[sheet]:[];
     });
-    if(project===view&&elevationCatalogs.get(view)===entry&&viewerMode!=="sheets")refreshContents();
+    if(project===view&&contentsDrawingCatalogs.get(view)===entry&&viewerMode!=="sheets")refreshContents();
   }).catch(()=>{});
   return entry.items;
 }
@@ -591,8 +594,8 @@ function refreshContents(){
   const list=$("contents-views");
   const projectKey=project?.id||null;
   if(list._projectKey!==projectKey){list._projectKey=projectKey;contentsSearch.value="";}
-  const query=contentsSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const matches=text=>query.every(word=>text.toLowerCase().includes(word));
+  const query=normalizeContentsSearch(contentsSearch.value).split(/\s+/).filter(Boolean);
+  const matches=text=>{const label=normalizeContentsSearch(text);return query.every(word=>label.includes(word));};
   const active=document.activeElement?.dataset?.contentKey;
   list.replaceChildren();
   function add(key,label,action,current=false){
@@ -612,8 +615,9 @@ function refreshContents(){
     if(viewerMode!=="sheets"&&!$("workspace-sheets").hidden&&!$("workspace-sheets").disabled){
       add("sheets","Drawing sheets",()=>switchViewer("sheets"));
       const viewed=project;
-      for(const item of knownElevationSheets(viewed)){
-        add("elevation-sheet:"+item.id,item.id+" · "+item.title,()=>{
+      for(const item of knownContentsDrawings(viewed)){
+        const key=(courtyardSectionTitles.has(item.id)?"section-sheet:":"elevation-sheet:")+item.id;
+        add(key,item.id+" · "+item.title,()=>{
           if(project===viewed)switchViewer("sheets",true,item);
         });
       }
@@ -5520,7 +5524,7 @@ function switchViewer(which,inspectorChange=true,requestedSheet=null){
   if(which==="sheets"&&split)which="plan";
   if(which==="sheets"&&(snapshotReview||courtyardGraph()&&!courtyardHasSheets()))which="plan";
   const sheets=which==="sheets";
-  focusedElevationSheet=null;
+  focusedContentsSheet=null;
   viewerMode=which;
   $("solid-view").hidden=which!=="model";
   $("courtyard-plan-view").hidden=which!=="plan"||split;
@@ -5608,7 +5612,7 @@ function selectSheet(item){
   for(const b of $("sheet-list").querySelectorAll("button"))b.setAttribute("aria-current",String(b.dataset.sheet===item.id));
   $("active-sheet-title").textContent=item.id+" · "+item.title;
   $("sheet-load").textContent="Loading this saved sheet…";
-  focusedElevationSheet=null;
+  focusedContentsSheet=null;
   const picture=$("sheet-image");
   picture.hidden=true;
   picture.alt=item.title+" from saved revision "+project.revision;
@@ -5677,9 +5681,9 @@ async function loadSheets(view,requestedSheet=null){
     const selected=requestedSheet?sheetCatalog.find(item=>item.id===requestedSheet.id&&
       item.title===requestedSheet.title&&item.preview_url===requestedSheet.preview_url):
       sheetCatalog.find(item=>item.id===activeSheet)||sheetCatalog[0];
-    if(!selected)throw Error("This elevation sheet could not be verified for the selected revision.");
+    if(!selected)throw Error("This drawing sheet could not be verified for the selected revision.");
     selectSheet(selected);
-    if(requestedSheet)focusedElevationSheet={view,serial,url:selected.preview_url};
+    if(requestedSheet)focusedContentsSheet={view,serial,url:selected.preview_url};
     refreshContents();
   }catch(error){
     if(serial!==sheetSeq)return;
@@ -5690,8 +5694,8 @@ $("sheet-image").addEventListener("load",()=>{
   const image=$("sheet-image");
   if(viewerMode!=="sheets"||!image.getAttribute("src")||!image.naturalWidth)return;
   image.hidden=false;$("sheet-load").textContent="";
-  const focus=focusedElevationSheet;
-  focusedElevationSheet=null;
+  const focus=focusedContentsSheet;
+  focusedContentsSheet=null;
   if(focus?.view===project&&focus.serial===sheetSeq&&image.getAttribute("src")===focus.url&&
     window.matchMedia("(max-width: 1020px)").matches){
     $("active-sheet-title").scrollIntoView({block:"start"});
