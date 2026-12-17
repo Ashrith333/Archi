@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "1c2a31fdcd644e53ad1c52f5cad301f327aea6b9",
+  main: "9b1765d1a96c8bfaed6317d981cde21474b39b38",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T14:58:44.288Z","title":"Read-only IFC material audit released","detail":"The audit distinguishes direct or type material links from display styles. Four styled doors and windows in the public KIT model had no material assignment. All 502 native and 61 JavaScript checks passed. No parity change."},
     {"at":"2026-12-17T14:30:03.274Z","title":"Material-assignment audit started","detail":"Independently counted explicit material relationships in a public IFC4 model. A separate read-only check is in development to distinguish occurrence and type assignments. Product main, public editor availability, and parity are unchanged."},
     {"at":"2026-12-17T13:32:32.449Z","title":"Railing audit checked on an external IFC4 export","detail":"The public KIT example’s two explicit handrails matched the raw IFC records. No direct stair associations were inferred. A separately planted link and stale digest behaved as expected. No new product release or parity change."},
     {"at":"2026-12-17T12:34:30.002Z","title":"Read-only IFC railing evidence released","detail":"497 native and 61 JavaScript tests passed. Reports explicit IFC railing records and recorded stair relationships, not physical coverage or compliance. Parity unchanged."},
@@ -79,6 +80,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-17T14:58:44.288Z","title":"Read-only IFC material audit released","detail":"The audit distinguishes direct or type material links from display styles. Four styled doors and windows in the public KIT model had no material assignment. All 502 native and 61 JavaScript checks passed. No parity change.","sha":"9b1765d1a96c8bfaed6317d981cde21474b39b38"},
     {"at":"2026-12-17T12:34:30.002Z","title":"Read-only IFC railing evidence released","detail":"497 native and 61 JavaScript tests passed. Reports explicit IFC railing records and recorded stair relationships, not physical coverage or compliance. Parity unchanged.","sha":"1c2a31fdcd644e53ad1c52f5cad301f327aea6b9"},
     {"at":"2026-12-17T09:31:46.653Z","sha":"ae0997d583057a73f8a8f4314be94f8006adcde1","title":"DXF inventory and IFC transfer audits released","detail":"Offline checks report DXF units and drawing evidence and identify missing IFC entities after exchange. 494 native and 61 JavaScript checks passed. The public editor is not deployed."},
     {"at":"2026-12-17T08:23:54Z","sha":"1c62735502175267612cb6443becf4435cd98c2e","title":"Local browser wall/opening review and optional beam benchmark","detail":"Read-only review checks original marked inputs. The optional solver supports only two reviewed synthetic beam cases. No general drawing or construction claim."},

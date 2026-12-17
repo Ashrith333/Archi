@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T14:30:03.274Z",
+  "updatedAt": "2026-12-17T14:58:44.288Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -147,12 +147,12 @@
     },
     {
       "title": "Read-only BIM integration",
-      "status": "coding",
-      "updatedAt": "2026-12-17T14:30:03.274Z",
-      "task": "Check recorded material assignments in an IFC export.",
-      "scope": "Read-only IFC; distinguish an occurrence assignment from type assignment and do not treat display colors as materials.",
-      "evidence": "Raw relationships counted independently on the public KIT model. No native Revit integration or new product release.",
-      "next": "Compare the audit to the independent inventory and fault-seeded controls before regression."
+      "status": "shipped",
+      "updatedAt": "2026-12-17T14:58:44.288Z",
+      "task": "Review explicit IFC material assignments without treating color as material.",
+      "scope": "Read-only IFC4 audit for doors, windows, walls, slabs and railings; not native Revit.",
+      "evidence": "502 native and 61 JavaScript checks passed. The audit matched the independent inventory on a public IFC4 file.",
+      "next": "Verify native Revit workflow and a real edit/export handoff separately."
     }
   ]
 }
