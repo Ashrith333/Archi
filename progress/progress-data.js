@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T01:50:15.351Z","title":"Full regression caught an intermittent busy response","detail":"A rapid repeat request hit the busy limit after a prior review had returned. Correcting the local request sequencing before release; IFC proof is unchanged."},
     {"at":"2026-12-17T01:31:50.565Z","title":"Browser review and IFC native checks passed","detail":"The synthetic input worked on desktop and touch without project writes. A separate IFC readback verified five storeys and the first-floor opening. Full regression is still running."},
     {"at":"2026-12-17T01:28:11.660Z","title":"Browser review and IFC work started","detail":"The local five-slab STEP release is verified. Work is moving in parallel on a browser review and an editable IFC handoff. No new product release or school geometry."},
     {"at":"2026-12-17T00:49:58.233Z","title":"Five-level slab pilot released","detail":"A marked vector sheet can produce five editable closed STEP slab solids through the new local tools. Exact native and independent FreeCAD checks passed on synthetic data. The real school remains unapproved; parity score did not change."},
