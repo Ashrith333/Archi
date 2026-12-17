@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T06:33:17.146Z",
+  "updatedAt": "2026-12-17T07:31:02.101Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -99,6 +99,15 @@
       "scope": "Five marked storeys. No wall openings in this IFC export.",
       "evidence": "Published. IFC4 readback verified five storeys, five uncut walls, five slabs, and the first-floor slab through-opening.",
       "next": "Verify distinct slab and wall hosts without losing the existing slab opening."
+    },
+    {
+      "title": "IFC wall and slab openings",
+      "status": "shipped",
+      "updatedAt": "2026-12-17T07:31:02.101Z",
+      "task": "Export one measured wall opening and one slab opening together in IFC4.",
+      "scope": "Five explicitly marked levels and separate height review; no assumed doors.",
+      "evidence": "Verified both opening hosts and physical cuts, with all 479 native and 61 JavaScript checks passing.",
+      "next": "Bring reviewed wall and opening evidence into the local browser without changing export scope."
     }
   ]
 }
