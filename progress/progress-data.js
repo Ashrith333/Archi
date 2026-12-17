@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T23:33:10.029Z","title":"Gallery review requirements refined","detail":"A read-only native-model check distinguished the rail centreline from the highest point of the rail, and a framed opening from an accessible route. No design, compliance claim, product release, or parity change."},
     {"at":"2026-12-17T22:28:31.368Z","title":"Read-only IFC lift-to-door evidence released","detail":"Identifies documented direct elevator-to-door links and opening hosts, with missing or ambiguous evidence left unresolved. 510 native and 61 JavaScript checks passed. No parity change."},
     {"at":"2026-12-17T21:31:10.536Z","title":"Lift-to-door evidence check in regression","detail":"The isolated IFC4 candidate passed focused tests and a control using a planted relationship in a public sample. It reports recorded links only, not served floors or physical coverage. No product release or parity change."},
     {"at":"2026-12-17T20:29:51.925Z","title":"Second exterior scan tested; automatic extraction held","detail":"On the independent Washington, DC tile, both fixed methods recovered only about 13% of annotated building points. Terrain smoothing reduced false building detections but also reduced ground recall. No product release or parity change."},
