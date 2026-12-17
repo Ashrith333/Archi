@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T15:30:39.879Z","title":"Next courtyard view check started","detail":"The IFC material audit release and its Pages update are verified. Reviewing which named courtyard views can be opened directly from Contents on desktop and phone. No new product release or parity change at this check."},
     {"at":"2026-12-17T14:58:44.288Z","title":"Read-only IFC material audit released","detail":"The audit distinguishes direct or type material links from display styles. Four styled doors and windows in the public KIT model had no material assignment. All 502 native and 61 JavaScript checks passed. No parity change."},
     {"at":"2026-12-17T14:30:03.274Z","title":"Material-assignment audit started","detail":"Independently counted explicit material relationships in a public IFC4 model. A separate read-only check is in development to distinguish occurrence and type assignments. Product main, public editor availability, and parity are unchanged."},
     {"at":"2026-12-17T13:32:32.449Z","title":"Railing audit checked on an external IFC4 export","detail":"The public KIT example’s two explicit handrails matched the raw IFC records. No direct stair associations were inferred. A separately planted link and stale digest behaved as expected. No new product release or parity change."},

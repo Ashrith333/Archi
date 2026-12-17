@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T14:58:44.288Z",
+  "updatedAt": "2026-12-17T15:30:39.879Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -30,12 +30,12 @@
     },
     {
       "title": "Model views and sheets",
-      "status": "shipped",
-      "updatedAt": "2026-12-17T00:03:42Z",
-      "task": "Open available exterior elevation sheets directly from Contents.",
-      "scope": "Use existing section geometry, tied to the revision being viewed.",
-      "evidence": "Current and archived vector sheets verified on desktop and touch. On phones, selection brings the sheet into view. All 433 native and 61 JavaScript tests passed.",
-      "next": "Return to the multi-storey intake and scan benchmarks; no further view gains claimed."
+      "status": "testing",
+      "updatedAt": "2026-12-17T15:30:39.879Z",
+      "task": "Check how users open verified courtyard drawings and model views.",
+      "scope": "Search and open existing views and sheets on desktop and phone. No unsupported geometry.",
+      "evidence": "Direct exterior elevation sheets shipped previously. The editor follow-up is underway.",
+      "next": "Reproduce one missing or confusing shortcut before changing the app."
     },
     {
       "title": "Five-level vector intake pilot",
