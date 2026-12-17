@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "bccb98670fa0e0723a732ba359ced1000cae3ade",
+  main: "bc6de3d8c7e4ce7f836da4812a784dc6ec7fa402",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T06:33:17.146Z","title":"Verified wall cut STEP and typed wall IFC released","detail":"Replayed interrupted test batches against the same source. All 475 native and 61 JavaScript checks passed. STEP has one real wall cut; IFC has uncut walls and the first-floor slab opening. Parity score unchanged."},
     {"at":"2026-12-17T06:30:23.299Z","title":"Wall cut and typed IFC passed native reopening","detail":"The synthetic wall cut reopened in FreeCAD. The separate IFC reopened with five uncut walls, five slabs and the first-floor slab opening. An interrupted full test run is replaying unfinished batches. Main and parity score are unchanged."},
     {"at":"2026-12-17T04:37:44.007Z","title":"Reviewed wall STEP and opening evidence released","detail":"Five closed dimensioned wall solids reopened in FreeCAD. A separate marked opening check verifies positions and widths without cutting walls. All 466 native and 61 JavaScript checks passed. No parity-score change."},
     {"at":"2026-12-17T03:34:43.248Z","title":"Local IFC download and measured-wall checks released","detail":"Exact integrated build passed 455 native and 61 JavaScript checks. Desktop and touch downloads reopened as five typed slabs with a first-floor-only opening. Wall checks report evidence; they do not export walls. Original parity score unchanged."},
@@ -68,6 +69,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-17T06:32:39Z","sha":"bc6de3d8c7e4ce7f836da4812a784dc6ec7fa402","title":"Reviewed wall cut in STEP and typed walls in IFC4","detail":"Two local exports: one verified through-opening in the STEP wall set, and a separate IFC4 with five uncut walls and five slabs. No IFC wall cut yet."},
     {"at":"2026-12-17T04:37:08Z","sha":"bccb98670fa0e0723a732ba359ced1000cae3ade","title":"Editable wall STEP and reviewed opening spans","detail":"Local wall export uses separately reviewed heights. The read-only opening CLI accepts one explicitly witnessed host span and rejects ambiguous or stale evidence. No actual wall cuts or real school geometry."},
     {"at":"2026-12-17T03:34:26Z","sha":"dfebbb9a69ab18d6cd8c0aaf310c658c891f941d","title":"Local browser IFC4 download and marked-wall evidence","detail":"Download a freshly verified slab IFC4 after explicit review. An opt-in CLI checks marked interior wall outlines against printed origin, size and the calibrated grid; no wall geometry is exported."},
     {"sha":"3b8f616b16157edb341e1d9155c5b06be98b002c","at":"2026-12-17T02:12:05Z","title":"In-app marked drawing review and IFC4 slab export","detail":"Checks the original marked PDF and its evidence manifest without saving a project. Separate IFC CLI exports five storeys and first-floor-only opening. Desktop, touch and native geometry verified."},

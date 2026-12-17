@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T06:30:23.299Z",
+  "updatedAt": "2026-12-17T06:33:17.146Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -84,21 +84,21 @@
     },
     {
       "title": "Reviewed wall cut STEP",
-      "status": "testing",
-      "updatedAt": "2026-12-17T06:30:23.299Z",
+      "status": "shipped",
+      "updatedAt": "2026-12-17T06:33:17.146Z",
       "task": "Cut one opening from marked plan dimensions and separately supplied vertical dimensions.",
       "scope": "Synthetic local STEP only. No guessed geometry or door classification.",
-      "evidence": "The five exported solids reopened in FreeCAD, with a 950 × 1,500 mm opening only in the reviewed wall.",
-      "next": "Complete full regression before publishing."
+      "evidence": "Published. FreeCAD reopened five closed solids and a real 950 × 1,500 mm cut on the reviewed wall.",
+      "next": "Verify a genuinely hosted IFC wall opening as a separate supported export."
     },
     {
       "title": "Typed wall and slab IFC",
-      "status": "testing",
-      "updatedAt": "2026-12-17T06:30:23.299Z",
+      "status": "shipped",
+      "updatedAt": "2026-12-17T06:33:17.146Z",
       "task": "Export verified slabs and uncut walls together in IFC4.",
       "scope": "Five marked storeys. No wall openings in this IFC export.",
-      "evidence": "Independent IFC readback matched five wall and five slab solids with the void only in the first-floor slab.",
-      "next": "Complete full regression before publishing."
+      "evidence": "Published. IFC4 readback verified five storeys, five uncut walls, five slabs, and the first-floor slab through-opening.",
+      "next": "Verify distinct slab and wall hosts without losing the existing slab opening."
     }
   ]
 }
