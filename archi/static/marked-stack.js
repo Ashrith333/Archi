@@ -5,10 +5,18 @@
   const button = el("stack-review"), status = el("stack-status"), result = el("stack-result");
   const levels = el("stack-levels"), footprint = el("stack-footprint"), voidNote = el("stack-void");
   const download = el("stack-download"), downloadStatus = el("stack-download-status");
+  const mode = el("stack-mode"), downloadPanel = el("stack-download-panel"), scope = el("stack-scope");
+  const walls = el("stack-walls"), wallList = el("stack-wall-list"), opening = el("stack-opening");
+  const profiles = Object.freeze({
+    slab: ["multi_level_vector_review", "reviewed-vector-stack-v1"],
+    walls: ["multi_level_vector_wall_evidence", "reviewed-vector-stack-walls-v1"],
+    opening: ["multi_level_vector_opening_evidence", "reviewed-vector-stack-host-opening-v1"],
+  });
   let active = null, reviewed = null;
   const update = () => {
     button.disabled = !!active || !pdf.files[0] || !manifest.files[0];
-    download.disabled = !!active || !reviewed || reviewed.void !== "L2";
+    downloadPanel.hidden = mode.value !== "slab";
+    download.disabled = downloadPanel.hidden || !!active || !reviewed || reviewed.void !== "L2";
   };
   function clear() {
     if (active) active.abort();
@@ -17,6 +25,9 @@
     downloadStatus.dataset.error = "false";
     result.hidden = true;
     levels.replaceChildren();
+    wallList.replaceChildren();
+    walls.hidden = opening.hidden = true;
+    opening.textContent = "";
     footprint.textContent = voidNote.textContent = "";
     status.textContent = "Select both files, then review.";
     status.dataset.error = "false";
@@ -24,6 +35,7 @@
   }
   pdf.addEventListener("change", clear);
   manifest.addEventListener("change", clear);
+  mode.addEventListener("change", clear);
   window.addEventListener("pagehide", clear);
   window.addEventListener("pageshow", clear);
   const rational = x => typeof x === "string" && /^-?[0-9]{1,45}(?:\/[1-9][0-9]{0,44})?$/.test(x);
@@ -35,14 +47,47 @@
     return (Math.abs(n * b - a) < 1e-9 && String(n).length < 14 ? String(n) : x) + " mm";
   }
   const hex = bytes => Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2,"0")).join("");
-  function draw(data) {
-    if (data.kind !== "multi_level_vector_review" || data.status !== "evidence_only" ||
+  const levelId = x => /^L[1-5]$/.test(x);
+  const panelId = x => /^[ABC]$/.test(x);
+  const axisId = x => x === "X" || x === "Y";
+  const invalid = () => new Error("The reviewer did not return usable evidence.");
+  function draw(data, selected) {
+    const profile = Object.hasOwn(profiles, selected) && profiles[selected];
+    if (!profile || data.kind !== profile[0] || data.profile !== profile[1] || data.status !== "evidence_only" ||
         data.can_generate_geometry !== false || !dimensions(data.footprint_mm) ||
         !dimensions(data.void?.box_mm) || !/^L[1-5]$/.test(data.void?.level) ||
         !Array.isArray(data.levels) || data.levels.length !== 5 ||
         !data.levels.every((l,i) => l.id === "L"+(i+1) && rational(l.elevation_mm) && rational(l.slab_thickness_mm))) {
-      throw new Error("The reviewer did not return usable evidence.");
+      throw invalid();
     }
+    if (selected !== "slab") {
+      if (!Array.isArray(data.walls) || data.walls.length !== 3 ||
+          !data.walls.every(w => w && panelId(w.panel) && axisId(w.axis) &&
+              Array.isArray(w.levels) && w.levels.length >= 1 && w.levels.length <= 3 && w.levels.every(levelId) &&
+              dimensions(w.outline_mm) && rational(w.length_mm) && rational(w.thickness_mm))) throw invalid();
+      if (selected === "opening") {
+        const o = data.opening;
+        if (!o || !panelId(o.panel) || !levelId(o.level) || !axisId(o.axis) ||
+            ![o.width_mm,o.offset_mm,o.end_offset_mm].every(rational) ||
+            !data.walls.some(w => w.panel === o.panel && w.axis === o.axis &&
+                w.levels.length === 1 && w.levels[0] === o.level)) throw invalid();
+      } else if (data.opening !== undefined) throw invalid();
+      for (const w of data.walls) {
+        const item = document.createElement("li");
+        const [ax,ay,bx,by] = w.outline_mm.map(millimetres);
+        item.textContent = `Panel ${w.panel} (${w.levels.join(", ")}), along ${w.axis}: ${millimetres(w.length_mm)} long × ${millimetres(w.thickness_mm)} thick. Local X ${ax} to ${bx}; Y ${ay} to ${by}.`;
+        wallList.append(item);
+      }
+      if (selected === "opening") {
+        const o = data.opening;
+        opening.textContent = `Panel ${o.panel} (${o.level}): ${millimetres(o.width_mm)} opening span from ${millimetres(o.offset_mm)} to ${millimetres(o.end_offset_mm)} along ${o.axis} from the host wall start.`;
+        opening.hidden = false;
+      }
+      walls.hidden = false;
+    } else if (data.walls !== undefined || data.opening !== undefined) throw invalid();
+    scope.textContent = selected === "slab"
+      ? "No project, CAD file, or export was created. This check does not verify walls, columns, or construction readiness."
+      : "No project, CAD file, or export was created. This check does not establish construction readiness.";
     const width = millimetres(data.footprint_mm[2]), depth = millimetres(data.footprint_mm[3]);
     const names = ["Ground","First floor","Upper level 3","Upper level 4","Upper level 5"];
     const [x0,y0,x1,y1] = data.void.box_mm.map(millimetres);
@@ -57,8 +102,8 @@
   }
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    const a = pdf.files[0], b = manifest.files[0];
-    if (active || !a || !b) return;
+    const a = pdf.files[0], b = manifest.files[0], selected = mode.value;
+    if (active || !a || !b || !Object.hasOwn(profiles, selected)) return;
     clear();
     if (!(a.size > 0 && a.size <= 262144 && b.size > 0 && b.size <= 32768)) {
       status.textContent = "The PDF must be at most 256 KiB and the manifest at most 32 KiB.";
@@ -68,7 +113,7 @@
     const controller = new AbortController();
     active = controller;
     update();
-    const current = () => active === controller && pdf.files[0] === a && manifest.files[0] === b;
+    const current = () => active === controller && mode.value === selected && pdf.files[0] === a && manifest.files[0] === b;
     status.textContent = "Checking the marked PDF against the manifest…";
     try {
       const [p,m] = await Promise.all([a.arrayBuffer(), b.arrayBuffer()]);
@@ -78,7 +123,8 @@
       const length = new DataView(new ArrayBuffer(4));
       length.setUint32(0,p.byteLength);
       const reply = await fetch("/api/review-marked-stack", {
-        method:"POST", headers:{"Content-Type":"application/octet-stream"},
+        method:"POST", headers:{"Content-Type":"application/octet-stream",
+          ...(selected === "slab" ? {} : {"X-Archi-Review-Mode":selected})},
         cache:"no-store", credentials:"same-origin", redirect:"error", signal:controller.signal,
         body:new Blob([length.buffer,p,m]),
       });
@@ -86,9 +132,11 @@
       if (!current()) return;
       if (!reply.ok) throw new Error(typeof data.error === "string" ? data.error : "This review was refused.");
       if (data.pdf_sha256 !== hp || data.manifest_sha256 !== hm) throw new Error("Evidence does not match the selected files.");
-      draw(data);
-      reviewed = {a,b,hp,hm,void:data.void.level};
-      if (reviewed.void !== "L2") downloadStatus.textContent = "IFC4 requires the void on the first floor.";
+      draw(data,selected);
+      if (selected === "slab") {
+        reviewed = {a,b,hp,hm,void:data.void.level};
+        if (reviewed.void !== "L2") downloadStatus.textContent = "IFC4 requires the void on the first floor.";
+      }
       status.textContent = "Checked. No project or file was created.";
       if (window.matchMedia("(max-width: 720px)").matches) result.scrollIntoView({block:"start"});
     } catch (error) {
@@ -102,12 +150,12 @@
   });
   download.addEventListener("click", async () => {
     const saved = reviewed;
-    if (active || !saved || saved.void !== "L2" || pdf.files[0] !== saved.a || manifest.files[0] !== saved.b)
+    if (active || mode.value !== "slab" || !saved || saved.void !== "L2" || pdf.files[0] !== saved.a || manifest.files[0] !== saved.b)
       return;
     const controller = new AbortController();
     active = controller;
     update();
-    const current = () => active === controller && reviewed === saved &&
+    const current = () => active === controller && mode.value === "slab" && reviewed === saved &&
       pdf.files[0] === saved.a && manifest.files[0] === saved.b;
     downloadStatus.dataset.error = "false";
     downloadStatus.textContent = "Rechecking both files and verifying the IFC4…";

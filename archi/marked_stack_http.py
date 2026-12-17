@@ -12,6 +12,12 @@ from bounded_preview_worker import PreviewWorkerError, run_preview_worker
 PAGE = "/review-marked-stack"
 REVIEW = "/api/review-marked-stack"
 DOWNLOAD = "/api/download-marked-stack-ifc"
+REVIEW_MODE = "X-Archi-Review-Mode"
+REVIEW_PROFILES = {
+    "": ("multi_level_vector_review", "reviewed-vector-stack-v1"),
+    "walls": ("multi_level_vector_wall_evidence", "reviewed-vector-stack-walls-v1"),
+    "opening": ("multi_level_vector_opening_evidence", "reviewed-vector-stack-host-opening-v1"),
+}
 MAX_IFC = 256 * 1024
 CONFIRM = "five-level-slab-ifc4"
 ASSETS = {
@@ -75,6 +81,9 @@ def serve(handler, method, path, static):
     if (len(lengths) != 1 or not re.fullmatch(r"[1-9][0-9]{0,5}", lengths[0]) or
             not 6 <= int(lengths[0]) <= _CAP or types != ["application/octet-stream"]):
         return error("Supply one PDF up to 256 KiB and one review manifest up to 32 KiB.")
+    modes = headers.get_all(REVIEW_MODE, [])
+    if modes and (path != REVIEW or modes not in (["walls"], ["opening"])):
+        return error("Select one supported evidence mode.")
     if path == DOWNLOAD and headers.get_all("X-Archi-Confirm", []) != [CONFIRM]:
         return error("Explicit confirmation is required for the slab-only IFC4 download.")
     if not _LOCK.acquire(blocking=False):
@@ -110,9 +119,11 @@ def _review(handler, length):
     except ValueError as exc:
         return refuse(str(exc))
     child = Path(__file__).resolve().with_name("marked_stack_worker.py")
+    mode = handler.headers.get(REVIEW_MODE, "")
+    args = (mode,) if mode else ()
     try:
         result = json.loads(run_preview_worker(
-            (sys.executable, "-I", "-B", str(child)), payload,
+            (sys.executable, "-I", "-B", str(child), *args), payload,
             cwd=child.parent, output_limit=8192, timeout=8,
         ))
     except (PreviewWorkerError, ValueError, RecursionError):
@@ -121,7 +132,7 @@ def _review(handler, length):
         return refuse("The local reviewer could not verify these files.")
     if result == {"refused": True}:
         return refuse("The PDF and manifest did not prove the supported marked drawing profile.")
-    if (result.get("kind") != "multi_level_vector_review" or
+    if ((result.get("kind"), result.get("profile")) != REVIEW_PROFILES[mode] or
             result.get("status") != "evidence_only" or result.get("can_generate_geometry") is not False or
             result.get("pdf_sha256") != sha256(payload[4:4+n]).hexdigest()):
         return refuse("The local reviewer returned inconsistent evidence.")

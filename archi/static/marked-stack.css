@@ -1,6 +1,6 @@
 :root{color-scheme:light;font:16px/1.5 system-ui;color:#142a3b;background:#f5f7fa}
 body{margin:0}main{max-width:43rem;margin:auto;padding:1.1rem 1rem 3rem}h1,h2,h3{line-height:1.2}a{color:#174a83}
 form,#stack-result{background:white;border:1px solid #c2ced8;border-radius:.65rem;padding:1rem;margin:1rem 0}
-label,input,button{display:block}label{font-weight:650}input{box-sizing:border-box;max-width:100%;font:inherit;margin:.35rem 0 .85rem}
+label,input,select,button{display:block}label{font-weight:650}input,select{box-sizing:border-box;max-width:100%;font:inherit;margin:.35rem 0 .85rem}
 button{background:#204c7f;color:white;border:0;border-radius:.35rem;padding:.55rem .8rem;font:inherit}button:disabled{opacity:.55}
 :focus-visible{outline:2px solid #245b9a;outline-offset:3px}[data-error="true"]{color:#982e0f}li+li{margin-top:.25rem}

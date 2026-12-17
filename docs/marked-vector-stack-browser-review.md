@@ -33,3 +33,13 @@ synthetic and contain no customer data. The browser accepts a PDF up to 256 KiB
 and a manifest up to 32 KiB. Inputs are reviewed in memory in the local app's
 isolated worker. As with the local CLI, use only trusted files; the worker is
 resource-bounded, not a security sandbox.
+
+### Measured wall and opening evidence
+
+The local review page also offers **Measured walls** and **Measured walls and
+one opening**. Choose the mode before clicking **Review drawing** and select the
+original marked PDF with its matching [wall manifest](marked-vector-stack-walls.md)
+or [opening manifest](marked-vector-stack-opening-evidence.md). The wall mode
+reports measured rectangles and the opening mode adds one witnessed span in its
+host wall. These modes do not generate geometry, infer heights or door types,
+save data, or enable the slab-only IFC4 download.

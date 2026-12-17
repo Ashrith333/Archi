@@ -11,8 +11,14 @@
 <main>
   <nav><a href="/">← Back to Archi</a></nav>
   <h1>Review a marked five-level drawing</h1>
-  <p>Check the drawn footprint and void in one explicitly marked vector PDF. Heights and thicknesses come from the paired JSON, not the drawing. This local review does not import a model, save a project, or create an export.</p>
+  <p>Check evidence in one explicitly marked vector PDF with its matching manifest. Heights and thicknesses come from the paired JSON, not the drawing. This local review does not import a model, save a project, or create an export.</p>
   <form id="stack-form">
+    <label for="stack-mode">Evidence to review</label>
+    <select id="stack-mode">
+      <option value="slab">Footprint and slab void</option>
+      <option value="walls">Measured walls</option>
+      <option value="opening">Measured walls and one opening</option>
+    </select>
     <label for="stack-pdf">Original marked PDF</label>
     <input id="stack-pdf" type="file" accept=".pdf,application/pdf" required>
     <label for="stack-manifest">Review manifest (JSON)</label>
@@ -27,8 +33,14 @@
     <h3>Heights and thicknesses supplied for review</h3>
     <p>These values are checked for order and overlap, not extracted from the PDF.</p>
     <ul id="stack-levels"></ul>
-    <p>No project, CAD file, or export was created. This check does not verify walls, columns, or construction readiness.</p>
-    <section aria-labelledby="stack-download-title">
+    <section id="stack-walls" aria-labelledby="stack-walls-title" hidden>
+      <h3 id="stack-walls-title">Measured wall plan evidence</h3>
+      <ul id="stack-wall-list"></ul>
+      <p id="stack-opening" hidden></p>
+      <p>Plan evidence only. This check does not infer wall heights, door types, or cuts.</p>
+    </section>
+    <p id="stack-scope">No project, CAD file, or export was created. This check does not verify walls, columns, or construction readiness.</p>
+    <section id="stack-download-panel" aria-labelledby="stack-download-title">
       <h3 id="stack-download-title">Optional IFC4 download</h3>
       <p>Downloads five typed slabs only, with a void on the first floor. Not a full building model. Archi checks both original files again and does not save them or create a project.</p>
       <button id="stack-download" type="button" disabled>Download verified slab IFC4</button>

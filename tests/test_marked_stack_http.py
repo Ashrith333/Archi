@@ -1,6 +1,7 @@
 """Real loopback marked-stack request, no project-store access."""
 from hashlib import sha256
 import json
+from http.client import HTTPConnection
 from pathlib import Path
 import subprocess
 import sys
@@ -86,6 +87,63 @@ class MarkedStackHTTP(unittest.TestCase):
                 self.assertEqual(response.code,code)
                 self.assertFalse({"footprint_mm","manifest_sha256"} & json.load(response).keys())
         self.assertEqual(before,self.snapshot())
+
+    def test_review_profile_matrix_and_no_evidence_only_download(self):
+        from test_multi_level_vector_wall_evidence import wall_fixture
+        from test_multi_level_vector_opening_evidence import example
+        before = self.snapshot()
+        pairs = [(pdf, json.dumps(manifest).encode()) for pdf, manifest in
+                 (readymade(), wall_fixture(), example())]
+        expectations = (
+            ("slab", "reviewed-vector-stack-v1", "multi_level_vector_review"),
+            ("walls", "reviewed-vector-stack-walls-v1", "multi_level_vector_wall_evidence"),
+            ("opening", "reviewed-vector-stack-host-opening-v1", "multi_level_vector_opening_evidence"),
+        )
+        for i, (mode, profile, kind) in enumerate(expectations):
+            headers = {} if mode == "slab" else {"X-Archi-Review-Mode": mode}
+            for j, (pdf, manifest) in enumerate(pairs):
+                with self.subTest(mode=mode, pair=j):
+                    if i != j:
+                        with self.assertRaises(HTTPError) as error:
+                            self.post(packet(pdf, manifest), **headers)
+                        with error.exception as response:
+                            self.assertEqual(response.code, 422)
+                            self.assertEqual(set(json.load(response)), {"error"})
+                        continue
+                    with self.post(packet(pdf, manifest), **headers) as response:
+                        self.assertEqual(response.headers["Cache-Control"], "no-store")
+                        self.assertIsNone(response.headers.get("Content-Disposition"))
+                        data = json.load(response)
+                    self.assertEqual((data["kind"], data["profile"]), (kind, profile))
+                    self.assertIs(data["can_generate_geometry"], False)
+                    self.assertEqual(data["pdf_sha256"], sha256(pdf).hexdigest())
+                    self.assertEqual(data["manifest_sha256"], sha256(manifest).hexdigest())
+                    self.assertEqual(len(data.get("walls", [])), 0 if i == 0 else 3)
+                    if i == 2:
+                        self.assertEqual(data["opening"]["width_mm"], "950")
+
+        payload = packet(*pairs[0])
+        with self.assertRaises(HTTPError) as error:
+            self.post(payload, "/api/download-marked-stack-ifc",
+                      **{"X-Archi-Confirm": "five-level-slab-ifc4", "X-Archi-Review-Mode": "walls"})
+        with error.exception as response:
+            self.assertEqual(response.code, 422)
+            self.assertIsNone(response.headers.get("Content-Disposition"))
+        for values in (("unknown",), ("",), ("walls", "walls")):
+            conn = HTTPConnection(self.origin.split("://", 1)[1], timeout=10)
+            try:
+                conn.putrequest("POST", PATH)
+                conn.putheader("Content-Type", "application/octet-stream")
+                conn.putheader("Content-Length", str(len(payload)))
+                for value in values:
+                    conn.putheader("X-Archi-Review-Mode", value)
+                conn.endheaders(payload)
+                with conn.getresponse() as response:
+                    self.assertEqual(response.status, 422)
+                    self.assertEqual(set(json.load(response)), {"error"})
+            finally:
+                conn.close()
+        self.assertEqual(before, self.snapshot())
 
     def test_ifc_requires_explicit_confirmation_and_rechecks_inputs(self):
         path="/api/download-marked-stack-ifc"
