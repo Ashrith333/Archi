@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T23:44:10.925Z",
+  "updatedAt": "2026-12-17T00:04:10.698Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -30,12 +30,12 @@
     },
     {
       "title": "Model views and sheets",
-      "status": "testing",
-      "updatedAt": "2026-12-16T23:44:10.925Z",
-      "task": "Verify elevation sheet navigation and phone placement.",
+      "status": "shipped",
+      "updatedAt": "2026-12-17T00:03:42Z",
+      "task": "Open available exterior elevation sheets directly from Contents.",
       "scope": "Use existing section geometry, tied to the revision being viewed.",
-      "evidence": "Current and archived vector geometry verified. Final phone test checks that the sheet appears in view after selecting it.",
-      "next": "Rerun desktop and touch plus full regression after the phone fix."
+      "evidence": "Current and archived vector sheets verified on desktop and touch. On phones, selection brings the sheet into view. All 433 native and 61 JavaScript tests passed.",
+      "next": "Return to the multi-storey intake and scan benchmarks; no further view gains claimed."
     }
   ]
 }

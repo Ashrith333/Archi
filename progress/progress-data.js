@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "7793c4f57126af5982fdca9cad278e353ffe4705",
+  main: "c543b1228875fe265de8b2f9f056c87bbab49c4d",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T00:04:10.698Z","title":"Direct elevation sheet navigation released","detail":"Verified saved revisions keep their own elevation sheets, and the selected drawing is visible on mobile. The full suite passed. No parity-score change."},
     {"at":"2026-12-16T23:44:10.925Z","title":"Elevation vectors verified; phone navigation being corrected","detail":"Saved revisions reopened with the correct elevation sheets. A phone check found the result offscreen after selection. Separately, real LiDAR files were identified, but download failed and no real metrics were produced."},
     {"at":"2026-12-16T23:30:39.883Z","title":"Exterior elevation and LiDAR validation started","detail":"Main still contains the verified doorway sections. Work is underway on a revision-backed elevation and a separate real scan benchmark. The multi-storey school remains on hold for independently verified dimensions."},
     {"at":"2026-12-16T22:48:57.611Z","title":"Named doorway sections released","detail":"Contents now opens an exact saved-revision cut through supported modeled interior openings. Full regression and both viewports verified. No parity-score change."},
@@ -55,6 +56,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"sha":"c543b1228875fe265de8b2f9f056c87bbab49c4d","at":"2026-12-17T00:03:42Z","title":"Searchable exterior elevation sheets","detail":"Direct access from Contents to existing revision-bound sheets. Tested orientation, vector outlines and mobile placement. No new projection engine."},
     {"sha":"7793c4f57126af5982fdca9cad278e353ffe4705","at":"2026-12-16T22:48:22Z","title":"Named native doorway sections in Contents","detail":"One click opens an exact geometry cut of the active revision. Verified archive behavior and read-only state on desktop and touch; 433 native and 61 JavaScript tests passed."},
     {"sha":"042e8917a739dc748dba94d971d89e5a0338653d","at":"2026-12-16T21:50:57Z","title":"Read-only IFC doorway checks","detail":"Checks supported unfilled rectangular openings through their declared wall and identifies modeled obstructions. Does not verify access or egress; no parity-score change."},
     {"sha":"9eb2ebbfde54b7c941c194cb208f95b61f6fc7e9","at":"2026-12-16T19:49:35Z","title":"Unresolved checks beside Export","detail":"Review warnings cover stairs, balconies and lifts and distinguish presentation materials from native readback. No new geometry verification or parity score change."},
