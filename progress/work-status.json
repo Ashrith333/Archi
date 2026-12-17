@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T18:27:18.907Z",
+  "updatedAt": "2026-12-17T19:35:37.194Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -22,11 +22,11 @@
     {
       "title": "Exterior LiDAR and scan-to-BIM",
       "status": "testing",
-      "updatedAt": "2026-12-17T18:27:18.907Z",
-      "task": "Check exterior classification against manual point labels.",
-      "scope": "Exhaustive tiled test on one public exterior survey; no dimensional or reconstruction accuracy claim.",
-      "evidence": "Autzen: 10.65 million points. Building precision 49.4% on annotated points; recall 23.6%. The prototype is not ready to ship.",
-      "next": "Test improved terrain separation with a second independently annotated scene before making a production claim."
+      "updatedAt": "2026-12-17T19:35:37.194Z",
+      "task": "Compared terrain smoothing with the existing exterior LiDAR baseline.",
+      "scope": "Same 10.65-million-point public benchmark, with reference labels used only for scoring. Not an independent validation or BIM export.",
+      "evidence": "Building precision/recall: 49.42%/23.62% → 50.06%/24.06%. Ground precision/recall regressed: 79.76%/16.42% → 78.98%/15.65%. Neither approach ships.",
+      "next": "Run the frozen methods on a separately sourced, labeled 2022 Washington, DC LiDAR tile. Do not tune on that tile."
     },
     {
       "title": "Model views and sheets",
