@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "07450c7e6d0fc125a89363d1b968d064a31b3efb",
+  main: "bd698d8499f82fc5cfd653e8bf23a7d4df02fbfe",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T22:28:31.368Z","title":"Read-only IFC lift-to-door evidence released","detail":"Identifies documented direct elevator-to-door links and opening hosts, with missing or ambiguous evidence left unresolved. 510 native and 61 JavaScript checks passed. No parity change."},
     {"at":"2026-12-17T21:31:10.536Z","title":"Lift-to-door evidence check in regression","detail":"The isolated IFC4 candidate passed focused tests and a control using a planted relationship in a public sample. It reports recorded links only, not served floors or physical coverage. No product release or parity change."},
     {"at":"2026-12-17T20:29:51.925Z","title":"Second exterior scan tested; automatic extraction held","detail":"On the independent Washington, DC tile, both fixed methods recovered only about 13% of annotated building points. Terrain smoothing reduced false building detections but also reduced ground recall. No product release or parity change."},
     {"at":"2026-12-17T19:35:37.194Z","title":"Terrain smoothing compared; no release","detail":"On all 10.65 million Autzen points, building precision increased from 49.42% to 50.06% on labeled points; recall increased from 23.62% to 24.06%. Ground classification regressed. Product main and parity are unchanged."},
@@ -87,6 +88,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-17T22:28:31.368Z","title":"Read-only IFC lift-to-door evidence released","detail":"Identifies documented direct elevator-to-door links and opening hosts, with missing or ambiguous evidence left unresolved. 510 native and 61 JavaScript checks passed. No parity change.","sha":"bd698d8499f82fc5cfd653e8bf23a7d4df02fbfe"},
     {"at":"2026-12-17T16:32:58.822Z","title":"Courtyard section shortcuts released","detail":"C301 and C302 open directly from Model or Plan Contents. Desktop and touch checks verified selected-revision vector PDFs and no writes; existing elevation shortcuts still pass. 502 native and 61 JavaScript checks passed. No parity-score change.","sha":"07450c7e6d0fc125a89363d1b968d064a31b3efb"},
     {"at":"2026-12-17T14:58:44.288Z","title":"Read-only IFC material audit released","detail":"The audit distinguishes direct or type material links from display styles. Four styled doors and windows in the public KIT model had no material assignment. All 502 native and 61 JavaScript checks passed. No parity change.","sha":"9b1765d1a96c8bfaed6317d981cde21474b39b38"},
     {"at":"2026-12-17T12:34:30.002Z","title":"Read-only IFC railing evidence released","detail":"497 native and 61 JavaScript tests passed. Reports explicit IFC railing records and recorded stair relationships, not physical coverage or compliance. Parity unchanged.","sha":"1c2a31fdcd644e53ad1c52f5cad301f327aea6b9"},

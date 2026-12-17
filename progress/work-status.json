@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T21:31:10.536Z",
+  "updatedAt": "2026-12-17T22:28:31.368Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -12,12 +12,12 @@
     },
     {
       "title": "Architectural completeness",
-      "status": "testing",
-      "updatedAt": "2026-12-17T21:31:10.536Z",
-      "task": "Test a read-only check of recorded IFC4 elevator-to-door links.",
-      "scope": "The published railing audit remains available. The new candidate only reads typed elevators, explicit door relationships, and recorded opening hosts; it does not verify landing coverage.",
-      "evidence": "Eight focused lift cases passed. The unchanged public IFC had no typed elevator; only the planted supported relationship linked a known door. JavaScript passed; native regression started.",
-      "next": "Finish exact native regression before release. Do not infer a landing, served floors, or safety from these records."
+      "status": "shipped",
+      "updatedAt": "2026-12-17T22:28:31.368Z",
+      "task": "Report explicit IFC4 elevator-to-door links and opening-host records.",
+      "scope": "Read-only CLI. Recorded links do not establish installed doors, served floors, or compliance.",
+      "evidence": "Original public IFC and three controlled variants verified. All 510 native and 61 JavaScript tests passed.",
+      "next": "Review source-specific balcony access and guard evidence separately without inferring physical coverage."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
