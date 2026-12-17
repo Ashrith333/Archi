@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T19:35:37.194Z",
+  "updatedAt": "2026-12-17T20:29:51.925Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -22,11 +22,11 @@
     {
       "title": "Exterior LiDAR and scan-to-BIM",
       "status": "testing",
-      "updatedAt": "2026-12-17T19:35:37.194Z",
-      "task": "Compared terrain smoothing with the existing exterior LiDAR baseline.",
-      "scope": "Same 10.65-million-point public benchmark, with reference labels used only for scoring. Not an independent validation or BIM export.",
-      "evidence": "Building precision/recall: 49.42%/23.62% → 50.06%/24.06%. Ground precision/recall regressed: 79.76%/16.42% → 78.98%/15.65%. Neither approach ships.",
-      "next": "Run the frozen methods on a separately sourced, labeled 2022 Washington, DC LiDAR tile. Do not tune on that tile."
+      "updatedAt": "2026-12-17T20:29:51.925Z",
+      "task": "Tested both unchanged classifiers on an independent Washington, DC LiDAR tile.",
+      "scope": "5.23 million points; 4.74 million scored against source labels. Not a geometry or BIM accuracy test.",
+      "evidence": "Terrain smoothing increased building precision from 75.97% to 78.67%, but building recall stayed near 13% and ground recall fell from 10.81% to 9.05%. Neither classifier is ready for automatic extraction.",
+      "next": "Do not ship automatic modeling. Before further tuning, define a bounded review workflow with user-selected scan regions and explicit abstention."
     },
     {
       "title": "Model views and sheets",
