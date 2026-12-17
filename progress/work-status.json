@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T17:26:27.086Z",
+  "updatedAt": "2026-12-17T18:27:18.907Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -22,11 +22,11 @@
     {
       "title": "Exterior LiDAR and scan-to-BIM",
       "status": "testing",
-      "updatedAt": "2026-12-17T17:26:27.086Z",
-      "task": "Find a reusable real scan with an independent reference.",
-      "scope": "Prefer a small exterior or industrial point cloud with published rights and a dimension or label not inferred from the scan.",
-      "evidence": "The earlier archive blocked file access. No new real dimensions or production capability claimed.",
-      "next": "Verify provenance and an exact downloadable asset before measuring or comparing."
+      "updatedAt": "2026-12-17T18:27:18.907Z",
+      "task": "Check exterior classification against manual point labels.",
+      "scope": "Exhaustive tiled test on one public exterior survey; no dimensional or reconstruction accuracy claim.",
+      "evidence": "Autzen: 10.65 million points. Building precision 49.4% on annotated points; recall 23.6%. The prototype is not ready to ship.",
+      "next": "Test improved terrain separation with a second independently annotated scene before making a production claim."
     },
     {
       "title": "Model views and sheets",
