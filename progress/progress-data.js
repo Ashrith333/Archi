@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T02:30:40.945Z","title":"Wall review and IFC download entered regression","detail":"Measured wall evidence passed focused checks; the browser downloaded real IFC on desktop and touch. Full integration testing is underway. The published product and original parity score are unchanged."},
     {"at":"2026-12-17T02:26:17.994Z","title":"Wall evidence and direct IFC download started","detail":"Main is unchanged. Separate candidates are underway for measured wall evidence beyond slabs and an explicit local IFC download. No new feature or parity claims; real building geometry still requires independent dimensions."},
     {"at":"2026-12-17T02:12:35.740Z","title":"Browser drawing review and IFC4 slab export released","detail":"Back-to-back review is now reliable in regression. The browser remains read-only; the separate IFC tool writes five typed slabs with one first-floor through-opening. No parity-score change."},
     {"at":"2026-12-17T01:50:15.351Z","title":"Full regression caught an intermittent busy response","detail":"A rapid repeat request hit the busy limit after a prior review had returned. Correcting the local request sequencing before release; IFC proof is unchanged."},

@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T02:26:17.994Z",
+  "updatedAt": "2026-12-17T02:30:40.945Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -57,21 +57,21 @@
     },
     {
       "title": "Measured wall evidence",
-      "status": "coding",
-      "updatedAt": "2026-12-17T02:26:17.994Z",
+      "status": "testing",
+      "updatedAt": "2026-12-17T02:30:40.945Z",
       "task": "Prototype a strictly marked wall review beyond slab outlines.",
       "scope": "Generic synthetic plans only; no authored school walls or IFC wall claims.",
-      "evidence": "Five-level slab baseline rechecked on main; separate candidate started.",
-      "next": "Test matching dimensions, conflicting dimensions, and walls outside the reviewed footprint."
+      "evidence": "18 focused cases passed, including contradictory dimensions and footprint or void conflicts. No walls are exported.",
+      "next": "Pass the full suite on the exact integrated build before publishing."
     },
     {
       "title": "Local IFC download",
-      "status": "coding",
-      "updatedAt": "2026-12-17T02:26:17.994Z",
+      "status": "testing",
+      "updatedAt": "2026-12-17T02:30:40.945Z",
       "task": "Prototype a separate explicit IFC download from the reviewed browser flow.",
       "scope": "Revalidate exact inputs locally without saving source or creating a project.",
-      "evidence": "Browser review and command-line IFC remain the current published workflows.",
-      "next": "Verify returned geometry, stale inputs, and desktop and touch behavior."
+      "evidence": "Desktop and touch downloaded IFC4 that reopened with five slabs and one first-floor opening. Invalid or stale inputs did not download.",
+      "next": "Pass the full suite on the exact integrated build before publishing."
     }
   ]
 }
