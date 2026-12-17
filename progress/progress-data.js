@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T21:31:10.536Z","title":"Lift-to-door evidence check in regression","detail":"The isolated IFC4 candidate passed focused tests and a control using a planted relationship in a public sample. It reports recorded links only, not served floors or physical coverage. No product release or parity change."},
     {"at":"2026-12-17T20:29:51.925Z","title":"Second exterior scan tested; automatic extraction held","detail":"On the independent Washington, DC tile, both fixed methods recovered only about 13% of annotated building points. Terrain smoothing reduced false building detections but also reduced ground recall. No product release or parity change."},
     {"at":"2026-12-17T19:35:37.194Z","title":"Terrain smoothing compared; no release","detail":"On all 10.65 million Autzen points, building precision increased from 49.42% to 50.06% on labeled points; recall increased from 23.62% to 24.06%. Ground classification regressed. Product main and parity are unchanged."},
     {"at":"2026-12-17T18:27:18.907Z","title":"Exterior scan baseline tested and held","detail":"Processed all 10.65 million points in the public Autzen scan. Against the manual building labels, the prototype was right on 49.4% of its predictions on labeled points and recovered 23.6% of labeled building points. No model export, product release, or parity change."},

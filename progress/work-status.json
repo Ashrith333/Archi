@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T20:29:51.925Z",
+  "updatedAt": "2026-12-17T21:31:10.536Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -12,12 +12,12 @@
     },
     {
       "title": "Architectural completeness",
-      "status": "shipped",
-      "updatedAt": "2026-12-17T13:32:32.449Z",
-      "task": "Report explicit railing records and documented stair relationships from IFC.",
-      "scope": "Keep railing records separate from proof of physical guards or compliance.",
-      "evidence": "Released audit verified against the original records in the public AC20-FZK-Haus example (Institute for Automation and Applied Informatics / Karlsruhe Institute of Technology). Two typed handrails, no direct stair links. A planted link and stale digest were checked independently.",
-      "next": "Prototype read-only evidence checks on clean and deliberately incomplete synthetic fixtures."
+      "status": "testing",
+      "updatedAt": "2026-12-17T21:31:10.536Z",
+      "task": "Test a read-only check of recorded IFC4 elevator-to-door links.",
+      "scope": "The published railing audit remains available. The new candidate only reads typed elevators, explicit door relationships, and recorded opening hosts; it does not verify landing coverage.",
+      "evidence": "Eight focused lift cases passed. The unchanged public IFC had no typed elevator; only the planted supported relationship linked a known door. JavaScript passed; native regression started.",
+      "next": "Finish exact native regression before release. Do not infer a landing, served floors, or safety from these records."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
