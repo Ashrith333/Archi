@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "9b1765d1a96c8bfaed6317d981cde21474b39b38",
+  main: "07450c7e6d0fc125a89363d1b968d064a31b3efb",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T16:32:58.822Z","title":"Courtyard section shortcuts released","detail":"C301 and C302 open directly from Model or Plan Contents. Desktop and touch checks verified selected-revision vector PDFs and no writes; existing elevation shortcuts still pass. 502 native and 61 JavaScript checks passed. No parity-score change."},
     {"at":"2026-12-17T15:30:39.879Z","title":"Next courtyard view check started","detail":"The IFC material audit release and its Pages update are verified. Reviewing which named courtyard views can be opened directly from Contents on desktop and phone. No new product release or parity change at this check."},
     {"at":"2026-12-17T14:58:44.288Z","title":"Read-only IFC material audit released","detail":"The audit distinguishes direct or type material links from display styles. Four styled doors and windows in the public KIT model had no material assignment. All 502 native and 61 JavaScript checks passed. No parity change."},
     {"at":"2026-12-17T14:30:03.274Z","title":"Material-assignment audit started","detail":"Independently counted explicit material relationships in a public IFC4 model. A separate read-only check is in development to distinguish occurrence and type assignments. Product main, public editor availability, and parity are unchanged."},
@@ -81,6 +82,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-17T16:32:58.822Z","title":"Courtyard section shortcuts released","detail":"C301 and C302 open directly from Model or Plan Contents. Desktop and touch checks verified selected-revision vector PDFs and no writes; existing elevation shortcuts still pass. 502 native and 61 JavaScript checks passed. No parity-score change.","sha":"07450c7e6d0fc125a89363d1b968d064a31b3efb"},
     {"at":"2026-12-17T14:58:44.288Z","title":"Read-only IFC material audit released","detail":"The audit distinguishes direct or type material links from display styles. Four styled doors and windows in the public KIT model had no material assignment. All 502 native and 61 JavaScript checks passed. No parity change.","sha":"9b1765d1a96c8bfaed6317d981cde21474b39b38"},
     {"at":"2026-12-17T12:34:30.002Z","title":"Read-only IFC railing evidence released","detail":"497 native and 61 JavaScript tests passed. Reports explicit IFC railing records and recorded stair relationships, not physical coverage or compliance. Parity unchanged.","sha":"1c2a31fdcd644e53ad1c52f5cad301f327aea6b9"},
     {"at":"2026-12-17T09:31:46.653Z","sha":"ae0997d583057a73f8a8f4314be94f8006adcde1","title":"DXF inventory and IFC transfer audits released","detail":"Offline checks report DXF units and drawing evidence and identify missing IFC entities after exchange. 494 native and 61 JavaScript checks passed. The public editor is not deployed."},
