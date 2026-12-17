@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T16:32:58.822Z",
+  "updatedAt": "2026-12-17T17:26:27.086Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -21,12 +21,12 @@
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
-      "status": "blocked",
-      "updatedAt": "2026-12-16T23:44:10.925Z",
-      "task": "Real exterior comparison needs accessible scan bytes.",
-      "scope": "Roof mesh inspection and a separate true LiDAR point-cloud test.",
-      "evidence": "Two matching scan files were identified in a published dataset. The comparison code passed synthetic checks, but the archive blocked both downloads. No real labels or dimensions measured.",
-      "next": "Obtain authorized copies or use a smaller accessible licensed benchmark with a measured reference."
+      "status": "testing",
+      "updatedAt": "2026-12-17T17:26:27.086Z",
+      "task": "Find a reusable real scan with an independent reference.",
+      "scope": "Prefer a small exterior or industrial point cloud with published rights and a dimension or label not inferred from the scan.",
+      "evidence": "The earlier archive blocked file access. No new real dimensions or production capability claimed.",
+      "next": "Verify provenance and an exact downloadable asset before measuring or comparing."
     },
     {
       "title": "Model views and sheets",
