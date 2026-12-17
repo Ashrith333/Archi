@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-17T14:30:03.274Z","title":"Material-assignment audit started","detail":"Independently counted explicit material relationships in a public IFC4 model. A separate read-only check is in development to distinguish occurrence and type assignments. Product main, public editor availability, and parity are unchanged."},
     {"at":"2026-12-17T13:32:32.449Z","title":"Railing audit checked on an external IFC4 export","detail":"The public KIT example’s two explicit handrails matched the raw IFC records. No direct stair associations were inferred. A separately planted link and stale digest behaved as expected. No new product release or parity change."},
     {"at":"2026-12-17T12:34:30.002Z","title":"Read-only IFC railing evidence released","detail":"497 native and 61 JavaScript tests passed. Reports explicit IFC railing records and recorded stair relationships, not physical coverage or compliance. Parity unchanged."},
     {"at":"2026-12-17T11:33:10.126Z","title":"Architectural evidence review started","detail":"Latest local editor pilot remains verified. Reviewing a read-only check for whether railing evidence is present in a BIM file. No new release or change to the parity score."},

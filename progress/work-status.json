@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T13:32:32.449Z",
+  "updatedAt": "2026-12-17T14:30:03.274Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -147,12 +147,12 @@
     },
     {
       "title": "Read-only BIM integration",
-      "status": "queued",
-      "updatedAt": "2026-12-17T12:34:30.002Z",
-      "task": "Design checks before automated modeling or approved family/type changes.",
-      "scope": "Read-only first; prefer verifiable element IDs and source-backed findings.",
-      "evidence": "Priorities defined. Native Revit integration has not shipped.",
-      "next": "Evaluate on clean and fault-seeded synthetic fixtures without model writes."
+      "status": "coding",
+      "updatedAt": "2026-12-17T14:30:03.274Z",
+      "task": "Check recorded material assignments in an IFC export.",
+      "scope": "Read-only IFC; distinguish an occurrence assignment from type assignment and do not treat display colors as materials.",
+      "evidence": "Raw relationships counted independently on the public KIT model. No native Revit integration or new product release.",
+      "next": "Compare the audit to the independent inventory and fault-seeded controls before regression."
     }
   ]
 }
