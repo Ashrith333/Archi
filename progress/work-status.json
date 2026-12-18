@@ -1,14 +1,14 @@
 {
-  "updatedAt": "2026-12-18T19:34:47.107Z",
+  "updatedAt": "2026-12-18T20:35:12.699Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
       "status": "shipped",
-      "updatedAt": "2026-12-18T19:34:47.107Z",
-      "task": "Browser review for one measured L-plan doorway released.",
-      "scope": "Experimental local browser, one selected partition and doorway in supported geometry-only DXF. A different export file, no project changes, no IFC, no whole-plan claim.",
-      "evidence": "Desktop and touch reopen three valid STEP solids, preserve shell and slab, refuse a stale project and identify unresolved geometry. 547 native and 61 JavaScript checks passed.",
-      "next": "Evaluate a read-only diagnostic for labelled DXF files that the strict geometry importer refuses."
+      "updatedAt": "2026-12-18T20:35:12.699Z",
+      "task": "Read-only annotation check released for refused L-plan DXF files.",
+      "scope": "One explicitly named, visible model-space layer containing plain text. No geometry, saved project, modified file or authority to model.",
+      "evidence": "Fingerprints distinguish changes to the original and its label inventory. Model intake still refuses the annotated source. Desktop, touch, 548 native and 61 JavaScript checks passed.",
+      "next": "Test whether a separately exported geometry-only DXF preserves original linework without permitting modeling automatically."
     },
     {
       "title": "Image-to-editable BIM",

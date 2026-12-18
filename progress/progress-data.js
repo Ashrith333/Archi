@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "9691153fe89b8d369252846473830b732472cc4c",
+  main: "e8101db992c6c724bab8d855a75c971839216c4e",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-18T20:35:12.699Z","title":"Read-only annotation check for refused L-plan DXF files","detail":"The experimental local reviewer can verify one selected plain-text layer in supported drawings without returning label text, changing the file or creating geometry. Desktop and touch checks and 548 native and 61 JavaScript tests passed."},
     {"at":"2026-12-18T19:34:47.107Z","title":"Browser review for one measured L-plan doorway released","detail":"The experimental local browser shows selected source wall pieces, the proposed opening and any unresolved rectangles before a separately approved partial STEP. Desktop and touch passed, including independent native CAD readback and archive preservation; 547 native and 61 JavaScript tests passed."},
     {"at":"2026-12-18T18:29:42.252Z","title":"Experimental hosted doorway STEP review for measured L plans","detail":"The local API can review one precisely selected source-measured wall and opening and download partial STEP without changing the saved shell. Independent readback confirmed the opening and both original solids. 547 native and 61 JavaScript tests passed."},
     {"at":"2026-12-18T17:34:00.747Z","title":"Two-partition PNG crop review released","detail":"Two supported perpendicular partitions can now use the original-image crop with separate doorway confirmations. Editing, revision reopen and independent IFC re-import passed on desktop and touch. 546 native and 61 JavaScript tests passed."},
@@ -109,6 +110,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-18T20:35:12.699Z","title":"Read-only annotation check for refused L-plan DXF files","detail":"The experimental local reviewer can verify one selected plain-text layer in supported drawings without returning label text, changing the file or creating geometry. Desktop and touch checks and 548 native and 61 JavaScript tests passed.","sha":"e8101db992c6c724bab8d855a75c971839216c4e"},
     {"at":"2026-12-18T19:34:47.107Z","title":"Browser review for one measured L-plan doorway released","detail":"The experimental local browser shows selected source wall pieces, the proposed opening and any unresolved rectangles before a separately approved partial STEP. Desktop and touch passed, including independent native CAD readback and archive preservation; 547 native and 61 JavaScript tests passed.","sha":"9691153fe89b8d369252846473830b732472cc4c"},
     {"at":"2026-12-18T18:29:42.252Z","title":"Experimental hosted doorway STEP review for measured L plans","detail":"The local API can review one precisely selected source-measured wall and opening and download partial STEP without changing the saved shell. Independent readback confirmed the opening and both original solids. 547 native and 61 JavaScript tests passed.","sha":"0df286700b5f20aa95986de96b7a6b18c65105d9"},
     {"at":"2026-12-18T17:34:00.747Z","title":"Two-partition PNG crop review released","detail":"Two supported perpendicular partitions can now use the original-image crop with separate doorway confirmations. Editing, revision reopen and independent IFC re-import passed on desktop and touch. 546 native and 61 JavaScript tests passed.","sha":"cb039c9ab953cdfc7e292a2e051d47826c65dfd2"},
