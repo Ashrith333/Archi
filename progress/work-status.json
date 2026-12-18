@@ -1,14 +1,14 @@
 {
-  "updatedAt": "2026-12-18T18:29:42.252Z",
+  "updatedAt": "2026-12-18T19:34:47.107Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
       "status": "shipped",
-      "updatedAt": "2026-12-18T18:29:42.252Z",
-      "task": "Experimental hosted doorway STEP review for measured L plans.",
-      "scope": "Experimental loopback API and a separate partial native STEP for one selected partition and explicitly supplied vertical dimensions. No browser controls, IFC, or project revision.",
-      "evidence": "Independent readback verified a 950 mm opening and unchanged parent solids on two orientations. A competing junction and notch contact were refused. 547 native and 61 JavaScript tests passed.",
-      "next": "Build browser review and keep unmodeled walls explicitly unresolved."
+      "updatedAt": "2026-12-18T19:34:47.107Z",
+      "task": "Browser review for one measured L-plan doorway released.",
+      "scope": "Experimental local browser, one selected partition and doorway in supported geometry-only DXF. A different export file, no project changes, no IFC, no whole-plan claim.",
+      "evidence": "Desktop and touch reopen three valid STEP solids, preserve shell and slab, refuse a stale project and identify unresolved geometry. 547 native and 61 JavaScript checks passed.",
+      "next": "Evaluate a read-only diagnostic for labelled DXF files that the strict geometry importer refuses."
     },
     {
       "title": "Image-to-editable BIM",
