@@ -1,14 +1,14 @@
 {
-  "updatedAt": "2026-12-18T15:36:32.800Z",
+  "updatedAt": "2026-12-18T16:31:09.445Z",
   "lanes": [
     {
       "title": "Image-to-editable BIM",
       "status": "shipped",
-      "updatedAt": "2026-12-18T15:36:32.800Z",
-      "task": "Selected-region PNG review released.",
-      "scope": "A manually selected region of a bounded PNG, one supported partition, exact binary pixels inside the crop and manually verified physical dimensions. No automatic crop or scan cleanup.",
-      "evidence": "Two annotated fixtures passed with the original image; desktop and touch passed create, edit, reopen and independent IFC re-import. 543 native and 61 JavaScript tests passed.",
-      "next": "Add two-click/tap region selection on the source image. Existing exact numeric fields and measurement rules stay in place."
+      "updatedAt": "2026-12-18T16:31:09.445Z",
+      "task": "Visual crop selection for supported PNG plans released.",
+      "scope": "Bounded PNG with a clean rectangular single-partition region. No guessed geometry, scale, or automatic cropping.",
+      "evidence": "Mouse and touch verified against the original source, including stale selection refusal, changed calibration, saved edits and independent IFC re-import. 543 native and 61 JavaScript checks passed.",
+      "next": "Extend the same crop review to supported two-partition drawings."
     },
     {
       "title": "Multi-storey drawing intake",
