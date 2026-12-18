@@ -2194,6 +2194,12 @@ class Handler(BaseHTTPRequestHandler):
         if method=="GET" and u.path=="/ifc-inspection.js":
             self.send_bytes((APP/"static"/"ifc-inspection.js").read_bytes(),"text/javascript; charset=utf-8")
             return
+        if method=="GET" and u.path=="/ifc-stair-side-review.js":
+            self.send_bytes((APP/"static"/"ifc-stair-side-review.js").read_bytes(),"text/javascript; charset=utf-8")
+            return
+        if method=="POST" and u.path=="/api/ifc-stair-side-review":
+            from ifc_inspection import serve_stair_review
+            return serve_stair_review(self,u)
         if method=="POST" and u.path=="/api/ifc-inspection":
             from ifc_inspection import serve
             return serve(self,u)

@@ -18,7 +18,7 @@ proves matching bytes, not sender or model provenance.
 Both stair rail coverage and balcony guard coverage remain unresolved. An
 unmodelled guard may still exist, and a modelled object does not establish any
 height, edge continuity, installation, access or compliance. This tool is
-not a model validator, building approval, or an upload endpoint.
+not a model validator or building approval.
 
 ## Optional expected-side review for explicitly selected stair flights
 
@@ -51,3 +51,10 @@ assemblies and indirectly linked objects need separate inspection.
 The optional report fingerprints the exact side review file as well as the
 IFC and never establishes physical coverage, a missing installed handrail,
 or regulatory requirements. Only explicitly listed flights are considered.
+
+In the local editor, select the exact IFC under **Upload a drawing** and open
+**Review stair handrail records**. Choose the same review JSON as for the CLI,
+then select **Check stair sides**. The check compares the two exact file hashes,
+shows reviewer expectations separately from model records, and only sends the
+files to the editor running on this computer. It does not save or build a project.
+Use files no larger than 8 MiB for IFC and 16 KiB for JSON.

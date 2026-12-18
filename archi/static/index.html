@@ -11,6 +11,7 @@
   <script src="/a101-redline.js" defer></script>
   <script src="/ui.js" defer></script>
   <script src="/ifc-inspection.js" defer></script>
+  <script src="/ifc-stair-side-review.js" defer></script>
 </head>
 <body data-stage="start">
 <header class="appbar">
@@ -74,6 +75,15 @@
             <p id="inspect-ifc-doorway-note" class="subtle"></p>
           </section>
         </section>
+        <details id="inspect-ifc-stair" class="entry-clarification" hidden>
+          <summary>Review stair handrail records</summary>
+          <p class="subtle">Choose a reviewer-prepared JSON bound to this exact IFC4 file. Left and right are declared facing up the flight, not inferred from geometry. No model or project is saved.</p>
+          <label for="inspect-ifc-stair-file">Stair-side review JSON</label>
+          <input type="file" id="inspect-ifc-stair-file" accept=".json,application/json">
+          <button type="button" id="inspect-ifc-stair-button" disabled>Check stair sides</button>
+          <p id="inspect-ifc-stair-status" role="status" aria-live="polite"></p>
+          <ul id="inspect-ifc-stair-rows"></ul>
+        </details>
         <button id="inspect-dxf-button" type="button" hidden>Inspect DXF</button>
         <section id="inspect-dxf-panel" class="entry-clarification" aria-labelledby="inspect-dxf-heading" hidden>
           <strong id="inspect-dxf-heading">DXF linework only</strong>

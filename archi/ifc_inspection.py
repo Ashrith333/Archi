@@ -79,3 +79,37 @@ def serve(handler,url):
     finally:
         _LIMIT.release()
     handler.json(reply)
+
+
+def serve_stair_review(handler, url):
+    from ifc_railing_evidence import ReceiptError, inspect_bytes
+    from ifc_stair_side_review import MAX_BYTES
+    h = handler.headers
+    origin = h.get("Origin")
+    hosts = {f"127.0.0.1:{handler.server.server_port}", f"localhost:{handler.server.server_port}"}
+    if (handler.server.server_address[0] != "127.0.0.1" or len(h.get_all("Host", [])) != 1
+            or h.get("Host") not in hosts or len(h.get_all("Origin", [])) > 1
+            or (origin is not None and origin != f"http://{h['Host']}")):
+        handler.json({"error": "Use the same local editor origin."}, 403)
+        return
+    if (url.query or url.fragment or "Transfer-Encoding" in h or "Content-Encoding" in h
+            or len(h.get_all("Content-Type", [])) != 1 or len(h.get_all("Content-Length", [])) != 1
+            or h["Content-Type"] != "application/vnd.archi.stair-review"):
+        raise InputError("Send a bounded IFC4 and stair review pair, with no options.")
+    data = handler.body(4 + MAX_BYTES + intake.MAX_FILE_BYTES)
+    if len(data) < 6 or len(data) != int(h["Content-Length"]):
+        raise InputError("The IFC and stair review pair is incomplete.")
+    review_length = int.from_bytes(data[:4], "big")
+    if not 1 <= review_length <= MAX_BYTES or not 1 <= len(data) - 4 - review_length <= intake.MAX_FILE_BYTES:
+        raise InputError("Choose one IFC up to 8 MiB and review JSON up to 16 KiB.")
+    if not _LIMIT.acquire(blocking=False):
+        handler.json({"error": "Another IFC check is running. Try again after it finishes."}, 409)
+        return
+    try:
+        report = inspect_bytes(data[4 + review_length:], stair_side_review=data[4:4 + review_length])
+    except ReceiptError as error:
+        raise InputError(str(error)) from None
+    finally:
+        _LIMIT.release()
+    handler.json({"kind": "ifc_stair_side_review", "committed": False, "sha256": report["sha256"],
+                  "review": report["stair_side_review"]})

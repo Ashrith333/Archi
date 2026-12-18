@@ -1,8 +1,8 @@
 """Read explicit IFC4 railing declarations without inferring physical coverage."""
 from hashlib import sha256
 
-from ifc_transfer_receipt import GUID, ReceiptError, _bytes, ifcopenshell
-from ifc_stair_side_review import compare
+from ifc_transfer_receipt import GUID, ReceiptError, _bytes, ifcopenshell, MAX_IFC_BYTES
+from ifc_stair_side_review import compare_bytes, _read
 
 _LIMIT = 256
 
@@ -15,11 +15,17 @@ def _identity(obj):
 
 
 def inspect(path, expected_sha256, stair_side_review=None):
+    return inspect_bytes(_bytes(path), expected_sha256, _read(stair_side_review) if stair_side_review is not None else None)
+
+
+def inspect_bytes(data, expected_sha256=None, stair_side_review=None):
+    if (not data or len(data) > MAX_IFC_BYTES or not data.startswith(b"ISO-10303-21;")
+            or not data.rstrip().endswith(b"END-ISO-10303-21;")):
+        raise ReceiptError("Expected complete plain ISO-10303-21 IFC within the size limit.")
     if ifcopenshell is None:
         raise ReceiptError("Install requirements-ifc.txt for this report.")
-    data = _bytes(path)
     actual = sha256(data).hexdigest()
-    if actual != expected_sha256:
+    if expected_sha256 is not None and actual != expected_sha256:
         raise ReceiptError("Input IFC does not match the recorded digest.")
     try:
         model = ifcopenshell.file.from_string(data.decode("utf-8-sig"))
@@ -66,5 +72,5 @@ def inspect(path, expected_sha256, stair_side_review=None):
     }
     if stair_side_review is not None:
         flights = {_identity(flight) for flight in model.by_type("IfcStairFlight")}
-        result["stair_side_review"] = compare(stair_side_review, actual, flights, rows)
+        result["stair_side_review"] = compare_bytes(stair_side_review, actual, flights, rows)
     return result

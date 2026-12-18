@@ -28,10 +28,14 @@ def _read(path):
             data = stream.read(MAX_BYTES + 1)
     except OSError as exc:
         raise ReceiptError("Could not read a regular stair-side review file.") from exc
+    return data
+
+
+def _decode(data):
     if not data or len(data) > MAX_BYTES:
         raise ReceiptError("Stair-side review is empty or exceeds 16 KiB.")
     try:
-        return data, json.loads(data.decode("utf-8"), object_pairs_hook=_unique)
+        return json.loads(data.decode("utf-8"), object_pairs_hook=_unique)
     except ReceiptError:
         raise
     except (ValueError, RecursionError) as exc:
@@ -45,7 +49,11 @@ def _guid(value):
 
 
 def compare(path, actual_ifc_digest, flight_ids, rails):
-    raw, review = _read(path)
+    return compare_bytes(_read(path), actual_ifc_digest, flight_ids, rails)
+
+
+def compare_bytes(raw, actual_ifc_digest, flight_ids, rails):
+    review = _decode(raw)
     if (not isinstance(review, dict) or set(review) != {"ifc_sha256", "flights"}
             or review["ifc_sha256"] != actual_ifc_digest or not isinstance(review["flights"], list)
             or not 1 <= len(review["flights"]) <= MAX_FLIGHTS):
