@@ -2330,7 +2330,108 @@ const rasterBimFields={
 };
 let rasterBimEpoch=0,rasterBimPending=false,rasterBimInput=null,rasterBimReviewed=null;
 const rasterBimCropFields=["left","top","right","bottom"].map(x=>"raster-bim-crop-"+x);
+// The file stays local until Inspect; the server remains authoritative.
+let cropSource=null,cropCorner=null,cropPreviewEpoch=0;
+const cropHelp=text=>{$("raster-bim-crop-help").textContent=text;};
+function clearCropPreview(){
+  cropPreviewEpoch++;
+  if(cropSource)cropSource.bitmap.close();
+  cropSource=cropCorner=null;
+  const c=$("raster-bim-crop-source");
+  c.hidden=true;c.width=c.height=1;
+  cropHelp("");
+}
+function cropPngSize(buffer){
+  const view=new DataView(buffer);
+  const bad=()=>{throw Error("Choose a simple supported PNG up to 1 MiB for this preview.");};
+  if(view.byteLength<45||view.byteLength>1048576||view.getUint32(0)!==0x89504e47||
+     view.getUint32(4)!==0x0d0a1a0a||view.getUint32(8)!==13||view.getUint32(12)!==0x49484452)bad();
+  const w=view.getUint32(16),h=view.getUint32(20),mode=view.getUint16(24);
+  if(w<30||h<30||w>1200||h>1200||w*h>900000||![0x0100,0x0800,0x0802].includes(mode)||
+     view.getUint16(26)!==0||view.getUint8(28)!==0)bad();
+  let offset=33,foundData=false;
+  for(let count=1;count<256&&offset+12<=view.byteLength;count++){
+    const n=view.getUint32(offset),tag=view.getUint32(offset+4);
+    offset+=n+12;
+    if(offset>view.byteLength)break;
+    if(tag===0x49454e44&&n===0&&foundData&&offset===view.byteLength)return [w,h];
+    if(tag!==0x49444154)break;
+    foundData=true;
+  }
+  bad();
+}
+function drawCropSource(){
+  if(!cropSource)return;
+  const {bitmap}=cropSource,c=$("raster-bim-crop-source"),ctx=c.getContext("2d");
+  ctx.drawImage(bitmap,0,0);
+  ctx.strokeStyle="#4533ac";ctx.lineWidth=Math.max(2,bitmap.width/250);
+  if(cropCorner){
+    const [x,y]=cropCorner,r=ctx.lineWidth*2;
+    ctx.beginPath();ctx.moveTo(x-r,y);ctx.lineTo(x+r,y);ctx.moveTo(x,y-r);ctx.lineTo(x,y+r);ctx.stroke();
+    return;
+  }
+  try{
+    const bounds=rasterBimCropDraft(false).crop_px;
+    if(!bounds)return;
+    const [x,y,X,Y]=bounds;
+    if(X<=bitmap.width&&Y<=bitmap.height)ctx.strokeRect(x,y,X-x,Y-y);
+  }catch(_){/* Numeric entry can be incomplete. */}
+}
+function cropChanged(){
+  resetRasterBimFile();
+  rasterBimReadout("Selected region changed. Inspect again.");
+  drawCropSource();
+}
+$("raster-bim-crop-preview-button").addEventListener("click",async()=>{
+  if(rasterBimPending||(cropSource&&cropSource.file===rasterBimFile()))return;
+  clearCropPreview();
+  const file=rasterBimFile(),id=cropPreviewEpoch,live=()=>id===cropPreviewEpoch&&file===rasterBimFile()&&
+    $("raster-bim-profile").value==="single"&&$("raster-bim-panel").open&&$("raster-bim-crop-controls").open&&
+    !$("upload-form").hidden&&!$("source-section").hidden;
+  if($("raster-bim-profile").value!=="single"){cropHelp("Select the one-partition layout first.");return;}
+  if(!file||file.size<45||file.size>1048576){cropHelp("Choose one top-down PNG up to 1 MiB.");return;}
+  cropHelp("Reading a local preview…");
+  try{
+    const bytes=await file.arrayBuffer();
+    if(!live())return;
+    const [w,h]=cropPngSize(bytes);
+    const bitmap=await createImageBitmap(new Blob([bytes],{type:"image/png"}),{imageOrientation:"none"});
+    if(!live()){bitmap.close();return;}
+    if(bitmap.width!==w||bitmap.height!==h){bitmap.close();throw Error("The preview does not match the source image dimensions.");}
+    cropSource={file,bitmap};
+    const c=$("raster-bim-crop-source");c.width=w;c.height=h;c.hidden=false;
+    drawCropSource();
+    cropHelp("Select two opposite corners, or enter precise bounds below. Original: "+w+" × "+h+" pixels.");
+  }catch(error){if(live())cropHelp(error.message);}
+});
+$("raster-bim-crop-clear").addEventListener("click",()=>{
+  if(rasterBimPending)return;
+  cropCorner=null;
+  for(const id of rasterBimCropFields)$(id).value="";
+  cropChanged();cropHelp("Selection cleared. Inspect the whole image or choose two new corners.");
+});
+$("raster-bim-crop-source").addEventListener("click",event=>{
+  if(rasterBimPending||!cropSource||cropSource.file!==rasterBimFile()||$("raster-bim-profile").value!=="single")return;
+  const c=event.currentTarget,rect=c.getBoundingClientRect();
+  const u=(event.clientX-rect.left)/rect.width,v=(event.clientY-rect.top)/rect.height;
+  if(!Number.isFinite(u)||!Number.isFinite(v)||u<0||u>1||v<0||v>1)return;
+  const point=[Math.round(u*c.width),Math.round(v*c.height)];
+  if(!cropCorner){
+    cropCorner=point;
+    for(const id of rasterBimCropFields)$(id).value="";
+    cropChanged();cropHelp("First corner: "+point.join(", ")+". Select the opposite corner.");
+    return;
+  }
+  const [x,y]=cropCorner,[X,Y]=point,bounds=[Math.min(x,X),Math.min(y,Y),Math.max(x,X),Math.max(y,Y)];
+  if(bounds[2]-bounds[0]<30||bounds[3]-bounds[1]<30||(bounds[0]===0&&bounds[1]===0&&bounds[2]===c.width&&bounds[3]===c.height)){
+    cropHelp("Choose a region at least 30 × 30 pixels and smaller than the original. Select another opposite corner.");return;
+  }
+  cropCorner=null;
+  rasterBimCropFields.forEach((id,i)=>{$(id).value=String(bounds[i]);});
+  cropChanged();cropHelp("Selected region: "+bounds.join(", ")+". Check the bounds, then inspect.");
+});
 function rasterBimCropDraft(pair){
+  if(cropCorner)throw Error("Select the opposite corner or clear the selection before inspecting.");
   const fields=rasterBimCropFields.map(id=>$(id).value);
   if(fields.every(v=>v===""))return {};
   if(pair)throw Error("Clear the selected region to inspect two partitions.");
@@ -2470,14 +2571,15 @@ const rasterBimCurrent=(epoch,file)=>rasterBimEpoch===epoch&&rasterBimFile()===f
   $("raster-bim-panel").open&&!$("upload-form").hidden&&!$("source-section").hidden;
 $("raster-bim-file").addEventListener("change",()=>{
   for(const id of rasterBimCropFields)$(id).value="";
-  resetRasterBimFile();rasterBimReadout("");
+  clearCropPreview();resetRasterBimFile();rasterBimReadout("");
 });
-$("raster-bim-profile").addEventListener("change",()=>{resetRasterBimFile();rasterBimReadout("");});
+$("raster-bim-profile").addEventListener("change",()=>{clearCropPreview();resetRasterBimFile();rasterBimReadout("");});
 for(const id of rasterBimCropFields)
-  $(id).addEventListener("input",()=>{resetRasterBimFile();rasterBimReadout("Selected region changed. Inspect again.");});
+  $(id).addEventListener("input",()=>{cropCorner=null;cropChanged();});
 for(const id of [...Object.values(rasterBimFields),"raster-bim-confirm","raster-bim-second"])
   $(id).addEventListener("input",()=>{resetRasterBimReview();if(rasterBimInput)rasterBimReadout("Dimensions or confirmation changed. Review again before creating.");});
-$("raster-bim-panel").addEventListener("toggle",()=>{if(!$("raster-bim-panel").open){resetRasterBimFile();rasterBimReadout("");}});
+$("raster-bim-panel").addEventListener("toggle",()=>{if(!$("raster-bim-panel").open){clearCropPreview();resetRasterBimFile();rasterBimReadout("");}});
+$("raster-bim-crop-controls").addEventListener("toggle",()=>{if(!$("raster-bim-crop-controls").open&&!cropCorner)clearCropPreview();});
 $("raster-bim-inspect").addEventListener("click",()=>rasterBimWork(async()=>{
   resetRasterBimFile();
   const file=rasterBimFile(),epoch=rasterBimEpoch,live=()=>rasterBimCurrent(epoch,file);
@@ -2560,7 +2662,7 @@ $("raster-bim-create").addEventListener("click",()=>rasterBimWork(async()=>{
        saved.model?.partitions?.[0]?.doorway?.id!=="D01" || (entry.pair && saved.model?.partitions?.[1]?.doorway?.id!=="D02"))
       throw Error("The created revision could not be verified. Check Saved projects before trying again.");
     sourceTitle=entry.file.name.replace(/\.png$/i,"")||"Measured PNG plan";
-    resetRasterBimFile();
+    clearCropPreview();resetRasterBimFile();
     await load(saved);
   }finally{
     for(const field of fields)field.disabled=false;

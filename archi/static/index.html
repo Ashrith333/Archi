@@ -128,6 +128,10 @@
           <details id="raster-bim-crop-controls">
             <summary>Use a selected pixel region · one partition only</summary>
             <p class="subtle">Leave blank to inspect the entire image. Otherwise enter the original image's pixel bounds, measured from its top-left. Right and bottom are exclusive. Include the complete shell and a white margin on all sides. Dimensions and labels outside the region are not used.</p>
+            <button id="raster-bim-crop-preview-button" type="button">Preview original to select corners</button>
+            <button id="raster-bim-crop-clear" type="button">Clear selection</button>
+            <p id="raster-bim-crop-help" class="subtle" role="status" aria-live="polite"></p>
+            <canvas id="raster-bim-crop-source" hidden role="img" aria-label="Original PNG for selecting a region. Or use the four pixel bounds below." aria-describedby="raster-bim-crop-help"></canvas>
             <div class="raster-bim-calibration">
               <div><label for="raster-bim-crop-left">Left (px)</label><input id="raster-bim-crop-left" type="text" inputmode="numeric" maxlength="4"></div>
               <div><label for="raster-bim-crop-top">Top (px)</label><input id="raster-bim-crop-top" type="text" inputmode="numeric" maxlength="4"></div>

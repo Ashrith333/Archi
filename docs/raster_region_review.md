@@ -1,10 +1,13 @@
 # Review a selected pixel region in a PNG
 
 In **Build from a calibrated PNG**, select **One interior partition** and open
-**Use a selected pixel region**. Enter four integer bounds from the original
-image's top-left: left, top, right (exclusive), and bottom (exclusive). Include
+**Use a selected pixel region**. Choose **Preview original to select corners**
+to load a local, unmeasured preview before inspection. Click or tap opposite
+corners around the entire plan (in either order), then check the populated
+numeric fields. For exact edges or keyboard-only use, enter or edit the four
+integer bounds directly from the original image's top-left: left, top, right (exclusive), and bottom (exclusive). Include
 the complete wall frame and keep at least two white pixels around it on every
-side. All four fields blank uses the whole image as before.
+side. Clear a partial selection before inspecting the whole image. All four fields blank uses the whole image as before.
 
 This works only when the selected region itself is exact black wall pixels on a
 white background and contains a supported rectangular shell and two aligned

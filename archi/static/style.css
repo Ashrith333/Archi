@@ -391,3 +391,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #inspect-ifc-doorway-rows{padding-inline-start:1.25em}
 #inspect-ifc-doorway-rows li+li{margin-top:4px}
 #inspect-ifc-doorway-rows:empty,#inspect-ifc-doorway-note:empty{display:none}
+
+#raster-bim-crop-source:not([hidden]){display:block;width:100%;height:auto;background:white;outline:1px solid #a6acc1;cursor:crosshair;touch-action:manipulation}

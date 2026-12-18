@@ -48,8 +48,57 @@ def check(browser,width,out):
         inspect="/api/raster-bim/inspect"
         post("#raster-bim-inspect",inspect,422)
         act("#raster-bim-crop-controls > summary")
-        for side,bound in zip(("left","top","right","bottom"),CROP):
-            page.get_by_label(side.capitalize()+" (px)",exact=True).fill(str(bound))
+        source=page.locator("#raster-bim-crop-source")
+        form=page.locator("#raster-bim-file")
+        help_text=page.locator("#raster-bim-crop-help")
+        def png_file(name,data=img):
+            form.set_input_files({"name":name,"mimeType":"image/png","buffer":data})
+        # An unrelated/non-PNG file never displays a screenshot-like preview.
+        png_file("not-a-plan.png",b"JPEG"+b"x"*80)
+        act("#raster-bim-crop-preview-button")
+        expect(help_text).to_contain_text("Choose a simple supported PNG")
+        expect(source).to_be_hidden()
+        # Replacing the original during async decode must discard the old preview.
+        page.evaluate("""() => {
+          const decode=window.createImageBitmap;
+          window.createImageBitmap=(...args)=>new Promise((resolve,reject)=>{
+            window.releaseCropDecode=()=>decode(...args).then(resolve,reject);
+          });
+          window.restoreCropDecode=()=>{window.createImageBitmap=decode};
+        }""")
+        png_file("stale.png")
+        act("#raster-bim-crop-preview-button")
+        page.wait_for_function("() => typeof window.releaseCropDecode==='function'")
+        png_file("reviewed-region.png")
+        page.evaluate("""async () => {await window.releaseCropDecode();window.restoreCropDecode();
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));}""")
+        expect(source).to_be_hidden()
+        act("#raster-bim-crop-preview-button")
+        expect(source).to_be_visible()
+        expect(source).to_have_attribute("width","570")
+        assert not list(store.iterdir())
+        def point(x,y):
+            box=source.bounding_box()
+            raw=source.evaluate("c=>[c.width,c.height]")
+            position={"x":x*box["width"]/raw[0],"y":y*box["height"]/raw[1]}
+            source.tap(position=position) if touch else source.click(position=position)
+        def bounds():
+            return [page.get_by_label(side+" (px)",exact=True).input_value() for side in ("Left","Top","Right","Bottom")]
+        point(CROP[2],CROP[3]) # reverse order also works
+        expect(help_text).to_contain_text("First corner")
+        act("#raster-bim-inspect")
+        expect(page.locator("#raster-bim-status")).to_contain_text("Select the opposite corner")
+        point(CROP[2]-3,CROP[3]-3)
+        expect(help_text).to_contain_text("at least 30")
+        assert bounds()==["","","",""]
+        point(CROP[0],CROP[1])
+        expect(help_text).to_contain_text("Selected region:")
+        assert all(abs(int(b)-e)<=2 for b,e in zip(bounds(),CROP)),(bounds(),CROP)
+        # Pixel precision remains available to keyboard users on all screen sizes.
+        for side,bound in zip(("Left","Top","Right","Bottom"),CROP):
+            page.get_by_label(side+" (px)",exact=True).fill(str(bound))
+        source.scroll_into_view_if_needed()
+        page.screenshot(path=out/(str(width)+"-before-inspection-selection.png"))
         evidence=post("#raster-bim-inspect",inspect,200)
         assert not evidence["committed"] and evidence["source_sha256"]==sha256(img).hexdigest()
         assert evidence["reviewed_crop"]["crop_pixels_sha256"]==sha256(pixels).hexdigest()
@@ -68,11 +117,14 @@ def check(browser,width,out):
         page.locator("#raster-bim-depth").fill("7000")
         post("#raster-bim-review",review,200)
         expect(page.locator("#raster-bim-dimensions")).to_contain_text("both axes 25 mm per pixel")
-        page.get_by_label("Left (px)",exact=True).fill(str(CROP[0]-1))
+        point(CROP[0]-1,CROP[1])
+        expect(help_text).to_contain_text("First corner")
         expect(page.locator("#raster-bim-evidence")).to_be_hidden()
         expect(page.locator("#raster-bim-create")).to_be_disabled()
         assert not list(store.iterdir())
-        page.get_by_label("Left (px)",exact=True).fill(str(CROP[0]))
+        point(CROP[2],CROP[3])
+        for side,bound in zip(("Left","Top","Right","Bottom"),CROP):
+            page.get_by_label(side+" (px)",exact=True).fill(str(bound))
         post("#raster-bim-inspect",inspect,200)
         act("#raster-bim-confirm")
         post("#raster-bim-review",review,200)
@@ -106,7 +158,7 @@ def check(browser,width,out):
         assert three["id"]!=one["id"] and three["model"]["partitions"]==two["model"]["partitions"]
         assert not errors and not cross,(errors,cross)
         (out/(str(width)+"-edited.ifc")).write_bytes(r2_ifc)
-        print(f"PASS {width} {'touch' if touch else 'mouse'}: original source overlay, recalibration, revisions, IFC export/reimport",flush=True)
+        print(f"PASS {width} {'touch' if touch else 'mouse'}: pointer crop, async stale refusal, recalibration, revisions, IFC export/reimport",flush=True)
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
