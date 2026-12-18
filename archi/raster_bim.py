@@ -56,16 +56,16 @@ def parse_png(encoded):
             or raw[8:12]!=b"\0\0\0\x0d" or raw[-12:-8]!=b"\0\0\0\0"):
         deny("The PNG structure is incomplete or unsupported.")
     w,h,d,c,a,b,i=struct.unpack(">IIBBBBB",raw[16:29])
-    if not 30<=w<=1200 or not 30<=h<=1200 or w*h>900000 or (d,c,a,b,i) not in ((8,0,0,0,0),(8,2,0,0,0)):
-        deny("Use a bounded unrotated 8-bit grayscale or RGB PNG, without interlace.")
+    if not 30<=w<=1200 or not 30<=h<=1200 or w*h>900000 or (d,c,a,b,i) not in ((1,0,0,0,0),(8,0,0,0,0),(8,2,0,0,0)):
+        deny("Use a bounded unrotated 1-bit or 8-bit grayscale or 8-bit RGB PNG, without interlace.")
     try:
         from PIL import Image
         with Image.open(BytesIO(raw),formats=["PNG"]) as image:
-            if image.size!=(w,h) or image.mode not in ("L","RGB"):
+            if image.size!=(w,h) or image.mode != {(1,0):"1",(8,0):"L",(8,2):"RGB"}[(d,c)]:
                 raise ValueError
             image.verify()
         with Image.open(BytesIO(raw),formats=["PNG"]) as image:
-            p=image.tobytes()
+            p=(image.convert("L") if image.mode=="1" else image).tobytes()
             if image.mode=="RGB":
                 red=p[::3]
                 if red!=p[1::3] or red!=p[2::3]:

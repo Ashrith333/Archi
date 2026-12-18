@@ -12,7 +12,7 @@ def inspect_four(encoded):
     # learns how to normalize subtly shaded source pixels.
     with Image.open(BytesIO(raw),formats=["PNG"]) as source:
         colors=source.getcolors(maxcolors=2)
-        binary={0,255} if source.mode=="L" else {(0,0,0),(255,255,255)}
+        binary={0,255} if source.mode in ("1","L") else {(0,0,0),(255,255,255)}
         if colors is None or {color for _,color in colors}!=binary:
             deny("Two-partition review requires an exact black-and-white PNG.")
 
