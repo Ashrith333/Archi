@@ -1,14 +1,14 @@
 {
-  "updatedAt": "2026-12-18T20:35:12.699Z",
+  "updatedAt": "2026-12-18T21:28:54.841Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
-      "status": "shipped",
-      "updatedAt": "2026-12-18T20:35:12.699Z",
-      "task": "Read-only annotation check released for refused L-plan DXF files.",
-      "scope": "One explicitly named, visible model-space layer containing plain text. No geometry, saved project, modified file or authority to model.",
-      "evidence": "Fingerprints distinguish changes to the original and its label inventory. Model intake still refuses the annotated source. Desktop, touch, 548 native and 61 JavaScript checks passed.",
-      "next": "Test whether a separately exported geometry-only DXF preserves original linework without permitting modeling automatically."
+      "status": "testing",
+      "updatedAt": "2026-12-18T21:28:54.841Z",
+      "task": "DXF re-export held after independent verification",
+      "scope": "Local read-only source comparison. Published text-layer diagnostic stays available; no new model or export support.",
+      "evidence": "Focused comparison passed on one supported re-export, but independent regression refused that path. No new release.",
+      "next": "Reproduce writer metadata variation with a delayed re-export, then verify that altered units and linework still fail."
     },
     {
       "title": "Image-to-editable BIM",
