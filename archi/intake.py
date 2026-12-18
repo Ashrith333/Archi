@@ -272,10 +272,25 @@ class Evidence:
 
 ORIGIN = r"(?:outside\s+|exterior\s+|outer\s+)?(?:south\s*west|sw)\s+corner"
 SCOPE_NEG = re.compile(r"\b(?:multi[- ]?storey|multistory|multilevel|second storey|third storey|first[- ]floor plan|second[- ]floor|upper[- ]floor|lower[- ]ground|floor 2 plan|level\s*(?:2|02|3|03)\s+plan|(?:two|three|[2-9])[- ](?:storeys?|story|stories|floors?|levels?)|mezzanine|basement|interior (?:walls?|partition[s]?|doors?)|internal (?:walls?|partitions?)|partition walls?|non[- ]rectangular|not rectangular|l[- ]shaped|u[- ]shaped|stepped footprint|curved (?:wall|envelope)|irregular footprint|varying wall (?:width|thickness|height))\b",re.I)
+# Bare captions or explicitly identified sheet titles, not incidental prose.
+_HIGHER_FLOOR = r"(?:first|second|third|fourth|fifth|[1-9][0-9]?(?:st|nd|rd|th))[- ]floor"
+HIGHER_FLOOR_CAPTION = re.compile(
+    rf"^(?:{SHEET_ID}(?:\s*[:|\-]\s*|\s+))?"
+    rf"(?:{_HIGHER_FLOOR}(?:\s+plan)?|section\s+through\s+{_HIGHER_FLOOR}"
+    r"|level\s*(?:0?[2-9]|[1-9][0-9])\s+plan|typical[- ](?:upper[- ])?floors?(?:\s+plan)?"
+    r"|ground(?:[- ]floor)?\s*\+\s*first(?:[- ]floor)?\s*\+\s*"
+    r"(?:(?:[1-9][0-9]?|one|two|three|four|five)\s+)?typical[- ](?:upper[- ])?floors?)"
+    r"\s*[:.]?$", re.I,
+)
 NEGATED = re.compile(r"(?:\bno\b|\bomit\b|\bexclude\b|\bwithout\b|\bdo not\b|\bnot included\b)\s*(?:[^.;,:]{0,35})$",re.I)
 
 
 def evidence_guard(e,line):
+    if HIGHER_FLOOR_CAPTION.fullmatch(line):
+        raise InputError(
+            "Unsupported drawing scope: this PDF has a higher-floor drawing caption. "
+            "Build model accepts a single ground-floor envelope; no project was created."
+        )
     for hit in SCOPE_NEG.finditer(line):
         if not NEGATED.search(line[:hit.start()]) and not re.match(r"\s+(?:not shown|not applicable|excluded|omitted|not in scope)\b",line[hit.end():],re.I):
             raise InputError(f"Unsupported drawing scope: {hit[0]}. Archi currently accepts one rectangular envelope with no interior partition geometry.")
