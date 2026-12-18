@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-18T11:31:55.882Z",
+  "updatedAt": "2026-12-18T12:31:30.104Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -12,12 +12,12 @@
     },
     {
       "title": "Architectural completeness",
-      "status": "testing",
-      "updatedAt": "2026-12-18T04:34:10.869Z",
-      "task": "Check level continuity across synthetic Rhino landings.",
-      "scope": "Generated axis-aligned Rhino 7 solids only; no walkability or compliance claim.",
-      "evidence": "Eleven controlled readbacks distinguished a flush joint, an uncovered strip and a level change.",
-      "next": "Validate geometry beyond synthetic boxes before integrating."
+      "status": "shipped",
+      "updatedAt": "2026-12-18T12:31:30.104Z",
+      "task": "Released read-only Rhino 7 face inventory and selected section review.",
+      "scope": "Supported native planar closed-solid faces with integer millimetre corners. No automatic route, safety or structural conclusion.",
+      "evidence": "Rotated and sloping plates, an independently verified 25 mm step, stale file and unsupported geometry refusals. 535 native and 61 JavaScript tests passed.",
+      "next": "Challenge the supported profile with practical coordinates and geometry before broadening any claim."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
