@@ -23,6 +23,8 @@ from measured_l_v2_derived_plan import export_derived_plan
 from measured_l_interior_candidate import build, LAYER
 from measured_l_v2_store import Archive, bundle, unpack, hash_bytes
 import measured_u_v2_routes as patio
+import measured_l_hosted_review as hosted
+from dxf_shell_review import MAX_BODY as DXF_MAX_BODY
 from revision_diff import compare_revisions
 from revision_section import compare_sections
 from store_lease import writable_store
@@ -296,6 +298,61 @@ class V2Handler(MeasuredHandler):
                           "normal_axis":changed["normal_axis"],"volume_units":"mm3",
                           "added_volume_mm3":changed["added_mm3"],"removed_volume_mm3":changed["removed_mm3"]})
 
+    def hosted_partial(self,pid,action):
+        """Source-bound review and one-use native download, without archive writes."""
+        self.guard_post()
+        body=self.get_json(unique_keys=True,limit=DXF_MAX_BODY)
+        fields={"revision","dxf_base64"}
+        if action!="inspect":
+            fields|={"piece_indices","height_mm","door_height_mm"}
+        if action=="step":
+            fields.add("ticket")
+        if body.keys()!=fields or type(body["revision"]) is not int or body["revision"]!=1:
+            raise InputError("Supply only the exact reviewed DXF and the supported revision-1 selection fields.")
+        with self.server.l_lock:
+            base,original,assets,parent=self.read_r1(pid)
+            if self.latest(pid)!=1:
+                return self.json({"error":"This partial review is only available at the sealed R1 head."},409)
+            if action=="inspect":
+                options,witness=hosted.candidates(body["dxf_base64"],base)
+                return self.json({"kind":"measured-l-hosted-evidence","committed":False,
+                                  "revision":1,"source_sha256":witness["source_sha256"],
+                                  "rectangles":list(options.values())})
+            try:
+                current=reopen_verified_step(assets["step"],original,1)
+                shapes,evidence=hosted.preview(body,base,current)
+            except (Refusal,RuntimeError) as e:
+                raise InputError("The native partial review could not be verified.") from e
+            now=time.monotonic()
+            leases=self.server.l_hosted_reviews
+            for key,until in list(leases.items()):
+                if until<=now:
+                    del leases[key]
+            if action=="review":
+                if len(leases)>=128:
+                    raise InputError("Too many outstanding hosted-partition reviews.")
+                nonce=secrets.token_hex(16)
+                leases[pid,nonce]=now+LEASE
+                return self.json({"kind":"measured-l-hosted-review","committed":False,"revision":1,
+                                  "evidence":evidence,"mesh":mesh_data(shapes),
+                                  "ticket":{"nonce":nonce,"signature":self.review_token(pid,nonce,parent,evidence)}})
+            ticket=body["ticket"]
+            if not isinstance(ticket,dict) or ticket.keys()!={"nonce","signature"}:
+                raise InputError("Supply the latest exact hosted-partition review ticket.")
+            nonce,signature=ticket["nonce"],ticket["signature"]
+            if (not isinstance(nonce,str) or not PID.fullmatch(nonce) or
+                    not isinstance(signature,str) or not SIGNATURE.fullmatch(signature) or
+                    (pid,nonce) not in leases or not hmac.compare_digest(signature,self.review_token(pid,nonce,parent,evidence))):
+                raise InputError("The hosted-partition review changed or expired.")
+            try:
+                native=sealed_step(shapes,1)
+            except (Refusal,RuntimeError) as e:
+                raise InputError("The partial STEP did not pass native readback.") from e
+            del leases[pid,nonce]
+            return self.send_bytes(native,"application/step",headers={
+                "Content-Disposition":'attachment; filename="measured-l-partial-hosted-preview.step"',
+                "Cache-Control":"no-store"})
+
     def dispatch(self,method):
         if self.headers.get("Host")!=f"127.0.0.1:{self.server.server_port}":
             return self.json({"error":"Use this exact 127.0.0.1 loopback address."},403)
@@ -321,6 +378,8 @@ class V2Handler(MeasuredHandler):
             # legacy static routes or old store are reachable from this app.
             self.path=PREFIX+path
             return super().dispatch(method)
+        if method=="POST" and (m:=re.fullmatch(r"/p/([0-9a-f]{32})/hosted-partial/(inspect|review|step)",path)):
+            return self.hosted_partial(*m.groups())
         if method=="POST" and (m:=re.fullmatch(r"/p/([0-9a-f]{32})/interior/compare-options",path)):
             return self.compare_move_options(m.group(1))
         if method=="POST" and (m:=re.fullmatch(r"/p/([0-9a-f]{32})/interior/(propose|apply|cancel)",path)):
@@ -377,6 +436,7 @@ def main():
                     server.l_signing_key=secrets.token_bytes(32)
                     server.l_reviews={}
                     server.l_edit_reviews={}
+                    server.l_hosted_reviews={}
                     server.l_u_reviews={}
                     server.l_u_partition_reviews={}
                     server.l_lock=threading.Lock()
