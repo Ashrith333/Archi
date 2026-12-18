@@ -45,7 +45,6 @@
         <button type="button" id="mode-snapshot" aria-pressed="false" aria-controls="snapshot-tools">Open an Archi copy</button>
         <button type="button" id="mode-authoring" aria-pressed="false" aria-controls="snapshot-tools" hidden>Build from tagged courtyard DXF</button>
       </nav>
-      <p class="subtle"><a href="/review-marked-stack">Review a marked five-level drawing</a> · read only</p>
       <form id="upload-form">
         <label for="pdf-file">Drawing file</label>
         <p class="subtle source-form-note">Build from dimensioned PDF, Archi Envelope DXF, or supported IFC4. Inspect supported DXF linework without building.</p>
@@ -57,6 +56,10 @@
           <select id="door-width-source" name="door_width_source"><option value="">Choose drawing authority</option><option value="A101">A101 plan width</option><option value="A201">A201 schedule width</option></select>
         </div>
         <button class="primary" id="upload-button" type="submit">Build model</button>
+        <div class="subtle">
+          <p id="higher-floor-review-hint" hidden>If you have an explicitly marked five-level PDF and its matching JSON manifest, review the evidence below. This does not build a building model. Choose both files again on the review page.</p>
+          <p><a href="/review-marked-stack">Review a marked five-level drawing</a> · read only</p>
+        </div>
         <button id="inspect-ifc-button" type="button" hidden>Check IFC compatibility</button>
         <section id="inspect-ifc-panel" class="entry-clarification" aria-labelledby="inspect-ifc-title" hidden>
           <strong id="inspect-ifc-title">IFC check · read only</strong>

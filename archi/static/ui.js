@@ -482,7 +482,7 @@ const sourceSection=$("source-section"), historyPanel=$("history-panel");
 const workspace=$("geometry").closest("main"), inspector=$("inspector-title").closest("aside");
 function showStartMode(mode){
   if(mode!=="brief")resetBriefIntake();
-  if(mode!=="upload"){clearPdfWidthReview();clearDxfInspection();}
+  if(mode!=="upload"){clearPdfWidthReview();clearDxfInspection();$("higher-floor-review-hint").hidden=true;}
   const brief=mode==="brief";
   const authoring=mode==="authoring", snapshot=mode==="snapshot"||authoring;
   if(!snapshot||mode!==separateSourceMode){clearSnapshotReview();$("snapshot-file").value="";}
@@ -2056,6 +2056,7 @@ function action(form,message,fn){
     const source=form==="upload-form"?$("pdf-file").files[0]:null;
     if(form==="upload-form"){
       if(pdfWidthReview)return;
+      $("higher-floor-review-hint").hidden=true;
       clearPdfWidthReview();
       clearDxfInspection();
     }
@@ -2063,7 +2064,10 @@ function action(form,message,fn){
     try{await load(await fn(payload)); if(form==="upload-form") resetResolution();}
     catch(e){
       status(e.message,true);
-      if(form==="upload-form"&&e.message.includes("Choose A101 or A201")) $("conflict-resolution").hidden=false;
+      if(form==="upload-form"&&source?.name?.toLowerCase().endsWith(".pdf")&&source===$("pdf-file").files[0]&&
+        !$("upload-form").hidden&&!sourceSection.hidden&&e.message.startsWith("Unsupported drawing scope: this PDF has a higher-floor drawing caption.")){
+        $("higher-floor-review-hint").hidden=false;
+      }else if(form==="upload-form"&&e.message.includes("Choose A101 or A201")) $("conflict-resolution").hidden=false;
       else if(source?.name?.toLowerCase().endsWith(".pdf")&&source===$("pdf-file").files[0]&&
         !$("upload-form").hidden&&!sourceSection.hidden&&/^Dimension conflict: [DW][0-9]{1,4} clear width:/.test(e.message)){
         $("conflict-resolution").hidden=true;
@@ -2074,6 +2078,7 @@ function action(form,message,fn){
   });
 }
 function resetResolution(){
+  $("higher-floor-review-hint").hidden=true;
   $("conflict-resolution").hidden=true;
   $("door-width-source").value="";
   clearPdfWidthReview();
