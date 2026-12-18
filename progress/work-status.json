@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-18T02:31:20.354Z",
+  "updatedAt": "2026-12-18T03:27:14.782Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -30,12 +30,12 @@
     },
     {
       "title": "Model views and sheets",
-      "status": "testing",
-      "updatedAt": "2026-12-18T02:31:20.354Z",
-      "task": "Add direct searchable shortcuts for supported ground plans and rectangular sections.",
-      "scope": "Existing model revisions and drawings only. A302 requires the orthogonal set.",
-      "evidence": "Desktop and touch opened the correct revision and vector PDF. Existing courtyard and elevation shortcuts passed; exact regression is running.",
-      "next": "Verify the full frozen candidate before release."
+      "status": "shipped",
+      "updatedAt": "2026-12-18T03:27:14.782Z",
+      "task": "Open supported ground plans and rectangular sections straight from searchable Contents.",
+      "scope": "Existing revision-specific drawings only. A302 requires the orthogonal set; no new renderer.",
+      "evidence": "Desktop/touch, archived vector PDFs, stale catalog and no-write controls passed. 510 native and 61 JavaScript tests passed.",
+      "next": "Expand supported drawing intake and view coverage without assuming school dimensions."
     },
     {
       "title": "Five-level vector intake pilot",
