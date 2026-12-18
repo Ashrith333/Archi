@@ -1,10 +1,12 @@
 # Review one hosted partition in a sealed Measured L
 
-This is an **API-only, localhost, partial export** in the opt-in Measured L v2 experiment. It does not replace the regular editor or its archive. It is not a full-plan, room or accessibility review, an IFC or PDF exporter, or a construction model.
+This is an **localhost partial export** in the opt-in Measured L v2 experiment. It does not replace the regular editor or its archive. It is not a full-plan, room or accessibility review, an IFC or PDF exporter, or a construction model.
 
 Start `python archi/measured_l_v2_app.py --data /absolute/private/new-l-v2-store` on a local computer. Review and seal a supported L shell from a geometry-only DXF by following [Measured L v2](measured-l-v2-experimental.md). Use the same original bytes for each request. The selected DXF must preserve the two supported shell faces, all visible source rectangles and declared units; the usual parser still rejects annotated text, unsupported entities and hidden layers. This workflow never strips marks from a source. It does not accept an alternate geometry-only file in place of the one sealed at R1.
 
-Under the exact printed loopback origin, POST JSON to `/measured-l-v2/p/PROJECT_ID/hosted-partial/`:
+In the sealed revision 1 workspace, open **Review a doorway in one source wall**. Select the same original DXF and inspect its source rectangles. Choose two piece IDs using the displayed layers and whole-mm coordinate bounds. Enter independently known heights. Review the marked drawing, dimensions and unresolved IDs, then explicitly approve and download the partial STEP. Changing the source or measurements clears approval. This option is not shown for archived revisions or projects created without the reviewed DXF.
+
+For API clients, on the exact printed loopback origin, POST JSON to `/measured-l-v2/p/PROJECT_ID/hosted-partial/`:
 
 1. `inspect`: send `{"revision":1,"dxf_base64":"<original DXF bytes>"}`. The response lists source rectangle indices, layer names, and exact whole-mm bounds. This does not classify any rectangle as a wall.
 2. `review`: send the same fields plus `piece_indices` (two distinct source indices ascending), `height_mm` and `door_height_mm` (explicit positive whole millimetres). Select two exact same-layer rectangles of uniform thickness, aligned on one axis, with a single gap and endpoints lying fully and flush on opposing inset faces. The service refuses near misses, overshoots, corners, non-end contacts, duplicate or unclassified linework, and other source rectangles touching or crossing the selected span or void. It returns the native preview mesh, exact dimensions and origin, a list of unresolved rectangle IDs, and a review ticket.

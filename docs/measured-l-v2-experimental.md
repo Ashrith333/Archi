@@ -134,6 +134,6 @@ artifacts keep their original bytes.
 
 ### Review a single partial hosted STEP
 
-The [hosted-partition review API](measured-l-hosted-partial-review.md) is a
+The [hosted-partition review](measured-l-hosted-partial-review.md) is a
 separate read-only workflow for one explicitly selected DXF wall pair. It
 leaves the sealed revision history and browser edit controls unchanged.

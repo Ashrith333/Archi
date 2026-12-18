@@ -89,6 +89,39 @@
 </div>
 </details>
 </div>
+<details id="hosted-partial" hidden>
+<summary>Review a doorway in one source wall</summary>
+<p>Partial STEP only. Use the original geometry-only DXF that sealed R1. This never saves a revision or fills in unreviewed walls.</p>
+<label>Exact original DXF<input id="hosted-file" type="file" accept=".dxf"></label>
+<button id="hosted-inspect" type="button">Inspect source rectangles</button>
+<p id="hosted-status" role="status"></p>
+<fieldset id="hosted-picks" hidden>
+<legend>Choose two pieces on opposite sides of the gap</legend>
+<label>First source piece <select id="hosted-first"></select></label>
+<label>Second source piece <select id="hosted-second"></select></label>
+<div class="sizes">
+<label>Confirmed wall height (mm)<input id="hosted-height" type="number" min="1800" max="6500" step="1"></label>
+<label>Confirmed doorway height (mm)<input id="hosted-door-height" type="number" min="1200" max="6499" step="1"></label>
+</div>
+<p>Enter independently known vertical dimensions. The drawing does not provide heights.</p>
+<button id="hosted-review" type="button">Review selected wall and gap</button>
+</fieldset>
+<section id="hosted-result" hidden aria-labelledby="hosted-result-title">
+<h3 id="hosted-result-title">Partial STEP review · Not saved</h3>
+<p id="hosted-summary"></p>
+<svg id="hosted-plan" class="plan-svg" role="img" aria-labelledby="hosted-plan-title" preserveAspectRatio="xMidYMid meet">
+<title id="hosted-plan-title">Top view of the selected wall pieces and doorway gap</title>
+<path id="hosted-shell" fill="#cce0f7" stroke="#174e93" vector-effect="non-scaling-stroke" fill-rule="evenodd"></path>
+<rect id="hosted-gap" fill="#d2e7e9" stroke="#15616b" vector-effect="non-scaling-stroke"></rect>
+<g id="hosted-pieces" fill="#b67230" stroke="#713e09"></g>
+</svg>
+<p>Brown: the two selected pieces. Teal: the reviewed opening between them.</p>
+<p id="hosted-unresolved"></p>
+<p>Only the sealed shell, slab and selected wall with its opening are included. No IFC or construction claim.</p>
+<label><input id="hosted-approve" type="checkbox"> I reviewed these pieces and heights and want this partial STEP.</label>
+<button id="hosted-download" type="button">Download partial STEP</button>
+</section>
+</details>
 <form id="partition-form" hidden>
 <h3>One freestanding interior partition</h3>
 <p>Use local whole millimetres. X grows right, Y upward. Keep the partition clear of both the walls and the notch.</p>
@@ -159,6 +192,6 @@
 <button type="button" id="partition-save">Save partition</button>
 <button type="button" id="partition-cancel">Cancel partition preview</button>
 </div>
-<p>Concept geometry only. No doorways, room inference, structural or access assessment. No file upload in this experiment.</p>
+<p>Concept geometry only. No room inference, structural or access assessment. DXF review stays on this local computer.</p>
 </section>
 </main></body></html>

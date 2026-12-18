@@ -140,6 +140,11 @@ function controls(){
   el("shell-confirm").hidden=!draftShell;
   el("partition-form").hidden=!partitionEnabled;
   el("move-form").hidden=!moveEnabled;
+  const hosted=hostedActive();
+  el("hosted-partial").hidden=!hosted;
+  for(const id of ["hosted-file","hosted-inspect",...hostedIds,"hosted-review"])el(id).disabled=busy||!hosted;
+  el("hosted-approve").disabled=busy||!hosted||!hostedReview;
+  el("hosted-download").disabled=busy||!hosted||!hostedReview||!el("hosted-approve").checked;
   el("move-options").hidden=!moveEnabled;
   if(moveEnabled){
     const normal=sealed.partition.axis==="x"?"Y":"X";
@@ -169,6 +174,144 @@ function controls(){
   el("show-r1").setAttribute("aria-pressed",String(sealed?.revision===1));
   el("show-r2").setAttribute("aria-pressed",String(sealed?.revision===2));
 }
+let hostedSource=null,hostedReview=null,hostedEpoch=0;
+const hostedIds=["hosted-first","hosted-second","hosted-height","hosted-door-height"];
+const hostedFile=()=>el("hosted-file").files[0];
+const hostedActive=()=>Boolean(sealed?.revision===1&&latest===1&&sealed.dxf_source&&!draftPartition);
+function resetHosted(source=false){
+  hostedEpoch++;
+  hostedReview=null;
+  el("hosted-result").hidden=true;
+  el("hosted-approve").checked=false;
+  el("hosted-summary").textContent=el("hosted-unresolved").textContent=el("hosted-status").textContent="";
+  el("hosted-pieces").replaceChildren();
+  for(const id of ["hosted-shell","hosted-gap"])el(id).removeAttribute(id==="hosted-shell"?"d":"width");
+  if(source){
+    hostedSource=null;
+    el("hosted-picks").hidden=true;
+    for(const id of hostedIds.slice(0,2))el(id).replaceChildren();
+    for(const id of hostedIds.slice(2))el(id).value="";
+  }
+}
+function hostedCurrent(epoch,base,file){
+  return hostedActive()&&hostedEpoch===epoch&&sealed===base&&hostedFile()===file;
+}
+function hostedRoute(action){return project+"/hosted-partial/"+action;}
+function hostedSay(message){el("hosted-status").textContent=message;}
+function hostedRun(message,action){
+  hostedSay(message);
+  return run("",async()=>{try{await action();}catch(error){hostedSay(error.message);}});
+}
+function hostedPayload(source){
+  const piece_indices=hostedIds.slice(0,2).map(id=>Number(el(id).value)).sort((a,b)=>a-b);
+  const [height_mm,door_height_mm]=hostedIds.slice(2).map(id=>Number(el(id).value));
+  if(piece_indices[0]===piece_indices[1]||piece_indices.some(i=>!source.rows.some(r=>r.index===i)))
+    throw Error("Choose two different inspected source pieces.");
+  if(![height_mm,door_height_mm].every(Number.isSafeInteger)||height_mm<1800||height_mm>6500||door_height_mm<1200||door_height_mm>=height_mm)
+    throw Error("Enter whole-mm heights with the doorway lower than the wall.");
+  return {revision:1,dxf_base64:source.bytes,piece_indices,height_mm,door_height_mm};
+}
+function hostedBounds(row){
+  return Number.isSafeInteger(row?.index)&&row.index>0&&typeof row.layer==="string"&&Array.isArray(row.bounds_mm)&&
+    row.bounds_mm.length===4&&row.bounds_mm.every(Number.isSafeInteger)&&row.bounds_mm[2]>row.bounds_mm[0]&&row.bounds_mm[3]>row.bounds_mm[1];
+}
+function hostedPlan(base,rows,part){
+  const [ox,oy]=base.source_origin_mm;
+  const polygon=points=>points.map(([x,y],i)=>(i?"L":"M")+(x-ox)+" "+(oy-y)).join(" ")+" Z";
+  const {outer,inner}=base.measurements;
+  const x=outer.map(p=>p[0]-ox),y=outer.map(p=>oy-p[1]);
+  const w=Math.max(...x)-Math.min(...x),h=Math.max(...y)-Math.min(...y);
+  const pad=Math.max(w,h)*.04;
+  el("hosted-plan").setAttribute("viewBox",[Math.min(...x)-pad,Math.min(...y)-pad,w+2*pad,h+2*pad].join(" "));
+  el("hosted-shell").setAttribute("d",polygon(outer)+" "+polygon(inner));
+  const attrs=(node,a,b,A,B)=>{
+    for(const [key,val] of Object.entries({x:a-ox,y:oy-B,width:A-a,height:B-b}))node.setAttribute(key,String(val));
+  };
+  rows.forEach(row=>{
+    const node=document.createElementNS("http://www.w3.org/2000/svg","rect");
+    attrs(node,...row.bounds_mm);
+    node.setAttribute("vector-effect","non-scaling-stroke");
+    el("hosted-pieces").append(node);
+  });
+  const [a,b]=rows.map(r=>r.bounds_mm).sort((l,r)=>l[part.axis==="x"?0:1]-r[part.axis==="x"?0:1]);
+  if(part.axis==="x")attrs(el("hosted-gap"),a[2],a[1],b[0],a[3]);
+  else attrs(el("hosted-gap"),a[0],a[3],a[2],b[1]);
+}
+el("hosted-file").onchange=()=>{resetHosted(true);controls();};
+for(const id of hostedIds)el(id).oninput=()=>{resetHosted();controls();};
+el("hosted-approve").onchange=controls;
+el("hosted-inspect").onclick=()=>{
+  if(!hostedActive()||busy)return;
+  resetHosted(true);
+  const base=sealed,file=hostedFile(),epoch=hostedEpoch;
+  hostedRun("Reading exact source rectangles…",async()=>{
+    const bytes=await localDxf(file);
+    if(!hostedCurrent(epoch,base,file))return;
+    const r=await call(hostedRoute("inspect"),{revision:1,dxf_base64:bytes});
+    if(!hostedCurrent(epoch,base,file))return;
+    if(r.kind!=="measured-l-hosted-evidence"||r.revision!==1||r.committed!==false||
+       r.source_sha256!==base.dxf_source.source_sha256||!Array.isArray(r.rectangles)||!r.rectangles.every(hostedBounds)||
+       new Set(r.rectangles.map(x=>x.index)).size!==r.rectangles.length)throw Error("The inspected rectangles do not match this sealed source.");
+    if(r.rectangles.length<2)throw Error("The exact source does not contain two eligible wall rectangles.");
+    hostedSource={file,base,bytes,rows:r.rectangles};
+    for(const id of hostedIds.slice(0,2)){
+      const menu=el(id);menu.append(new Option("Choose a source rectangle",""));
+      for(const row of r.rectangles)menu.append(new Option("#"+row.index+" · "+row.layer+" · ["+row.bounds_mm.join(", ")+"] mm",String(row.index)));
+    }
+    el("hosted-picks").hidden=false;
+    hostedSay(r.rectangles.length+" source rectangles listed. None has been classified as a wall.");
+  });
+};
+el("hosted-review").onclick=()=>{
+  if(!hostedActive()||!hostedSource||busy)return;
+  resetHosted();
+  const source=hostedSource,{base,file}=source,epoch=hostedEpoch;
+  hostedRun("Verifying only the selected wall and gap…",async()=>{
+    const payload=hostedPayload(source);
+    const r=await call(hostedRoute("review"),payload);
+    if(!hostedCurrent(epoch,base,file))return;
+    const e=r.evidence,p=e?.native_partition,d=p?.doorway,t=r.ticket;
+    const selected=payload.piece_indices.map(i=>source.rows.find(row=>row.index===i));
+    const unresolved=source.rows.filter(row=>!payload.piece_indices.includes(row.index)).map(r=>r.index).sort((a,b)=>a-b);
+    if(r.kind!=="measured-l-hosted-review"||r.revision!==1||r.committed!==false||
+       e?.profile!=="measured-l-hosted-doorway-preview-v1"||e.partial!==true||e.reviewed_source_sha256!==base.dxf_source.source_sha256||
+       JSON.stringify(e.source_origin_mm)!==JSON.stringify(base.source_origin_mm)||
+       !Array.isArray(e.selected_pieces)||e.selected_pieces.length!==2||e.selected_pieces.some((row,i)=>!hostedBounds(row)||
+         row.index!==selected[i].index||row.layer!==selected[i].layer||JSON.stringify(row.bounds_mm)!==JSON.stringify(selected[i].bounds_mm))||
+       JSON.stringify(e.unresolved_rectangle_indices)!==JSON.stringify(unresolved)||!["x","y"].includes(p?.axis)||
+       p.height!==payload.height_mm||d?.height!==payload.door_height_mm||!Number.isSafeInteger(d.width)||d.width<1||
+       !/^[0-9a-f]{32}$/.test(t?.nonce)||!/^[0-9a-f]{64}$/.test(t?.signature))throw Error("The review receipt does not match the selected source evidence.");
+    hostedPlan(base,selected,p);
+    el("hosted-summary").textContent=`Source pieces #${selected[0].index} and #${selected[1].index} · ${p.axis.toUpperCase()} wall · ${p.height} mm high · opening ${d.width} × ${d.height} mm (width × height).`;
+    el("hosted-unresolved").textContent=unresolved.length?"Unresolved and not exported: source rectangles "+unresolved.map(i=>"#"+i).join(", ")+".":"No other source rectangles were listed.";
+    hostedReview={source,payload,ticket:t};
+    el("hosted-result").hidden=false;
+    hostedSay("Review only. The saved shell is unchanged.");
+  });
+};
+el("hosted-download").onclick=()=>{
+  if(!hostedActive()||!hostedReview||!el("hosted-approve").checked||busy)return;
+  const {source,payload,ticket}=hostedReview,{base,file}=source;
+  const accepted=el("hosted-approve").checked;
+  resetHosted();
+  const epoch=hostedEpoch;
+  hostedRun("Rechecking and opening the native STEP…",async()=>{
+    if(!accepted||JSON.stringify(hostedPayload(source))!==JSON.stringify(payload)||!hostedCurrent(epoch,base,file))
+      throw Error("The source or selection changed. Review again.");
+    const response=await fetch(api+hostedRoute("step"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...payload,ticket})});
+    if(!response.ok){const r=await response.json();throw Error(r.error||"The partial STEP request failed.");}
+    if(response.headers.get("Content-Type")!=="application/step")throw Error("The download is not a native STEP.");
+    const blob=await response.blob();
+    if(!hostedCurrent(epoch,base,file))return;
+    if(!(await blob.slice(0,16).text()).startsWith("ISO-10303-21;"))throw Error("The returned file is not a native STEP.");
+    if(!hostedCurrent(epoch,base,file))return;
+    const download=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=download;a.download="measured-l-partial-hosted-preview.step";
+    document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(download),30000);
+    hostedSay("Partial native STEP downloaded. No revision was saved.");
+  });
+};
 async function run(message,action){
   if(busy)return;
   busy=true;
@@ -338,6 +481,7 @@ el("shell-create").onclick=()=>{
   });
 };
 async function view(revision){
+  resetHosted(true);
   clearMoveComparison();
   clearMoveOptions();
   const log=await call(project+"/history");

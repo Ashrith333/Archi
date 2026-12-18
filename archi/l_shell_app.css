@@ -58,3 +58,9 @@ canvas[hidden],.view-modes[hidden]{display:none}
 .move-option-figures figcaption{font-size:.87rem;overflow-wrap:anywhere}
 .move-option-figures button{justify-self:start}
 @media(max-width:350px){.move-option-figures{grid-template-columns:minmax(0,1fr)}}
+
+#hosted-partial{margin:12px 0;border:1px solid #d5dceb;border-radius:8px;padding:10px}
+#hosted-partial summary{cursor:pointer;font-weight:650}
+#hosted-picks{min-width:0;margin:10px 0;border:1px solid #d5dceb;border-radius:6px}
+#hosted-picks select{display:block;width:100%;max-width:100%;font:inherit}
+#hosted-unresolved{overflow-wrap:anywhere}
