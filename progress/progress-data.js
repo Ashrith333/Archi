@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "77d77e2809f32db8b12b240fcfa429ec0eb1f44f",
+  main: "627464a3699fc08e9cf891563da51125da377d60",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-18T15:36:32.800Z","title":"Selected-region PNG review released","detail":"Exclude notes outside a clean, rectangular single-partition plan by entering pixel bounds. Source pixels and original provenance are preserved. Two annotated controls and desktop/touch editing and IFC re-import passed, plus 543 native and 61 JavaScript tests."},
     {"at":"2026-12-18T14:35:58.343Z","title":"Reviewed black-and-white PNG import now accepts 1-bit grayscale","detail":"Losslessly packed plans can use the existing two-axis review, then become editable BIM. Desktop and touch verified reviewed creation, revision history and independent IFC re-import. 540 native and 61 JavaScript tests passed. General scans remain unsupported."},
     {"at":"2026-12-18T13:32:41.487Z","title":"Rhino review supports an explicitly declared local origin","detail":"A reviewer can place the section reference near supported geometry at large site coordinates. The diagnostic preserves the source file and reports the translation, without changing file size, geometry or precision limits. All 538 native and 61 JavaScript tests passed."},
     {"at":"2026-12-18T12:31:30.104Z","title":"Rhino 7 face inventory and section review released","detail":"The local diagnostic lists supported faces for explicitly chosen objects and measures the faces a reviewer selects. It verified a 25 mm step and excluded unselected geometry; it does not certify access, safety or compliance. All 535 native and 61 JavaScript tests passed."},
@@ -104,6 +105,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-18T15:36:32.800Z","title":"Selected-region PNG review released","detail":"Exclude notes outside a clean, rectangular single-partition plan by entering pixel bounds. Source pixels and original provenance are preserved. Two annotated controls and desktop/touch editing and IFC re-import passed, plus 543 native and 61 JavaScript tests.","sha":"627464a3699fc08e9cf891563da51125da377d60"},
     {"at":"2026-12-18T14:35:58.343Z","title":"Reviewed black-and-white PNG import now accepts 1-bit grayscale","detail":"Losslessly packed plans can use the existing two-axis review, then become editable BIM. Desktop and touch verified reviewed creation, revision history and independent IFC re-import. 540 native and 61 JavaScript tests passed. General scans remain unsupported.","sha":"77d77e2809f32db8b12b240fcfa429ec0eb1f44f"},
     {"at":"2026-12-18T13:32:41.487Z","title":"Rhino review supports an explicitly declared local origin","detail":"A reviewer can place the section reference near supported geometry at large site coordinates. The diagnostic preserves the source file and reports the translation, without changing file size, geometry or precision limits. All 538 native and 61 JavaScript tests passed.","sha":"ab18f9e1292632b740c61627878d9d4d0bc066be"},
     {"at":"2026-12-18T12:31:30.104Z","title":"Rhino 7 face inventory and section review released","detail":"The local diagnostic lists supported faces for explicitly chosen objects and measures the faces a reviewer selects. It verified a 25 mm step and excluded unselected geometry; it does not certify access, safety or compliance. All 535 native and 61 JavaScript tests passed.","sha":"bcdc3ebeb0a125ed71656a6751b31a63dce0cf8b"},

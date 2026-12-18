@@ -1,14 +1,14 @@
 {
-  "updatedAt": "2026-12-18T14:35:58.343Z",
+  "updatedAt": "2026-12-18T15:36:32.800Z",
   "lanes": [
     {
       "title": "Image-to-editable BIM",
       "status": "shipped",
-      "updatedAt": "2026-12-18T14:35:58.343Z",
-      "task": "Reviewed black-and-white PNG import now accepts 1-bit grayscale.",
-      "scope": "Clean black-and-white plans only, with manual two-axis calibration and the existing supported layout limits.",
-      "evidence": "Desktop and touch passed for both supported workflows. Two synthetic annotated sheets still needed an explicit crop outside the app; no crop feature shipped.",
-      "next": "Prototype explicit review-region selection that preserves original pixels and rejects clipped plans."
+      "updatedAt": "2026-12-18T15:36:32.800Z",
+      "task": "Selected-region PNG review released.",
+      "scope": "A manually selected region of a bounded PNG, one supported partition, exact binary pixels inside the crop and manually verified physical dimensions. No automatic crop or scan cleanup.",
+      "evidence": "Two annotated fixtures passed with the original image; desktop and touch passed create, edit, reopen and independent IFC re-import. 543 native and 61 JavaScript tests passed.",
+      "next": "Add two-click/tap region selection on the source image. Existing exact numeric fields and measurement rules stay in place."
     },
     {
       "title": "Multi-storey drawing intake",
