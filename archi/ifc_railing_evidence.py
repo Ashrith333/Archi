@@ -2,6 +2,7 @@
 from hashlib import sha256
 
 from ifc_transfer_receipt import GUID, ReceiptError, _bytes, ifcopenshell
+from ifc_stair_side_review import compare
 
 _LIMIT = 256
 
@@ -13,7 +14,7 @@ def _identity(obj):
     return guid
 
 
-def inspect(path, expected_sha256):
+def inspect(path, expected_sha256, stair_side_review=None):
     if ifcopenshell is None:
         raise ReceiptError("Install requirements-ifc.txt for this report.")
     data = _bytes(path)
@@ -54,7 +55,7 @@ def inspect(path, expected_sha256):
         raise
     except (RuntimeError, ValueError, TypeError, AttributeError, UnicodeError) as error:
         raise ReceiptError("Could not inspect IFC railing declarations.") from error
-    return {
+    result = {
         "sha256": actual, "schema": "IFC4",
         "evidence_status": "recorded" if rows else "no_typed_occurrences",
         "railings": sorted(rows, key=lambda row: row["railing_guid"]),
@@ -63,3 +64,7 @@ def inspect(path, expected_sha256):
         "detail": ("Typed IFC records are not proof of installed, complete or continuous "
                    "guards. Missing records do not establish an unguarded edge."),
     }
+    if stair_side_review is not None:
+        flights = {_identity(flight) for flight in model.by_type("IfcStairFlight")}
+        result["stair_side_review"] = compare(stair_side_review, actual, flights, rows)
+    return result

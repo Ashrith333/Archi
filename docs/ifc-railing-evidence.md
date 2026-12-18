@@ -19,3 +19,35 @@ Both stair rail coverage and balcony guard coverage remain unresolved. An
 unmodelled guard may still exist, and a modelled object does not establish any
 height, edge continuity, installation, access or compliance. This tool is
 not a model validator, building approval, or an upload endpoint.
+
+## Optional expected-side review for explicitly selected stair flights
+
+Add `--stair-side-review sides.json` to the same command. The local JSON input
+binds the review to the exact IFC digest. Replace the example IDs below with
+occurrence GlobalIds from your model and the ordinary railing report:
+
+```json
+{
+  "ifc_sha256": "RECORDED_SHA256",
+  "flights": [{
+    "flight_guid": "FLIGHT_OCCURRENCE_GLOBALID",
+    "expected_sides": ["left", "right"],
+    "handrail_side_assignments": {"left": "HANDRAIL_OCCURRENCE_GLOBALID"}
+  }]
+}
+```
+
+Declare sides looking up the flight, using your own review of the design.
+An empty assignment object is allowed. Archi verifies the flight type and
+each assigned railing's occurrence type (`HANDRAIL`) and direct IFC
+decomposition parent. Archi does not determine sides from geometry. An
+unassigned direct railing leaves the unchecked side **unresolved**. An
+expected side with no assignment and no remaining direct railing is
+**missing direct side evidence**, not necessarily missing a physical
+handrail. A whole-stair link is not a link to a particular flight. One
+railing cannot be assigned to both sides in this bounded review; continuous
+assemblies and indirectly linked objects need separate inspection.
+
+The optional report fingerprints the exact side review file as well as the
+IFC and never establishes physical coverage, a missing installed handrail,
+or regulatory requirements. Only explicitly listed flights are considered.

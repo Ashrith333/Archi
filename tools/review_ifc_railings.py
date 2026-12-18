@@ -13,11 +13,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ifc", type=Path)
     parser.add_argument("--sha256", required=True)
+    parser.add_argument("--stair-side-review", type=Path, help="Review expected sides against separately recorded declarations.")
     args = parser.parse_args()
     if not re.fullmatch("[0-9a-f]{64}", args.sha256):
         parser.error("Provide the recorded lowercase SHA-256 digest.")
     try:
-        result = inspect(args.ifc, args.sha256)
+        result = inspect(args.ifc, args.sha256, args.stair_side_review)
     except ReceiptError as error:
         print(f"Review refused: {error}", file=sys.stderr)
         return 2
