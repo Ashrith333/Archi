@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-18T01:27:00.130Z",
+  "updatedAt": "2026-12-18T02:31:20.354Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -30,12 +30,12 @@
     },
     {
       "title": "Model views and sheets",
-      "status": "shipped",
-      "updatedAt": "2026-12-17T16:32:58.822Z",
-      "task": "Open the courtyard’s north–south and east–west section sheets from Contents.",
-      "scope": "Existing saved-model geometry and selected revision only. No new school reconstruction.",
-      "evidence": "Desktop and touch opened both sections and revision-pinned vector PDF downloads. Prior elevation regression passed.",
-      "next": "Continue independent real-drawing intake and broader view workflow validation."
+      "status": "testing",
+      "updatedAt": "2026-12-18T02:31:20.354Z",
+      "task": "Add direct searchable shortcuts for supported ground plans and rectangular sections.",
+      "scope": "Existing model revisions and drawings only. A302 requires the orthogonal set.",
+      "evidence": "Desktop and touch opened the correct revision and vector PDF. Existing courtyard and elevation shortcuts passed; exact regression is running.",
+      "next": "Verify the full frozen candidate before release."
     },
     {
       "title": "Five-level vector intake pilot",
