@@ -1,14 +1,14 @@
 {
-  "updatedAt": "2026-12-18T09:30:48.998Z",
+  "updatedAt": "2026-12-18T10:28:30.674Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
       "status": "testing",
-      "updatedAt": "2026-12-18T09:30:48.998Z",
-      "task": "Released the local browser version of declared dimension comparison.",
-      "scope": "Read-only panel comparison for manually transcribed spans; no original drawing verification or geometry.",
-      "evidence": "518 native and 61 JavaScript tests passed, plus desktop/touch and independent stale response checks. Optional marked IFC workflow still passes.",
-      "next": "Test matching reviewer-selected printed captions to explicit vector picks without assuming they are related or choosing dimensions."
+      "updatedAt": "2026-12-18T10:28:30.674Z",
+      "task": "Released exact checks of reviewer-selected dimension marks on supported vector PDFs.",
+      "scope": "One supported explicitly marked page. Selected line and caption are not semantically paired or approved.",
+      "evidence": "Five focused tests passed on synthetic vector PDFs, plus a full 523 native and 61 JavaScript checks.",
+      "next": "Test sharing one comparison across explicitly named marked pages without losing source evidence."
     },
     {
       "title": "Architectural completeness",

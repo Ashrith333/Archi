@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "b8cca517686ed712ac49caef69ebf16c5ac817cb",
+  main: "f9cfe3655e685be60bf15ad05d786f7f7f07b549",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-18T10:28:30.674Z","title":"Selected vector dimension marks can now be checked against their PDF","detail":"The read-only command verifies explicitly selected vector strokes and separately selected printed millimetre captions on one supported marked PDF. It does not infer that the marks belong together or approve geometry. 523 native and 61 JavaScript tests passed."},
     {"at":"2026-12-18T09:30:48.998Z","title":"Local browser dimension comparison released","detail":"Compare manually transcribed dimensions beside marked drawing review. Desktop and touch verified exact results, stale response handling and no project writes. 518 native and 61 JavaScript tests passed. The tool does not verify original drawings, choose dimensions or create geometry."},
     {"at":"2026-12-18T08:30:03.905Z","title":"Declared dimension comparison CLI released","detail":"Compares manually transcribed plot lengths with written dimensions by floor and axis. The read-only result does not verify drawings, choose controlling dimensions or create geometry. All 516 native and 61 JavaScript tests passed. No parity change."},
     {"at":"2026-12-18T07:31:36.978Z","title":"Dimension comparison remains in regression","detail":"The documented example reproduced exact signed differences using isolated Python and made no file changes. The full run was interrupted and resumed from 71 completed test groups on the same source. No release or parity change."},
@@ -99,6 +100,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-18T10:28:30.674Z","title":"Selected vector dimension marks can now be checked against their PDF","detail":"The read-only command verifies explicitly selected vector strokes and separately selected printed millimetre captions on one supported marked PDF. It does not infer that the marks belong together or approve geometry. 523 native and 61 JavaScript tests passed.","sha":"f9cfe3655e685be60bf15ad05d786f7f7f07b549"},
     {"at":"2026-12-18T09:30:48.998Z","title":"Local browser dimension comparison released","detail":"Compare manually transcribed dimensions beside marked drawing review. Desktop and touch verified exact results, stale response handling and no project writes. 518 native and 61 JavaScript tests passed. The tool does not verify original drawings, choose dimensions or create geometry.","sha":"b8cca517686ed712ac49caef69ebf16c5ac817cb"},
     {"at":"2026-12-18T08:30:03.905Z","title":"Declared dimension comparison CLI released","detail":"Compares manually transcribed plot lengths with written dimensions by floor and axis. The read-only result does not verify drawings, choose controlling dimensions or create geometry. All 516 native and 61 JavaScript tests passed. No parity change.","sha":"6f94af5691dac5f860f2bc5eb35a25f5e9bb02be"},
     {"at":"2026-12-18T06:32:34.131Z","title":"Read-only drawing review guidance released","detail":"A higher-floor PDF refusal now points to the existing marked-drawing evidence review. Desktop and touch confirmed manual PDF and manifest selection and no project creation. Optional IFC download still works with the local dependency. 512 native and 61 JavaScript tests passed. No reconstruction or parity change.","sha":"a24122707f444fefdc66839f45970cb3b9504c6e"},
