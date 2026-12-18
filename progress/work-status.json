@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-18T00:27:43.836Z",
+  "updatedAt": "2026-12-18T01:27:00.130Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -17,7 +17,7 @@
       "task": "Report explicit IFC4 elevator-to-door links and opening-host records.",
       "scope": "Read-only CLI. Recorded links do not establish installed doors, served floors, or compliance.",
       "evidence": "Original public IFC and three controlled variants verified. All 510 native and 61 JavaScript tests passed.",
-      "next": "Validate the synthetic guard-gap and route evidence against native geometry before integrating it."
+      "next": "Extend native evidence only after independent fixtures; keep unsupported geometry and real-project clearance unresolved."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
