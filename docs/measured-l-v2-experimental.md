@@ -137,3 +137,5 @@ artifacts keep their original bytes.
 The [hosted-partition review](measured-l-hosted-partial-review.md) is a
 separate read-only workflow for one explicitly selected DXF wall pair. It
 leaves the sealed revision history and browser edit controls unchanged.
+
+For a labelled drawing refused by the geometry picker, see the [read-only annotation layer check](measured-l-dxf-annotation-check.md).

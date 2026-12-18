@@ -20,6 +20,13 @@
 <label>Original DXF<input id="dxf-file" type="file" accept=".dxf"></label>
 <button id="dxf-inspect" type="button">Inspect drawing</button>
 <p id="dxf-status" role="status"></p>
+<details><summary>Diagnose a refused labelled drawing</summary>
+<p>Check one exact visible layer containing plain TEXT only. This lists evidence, not contour picks. To model, review and export a separate geometry-only DXF from your CAD editor; keep the original unchanged.</p>
+<label for="dxf-annotation-layer">Exact annotation layer name</label>
+<input id="dxf-annotation-layer" maxlength="64" type="text" />
+<button id="dxf-annotation-check" type="button">Check annotation layer</button>
+<p id="dxf-annotation-status" role="status"></p>
+</details>
 <form id="dxf-form" hidden>
 <label>Outer contour<select id="dxf-outer" required></select></label>
 <label>Inner contour<select id="dxf-inner" required></select></label>

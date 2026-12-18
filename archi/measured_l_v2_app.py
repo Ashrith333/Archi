@@ -24,6 +24,7 @@ from measured_l_interior_candidate import build, LAYER
 from measured_l_v2_store import Archive, bundle, unpack, hash_bytes
 import measured_u_v2_routes as patio
 import measured_l_hosted_review as hosted
+from l_dxf_annotation_check import check as annotation_check
 from dxf_shell_review import MAX_BODY as DXF_MAX_BODY
 from revision_diff import compare_revisions
 from revision_section import compare_sections
@@ -373,6 +374,9 @@ class V2Handler(MeasuredHandler):
             }.get(path,("measured_l_v2_browser.html","text/html; charset=utf-8"))
             return self.send_bytes(Path(__file__).with_name(name).read_bytes(),typ,
                 headers={"Referrer-Policy":"no-referrer"})
+        if method=="POST" and path=="/check-dxf-annotation-layer":
+            self.guard_post()
+            return self.json(annotation_check(self.get_json(unique_keys=True,limit=DXF_MAX_BODY)))
         if method=="POST" and path in ("/inspect-dxf","/review-dxf","/review","/create","/cancel"):
             # Use the exact existing measurement review and validation; no
             # legacy static routes or old store are reachable from this app.

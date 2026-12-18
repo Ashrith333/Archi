@@ -159,7 +159,7 @@ function controls(){
   el("partition-confirm").hidden=!draftPartition;
   const toggles=(list,condition)=>list.forEach(id=>{el(id).disabled=condition;});
   toggles(["sample","outer","inner","closed","height","thickness","slab","shell-review"],busy||Boolean(draftShell));
-  toggles(["dxf-file","dxf-inspect","dxf-outer","dxf-inner","dxf-height","dxf-slab","dxf-review","dxf-match-main","dxf-expected"],busy||Boolean(draftShell));
+  toggles(["dxf-file","dxf-inspect","dxf-annotation-layer","dxf-annotation-check","dxf-outer","dxf-inner","dxf-height","dxf-slab","dxf-review","dxf-match-main","dxf-expected"],busy||Boolean(draftShell));
   toggles(["shell-create","shell-cancel"],busy||!draftShell);
   toggles(["partition-review","axis",...sizeFields],busy||!partitionEnabled||Boolean(draftPartition));
   toggles(["move-review","move-center","move-instruction","move-options-instruction","move-options-submit"],busy||!moveEnabled||Boolean(draftPartition));
@@ -393,11 +393,29 @@ function syncHandoff(){
   el("dxf-expected-row").hidden=!enabled;
   el("dxf-match-guidance").hidden=!enabled;
   if(!enabled)el("dxf-expected").value="";
-  clearDxfInspection();
+  clearDxfInspection();clearDxfAnnotation();
 }
 el("dxf-match-main").onchange=syncHandoff;
-el("dxf-expected").oninput=clearDxfInspection;
-el("dxf-file").onchange=clearDxfInspection;
+el("dxf-expected").oninput=()=>{clearDxfInspection();clearDxfAnnotation();};
+const clearDxfAnnotation=()=>{el("dxf-annotation-status").textContent="";};
+el("dxf-file").onchange=()=>{clearDxfInspection();clearDxfAnnotation();};
+el("dxf-annotation-layer").oninput=clearDxfAnnotation;
+el("dxf-annotation-check").onclick=()=>{
+  if(project||draftShell||busy)return;
+  run("Checking one annotation layer without geometry changes…",async()=>{
+    clearDxfInspection();clearDxfAnnotation();
+    const expected=expectedHandoff(),file=selectedDxf(),layer=el("dxf-annotation-layer").value;
+    const r=await call("/check-dxf-annotation-layer",{dxf_base64:await localDxf(file),annotation_layer:layer});
+    if(file!==selectedDxf()||expected!==expectedHandoff()||layer!==el("dxf-annotation-layer").value)
+      throw Error("Drawing, layer or fingerprint changed. Check again.");
+    if(r.kind!=="measured-l-annotation-layer-evidence"||r.committed!==false||r.geometry_review_available!==false||
+       !/^[a-f0-9]{64}$/.test(r.original_sha256)||!/^[a-f0-9]{64}$/.test(r.inventory_sha256)||
+       !Number.isSafeInteger(r.annotation_count)||r.annotation_count<1||!Number.isSafeInteger(r.linework_count)||r.linework_count<1||
+       r.inventory?.layer!==layer||(expected&&expected!==r.original_sha256))throw Error("Annotation evidence does not match the selected drawing.");
+    el("dxf-annotation-status").textContent=`${r.annotation_count} plain TEXT record(s) on ${layer} · ${r.linework_count} linework entities · Source units: ${r.source_length_unit}. Original SHA-256: ${r.original_sha256}. Inventory SHA-256: ${r.inventory_sha256}. No model or derived file created.`;
+    say("Annotation inventory only. A separately exported geometry-only DXF is required for modeling.");
+  });
+};
 el("dxf-inspect").onclick=()=>{
   if(project||draftShell)return;
   run("Inspecting the selected local DXF…",async()=>{

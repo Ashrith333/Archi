@@ -64,3 +64,5 @@ canvas[hidden],.view-modes[hidden]{display:none}
 #hosted-picks{min-width:0;margin:10px 0;border:1px solid #d5dceb;border-radius:6px}
 #hosted-picks select{display:block;width:100%;max-width:100%;font:inherit}
 #hosted-unresolved{overflow-wrap:anywhere}
+
+#dxf-annotation-status{overflow-wrap:anywhere}
