@@ -1,6 +1,15 @@
 {
-  "updatedAt": "2026-12-18T17:34:00.747Z",
+  "updatedAt": "2026-12-18T18:29:42.252Z",
   "lanes": [
+    {
+      "title": "Measured L hosted doorway",
+      "status": "shipped",
+      "updatedAt": "2026-12-18T18:29:42.252Z",
+      "task": "Experimental hosted doorway STEP review for measured L plans.",
+      "scope": "Experimental loopback API and a separate partial native STEP for one selected partition and explicitly supplied vertical dimensions. No browser controls, IFC, or project revision.",
+      "evidence": "Independent readback verified a 950 mm opening and unchanged parent solids on two orientations. A competing junction and notch contact were refused. 547 native and 61 JavaScript tests passed.",
+      "next": "Build browser review and keep unmodeled walls explicitly unresolved."
+    },
     {
       "title": "Image-to-editable BIM",
       "status": "shipped",
@@ -8,7 +17,7 @@
       "task": "Two-partition PNG crop review released.",
       "scope": "Clean rectangular region within a bounded PNG, existing one- and two-partition layouts, and two confirmed physical dimensions. No automatic crop, arbitrary junctions or guessed geometry.",
       "evidence": "Both crop profiles verified on desktop and touch with signed crop checks, revision preservation, and independent IFC re-import. 546 native and 61 JavaScript tests passed.",
-      "next": "Benchmark offset outlines and three or more openings against independent dimensions."
+      "next": "Offset-outline benchmarks confirmed existing raster profiles refuse unsupported geometry; advance exact measured vector review separately."
     },
     {
       "title": "Multi-storey drawing intake",

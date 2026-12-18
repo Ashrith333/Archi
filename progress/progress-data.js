@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "cb039c9ab953cdfc7e292a2e051d47826c65dfd2",
+  main: "0df286700b5f20aa95986de96b7a6b18c65105d9",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-18T18:29:42.252Z","title":"Experimental hosted doorway STEP review for measured L plans","detail":"The local API can review one precisely selected source-measured wall and opening and download partial STEP without changing the saved shell. Independent readback confirmed the opening and both original solids. 547 native and 61 JavaScript tests passed."},
     {"at":"2026-12-18T17:34:00.747Z","title":"Two-partition PNG crop review released","detail":"Two supported perpendicular partitions can now use the original-image crop with separate doorway confirmations. Editing, revision reopen and independent IFC re-import passed on desktop and touch. 546 native and 61 JavaScript tests passed."},
     {"at":"2026-12-18T16:31:09.445Z","title":"Visual crop selection for supported PNG plans released","detail":"Mouse and touch can select opposite corners on the original image before inspection, then refine exact pixels numerically. The same original provenance, calibration and save rules apply. 543 native and 61 JavaScript tests passed, plus desktop/touch editing, reopen and independent IFC re-import."},
     {"at":"2026-12-18T15:36:32.800Z","title":"Selected-region PNG review released","detail":"Exclude notes outside a clean, rectangular single-partition plan by entering pixel bounds. Source pixels and original provenance are preserved. Two annotated controls and desktop/touch editing and IFC re-import passed, plus 543 native and 61 JavaScript tests."},
@@ -107,6 +108,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-18T18:29:42.252Z","title":"Experimental hosted doorway STEP review for measured L plans","detail":"The local API can review one precisely selected source-measured wall and opening and download partial STEP without changing the saved shell. Independent readback confirmed the opening and both original solids. 547 native and 61 JavaScript tests passed.","sha":"0df286700b5f20aa95986de96b7a6b18c65105d9"},
     {"at":"2026-12-18T17:34:00.747Z","title":"Two-partition PNG crop review released","detail":"Two supported perpendicular partitions can now use the original-image crop with separate doorway confirmations. Editing, revision reopen and independent IFC re-import passed on desktop and touch. 546 native and 61 JavaScript tests passed.","sha":"cb039c9ab953cdfc7e292a2e051d47826c65dfd2"},
     {"at":"2026-12-18T16:31:09.445Z","title":"Visual crop selection for supported PNG plans released","detail":"Mouse and touch can select opposite corners on the original image before inspection, then refine exact pixels numerically. The same original provenance, calibration and save rules apply. 543 native and 61 JavaScript tests passed, plus desktop/touch editing, reopen and independent IFC re-import.","sha":"d54bf0d0b5675979d3f6a4405358ff78e196338e"},
     {"at":"2026-12-18T15:36:32.800Z","title":"Selected-region PNG review released","detail":"Exclude notes outside a clean, rectangular single-partition plan by entering pixel bounds. Source pixels and original provenance are preserved. Two annotated controls and desktop/touch editing and IFC re-import passed, plus 543 native and 61 JavaScript tests.","sha":"627464a3699fc08e9cf891563da51125da377d60"},
