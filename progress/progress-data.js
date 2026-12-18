@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "a24122707f444fefdc66839f45970cb3b9504c6e",
+  main: "6f94af5691dac5f860f2bc5eb35a25f5e9bb02be",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-18T08:30:03.905Z","title":"Declared dimension comparison CLI released","detail":"Compares manually transcribed plot lengths with written dimensions by floor and axis. The read-only result does not verify drawings, choose controlling dimensions or create geometry. All 516 native and 61 JavaScript tests passed. No parity change."},
     {"at":"2026-12-18T07:31:36.978Z","title":"Dimension comparison remains in regression","detail":"The documented example reproduced exact signed differences using isolated Python and made no file changes. The full run was interrupted and resumed from 71 completed test groups on the same source. No release or parity change."},
     {"at":"2026-12-18T06:32:34.131Z","title":"Read-only drawing review guidance released","detail":"A higher-floor PDF refusal now points to the existing marked-drawing evidence review. Desktop and touch confirmed manual PDF and manifest selection and no project creation. Optional IFC download still works with the local dependency. 512 native and 61 JavaScript tests passed. No reconstruction or parity change."},
     {"at":"2026-12-18T05:31:51.231Z","title":"Higher-floor PDF safeguard released","detail":"Build model now refuses recognized higher-floor captions rather than saving a misleading one-storey shell. Synthetic PDF refusals, a valid ground-floor upload, desktop and touch passed, along with 512 native and 61 JavaScript tests. No multi-storey reconstruction or parity change."},
@@ -97,6 +98,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-18T08:30:03.905Z","title":"Declared dimension comparison CLI released","detail":"Compares manually transcribed plot lengths with written dimensions by floor and axis. The read-only result does not verify drawings, choose controlling dimensions or create geometry. All 516 native and 61 JavaScript tests passed. No parity change.","sha":"6f94af5691dac5f860f2bc5eb35a25f5e9bb02be"},
     {"at":"2026-12-18T06:32:34.131Z","title":"Read-only drawing review guidance released","detail":"A higher-floor PDF refusal now points to the existing marked-drawing evidence review. Desktop and touch confirmed manual PDF and manifest selection and no project creation. Optional IFC download still works with the local dependency. 512 native and 61 JavaScript tests passed. No reconstruction or parity change.","sha":"a24122707f444fefdc66839f45970cb3b9504c6e"},
     {"at":"2026-12-18T05:31:51.231Z","title":"Higher-floor PDF safeguard released","detail":"Build model now refuses recognized higher-floor captions rather than saving a misleading one-storey shell. Synthetic PDF refusals, a valid ground-floor upload, desktop and touch passed, along with 512 native and 61 JavaScript tests. No multi-storey reconstruction or parity change.","sha":"cfed5fac8cc6b6059946c10b01633b5b51e5c57e"},
     {"at":"2026-12-18T03:27:14.782Z","title":"Direct plan and section shortcuts released","detail":"A101 and C101 ground plans and A301/A302 sections open from Contents when in the active revision’s catalog. Desktop, touch, and exact vector PDF checks passed, along with 510 native and 61 JavaScript tests. Parity unchanged.","sha":"71175ca5f2790cdb8bbac5651e57945d52a8dd1e"},
