@@ -151,3 +151,72 @@ class RhinoFaceReview(unittest.TestCase):
         self.refused(self.call("section","--face",f"{a}:999",*args),"face index not in")
         self.refused(self.call("section","--face",f"{a}:0","--face",f"{a}:0",*args),"distinct face")
         self.refused(self.call("inventory","--object",a,"--object",a),"distinct object")
+
+    def test_explicit_georeferenced_origin_translates_without_writing(self):
+        origin = (480_000_000, 1_430_000_000, 20_000)
+        model = self.box(0, 0, 100, 50, 3000)
+        self.assertTrue(model.Translate(r.Vector3d(*origin)))
+        uid = self.add(model)
+        self.write()
+        native = r.File3dm.Read(str(self.path)).Objects.FindId(UUID(uid)).Geometry
+        self.assertEqual(sorted({v.X for v in native.DuplicateVertices()}), [origin[0], origin[0]+100])
+        absent = self.accepted(self.call("inventory", "--object", uid))
+        face, = absent["requested_objects"]
+        self.assertTrue(all(f["status"] == "unsupported" for f in face["faces"]))
+        self.assertEqual(absent["frame"]["source_origin_mm"], [0, 0, 0])
+        wrong = ("--origin", str(origin[0]+200_000), str(origin[1]), str(origin[2]))
+        bad = self.accepted(self.call("inventory", "--object", uid, *wrong))
+        self.assertTrue(all(f["status"] == "unsupported" for f in bad["requested_objects"][0]["faces"]))
+        self.assertTrue(any("declared review frame" in f["reason"] for f in bad["requested_objects"][0]["faces"]))
+        origin_args = ("--origin", *map(str, origin))
+        got = self.accepted(self.call("inventory", "--object", uid, *origin_args))
+        review, = got["requested_objects"]
+        self.assertEqual(got["frame"], {"units": "mm", "coordinates": "review_local",
+            "source_origin_mm": list(origin),
+            "source_mapping": "source_xyz_mm = review_local_xyz_mm + source_origin_mm"})
+        top = self.pick_level(review, 3000)
+        route = ("--face", top, "--y", "25", "--start", "-10", "--end", "110", "--level", "3000")
+        self.refused(self.call("section", *route), "declared review frame")
+        self.refused(self.call("section", *route, *wrong), "declared review frame")
+        out = self.accepted(self.call("section", *route, *origin_args))
+        self.assertEqual(out["frame"], got["frame"])
+        self.assertEqual(out["intervals"][1]["kind"], "level")
+        self.assertEqual([int(v)+origin[0] for v in out["intervals"][1]["x_mm"]],
+                         [480_000_000,480_000_100])
+        self.assertEqual(out["y_mm"]+origin[1], 1_430_000_025)
+        self.assertEqual(out["level_mm"]+origin[2], 23_000)
+        expected = [(0,0,3000),(0,50,3000),(100,50,3000),(100,0,3000)]
+        actual = [tuple(p) for p in out["selected_faces"][0]["boundary_mm"]]
+        self.assertEqual(actual, expected)
+        self.assertTrue(all(tuple(v+o for v,o in zip(p, origin)) in
+                            {(q.X,q.Y,q.Z) for q in native.DuplicateVertices()} for p in actual))
+
+    def test_origin_does_not_enable_fractional_corner(self):
+        model = self.box(0, 0, 100, 50, 3000)
+        origin = (480_000_000, 1_430_000_000, 0)
+        self.assertTrue(model.Translate(r.Vector3d(origin[0]+0.25, origin[1], origin[2])))
+        uid = self.add(model)
+        self.write()
+        native = r.File3dm.Read(str(self.path)).Objects.FindId(UUID(uid)).Geometry
+        self.assertEqual(min(v.X for v in native.DuplicateVertices())-origin[0],0.25)
+        picked = self.accepted(self.call("inventory", "--object", uid, "--origin", *map(str, origin)))
+        self.assertTrue(all(f["status"] == "unsupported" and "integer-mm" in f["reason"]
+                            for f in picked["requested_objects"][0]["faces"]))
+
+    def test_origin_cannot_override_size_units_or_ambiguous_arguments(self):
+        uid = self.add(self.box(0, 0, 100, 50, 3000))
+        self.doc.Settings.ModelUnitSystem = r.UnitSystem.Inches
+        self.write()
+        base = ("--object", uid)
+        self.refused(self.call("inventory", *base, "--origin", "0", "0", "0"), "Rhino 7 file in millimetres")
+        self.refused(self.call("inventory", *base, "--origin", "0.5", "0", "0"), "invalid int value")
+        self.refused(self.call("inventory", *base, "--origin", "10000000001", "0", "0"), "origin outside")
+        self.refused(self.call("inventory", *base, "--origin", "0", "0", "0", "--origin", "8", "0", "0"),
+                     "at most one --origin")
+        self.doc.Settings.ModelUnitSystem = r.UnitSystem.Millimeters
+        self.write()
+        with self.path.open("r+b") as handle:
+            handle.truncate(16_000_001)
+        digest = sha256(self.path.read_bytes()).hexdigest()
+        self.refused(self.call("inventory", *base, "--origin", "0", "0", "0", digest=digest),
+                     "file exceeds size cap")

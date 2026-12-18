@@ -13,6 +13,8 @@ TOL_MM = 1e-7
 BYTE_CAP = 16_000_000
 FACE_CAP = 256
 COORD_CAP_MM = 100_000
+ORIGIN_CAP_MM = 10_000_000_000
+ZERO_ORIGIN = (0, 0, 0)
 F = Fraction
 
 def require(ok, reason):
@@ -75,14 +77,25 @@ def sections(trace_records, start, end, level):
     return rows,seams
 
 
-def corner(p):
-    coordinates=p.X,p.Y,p.Z
-    require(all(math.isfinite(v) and abs(v)<=COORD_CAP_MM and abs(v-round(v))<=TOL_MM
-                for v in coordinates),"corner not within the integer-mm coordinate profile")
-    return tuple(map(round,coordinates))
+def corner(point, origin):
+    source = point.X, point.Y, point.Z
+    rounded = []
+    for component in source:
+        require(math.isfinite(component), "non-finite source corner")
+        integer = round(component)
+        require(abs(component - integer) <= TOL_MM,
+                "corner not within the integer-mm coordinate profile")
+        rounded.append(integer)
+    # Snap the stored source coordinates with the existing tolerance, then
+    # subtract the reviewer-declared integer origin in exact integer arithmetic.
+    local = tuple(value - offset for value, offset in zip(rounded, origin))
+    require(all(abs(value) <= COORD_CAP_MM and abs(raw - offset) <= COORD_CAP_MM
+                for value, raw, offset in zip(local, source, origin)),
+            "corner outside ±100,000 mm in the declared review frame")
+    return local
 
 
-def ordered(face):
+def ordered(face, origin):
     require(face.IsPlanar(TOL_MM),"curved or unresolved selected face")
     clone=face.DuplicateFace(False)
     require(clone is not None and clone.IsValid and clone.IsSurface and len(clone.Edges)==4,
@@ -90,7 +103,7 @@ def ordered(face):
     graph={}
     for edge in clone.Edges:
         require(edge.IsLinear(TOL_MM),"nonlinear edge")
-        a,b=corner(edge.PointAtStart),corner(edge.PointAtEnd)
+        a,b=corner(edge.PointAtStart, origin),corner(edge.PointAtEnd, origin)
         require(a!=b,"degenerate edge")
         graph.setdefault(a,set()).add(b)
         graph.setdefault(b,set()).add(a)
@@ -138,7 +151,13 @@ def face_profile_status(rhino, geometry):
     return "inspected"
 
 
-def inventory(rhino, doc, digest, objects):
+def review_frame(origin):
+    return {"units": "mm", "coordinates": "review_local",
+            "source_origin_mm": list(origin),
+            "source_mapping": "source_xyz_mm = review_local_xyz_mm + source_origin_mm"}
+
+
+def inventory(rhino, doc, digest, objects, origin):
     require(1 <= len(objects) <= 16 and len(set(objects)) == len(objects),
             "provide 1–16 distinct object GUIDs")
     records = []
@@ -152,7 +171,7 @@ def inventory(rhino, doc, digest, objects):
             for index, face in enumerate(geometry.Faces):
                 item = {"face_index": index}
                 try:
-                    outline = ordered(face)
+                    outline = ordered(face, origin)
                 except (RuntimeError, AttributeError):
                     item.update(status="unsupported", reason="native face inspection failed")
                 except ValueError as error:
@@ -163,11 +182,11 @@ def inventory(rhino, doc, digest, objects):
                 rec["faces"].append(item)
         records.append(rec)
     return {"source_sha256": digest, "requested_objects": records, "selected_face": None,
-            "corner_rounding_max_mm": TOL_MM,
+            "frame": review_frame(origin), "corner_rounding_max_mm": TOL_MM,
             "caveat": "No candidate is chosen or assigned an architectural role. No walkability or compliance conclusion."}
 
 
-def section(rhino, doc, args):
+def section(rhino, doc, args, origin):
     require(all(abs(v) <= COORD_CAP_MM for v in (args.y, args.start, args.end, args.level))
             and args.start < args.end, "invalid section coordinates")
     require(1 <= len(args.face) <= 32 and len(set(args.face)) == len(args.face),
@@ -182,7 +201,7 @@ def section(rhino, doc, args):
         status = face_profile_status(rhino, geometry)
         require(status == "inspected", f"selected object refused: {status}")
         require(0 <= index < len(geometry.Faces), "face index not in selected object")
-        outline = ordered(geometry.Faces[index])
+        outline = ordered(geometry.Faces[index], origin)
         fragment = trace(outline, args.y, args.start, args.end)
         if fragment:
             traces.append((*fragment, spec))
@@ -190,7 +209,7 @@ def section(rhino, doc, args):
     intervals, jumps = sections(traces, args.start, args.end, args.level)
     return {"source_sha256": args.sha256, "selected_faces": used, "y_mm": args.y,
             "level_mm": args.level, "intervals": intervals, "section_level_jumps": jumps,
-            "corner_rounding_max_mm": TOL_MM,
+            "frame": review_frame(origin), "corner_rounding_max_mm": TOL_MM,
             "caveat": "One section line through selected faces only. Missing means no selected evidence. "
                       "No determination of access, walkability, physical continuity, structure or compliance."}
 
@@ -203,18 +222,23 @@ def main():
     for sub in (ip, sp):
         sub.add_argument("file", type=Path)
         sub.add_argument("--sha256", required=True)
+        sub.add_argument("--origin", nargs=3, type=int, action="append", metavar=("X", "Y", "Z"),
+                         help="explicit source position of review origin; integer millimetres")
     ip.add_argument("--object", action="append", required=True)
     sp.add_argument("--face", action="append", required=True)
     for name in ("y", "start", "end", "level"):
         sp.add_argument("--" + name, type=int, required=True)
     args = parser.parse_args()
     try:
+        require(args.origin is None or len(args.origin) == 1, "provide at most one --origin")
+        origin = tuple(args.origin[0]) if args.origin else ZERO_ORIGIN
+        require(all(abs(value) <= ORIGIN_CAP_MM for value in origin), "review origin outside ±10,000,000,000 mm")
         import rhino3dm
         doc = read_model(rhino3dm, args.file, args.sha256)
         if args.command == "inventory":
-            result = inventory(rhino3dm, doc, args.sha256, args.object)
+            result = inventory(rhino3dm, doc, args.sha256, args.object, origin)
         else:
-            result = section(rhino3dm, doc, args)
+            result = section(rhino3dm, doc, args, origin)
     except ImportError:
         print("Review refused: install the optional Rhino dependency rhino3dm", file=sys.stderr)
         return 2
