@@ -2,20 +2,26 @@ from collections import deque
 from io import BytesIO
 from PIL import Image
 from hashlib import sha256
-from raster_bim import parse_png, deny, _graph, _layout
+from raster_bim import (_read_png, deny, _graph, _layout, crop_evidence,
+                        validate_crop_evidence)
 from intake import InputError
 from model import validate, validate_sheet_window
 
-def inspect_four(encoded):
-    raw,p,w,h=parse_png(encoded)
+def _inspect_four(encoded,crop):
+    raw,p,w,h=_read_png(encoded,crop)
+    region=None if crop is None else crop_evidence(crop,w,h,p)
     # Keep this profile binary even if the single-partition decoder later
     # learns how to normalize subtly shaded source pixels.
     with Image.open(BytesIO(raw),formats=["PNG"]) as source:
+        if crop is not None:
+            source=source.crop(tuple(crop))
         colors=source.getcolors(maxcolors=2)
         binary={0,255} if source.mode in ("1","L") else {(0,0,0),(255,255,255)}
         if colors is None or {color for _,color in colors}!=binary:
             deny("Two-partition review requires an exact black-and-white PNG.")
 
+    if crop is not None:
+        w,h=crop[2]-crop[0],crop[3]-crop[1]
     rows=[p[i*w:(i+1)*w] for i in range(h)]
     top,bottom=-1,-1
     left,right=w,0
@@ -75,7 +81,7 @@ def inspect_four(encoded):
             "inner_px":inner,"traces_px":sorted(traces)}
     if len(traces)!=4:
         deny("Expected exactly four unconnected wall traces.")
-    return layout,sha256(raw).hexdigest()
+    return layout,sha256(raw).hexdigest(),region
 
 
 
@@ -109,10 +115,23 @@ WARNINGS=(
 )
 BASIS={"plan":"user_confirmed_independent_dimensions","vertical":"reviewed_non_image_values"}
 
+def inspect_four(encoded):
+    layout,digest,_=_inspect_four(encoded,None)
+    return layout,digest
+
+
 def inspect(encoded):
     layout,digest=inspect_four(encoded)
     _,gaps=layout_pairs(layout)
     return layout,gaps,digest
+
+def inspect_crop(encoded,crop):
+    if not isinstance(crop,list):
+        deny("Choose an explicit crop rectangle in whole source-image pixels.")
+    layout,digest,region=_inspect_four(encoded,crop)
+    _,gaps=layout_pairs(layout)
+    return layout,gaps,digest,region
+
 
 def graph(layout,m,confirmed):
     pair,gaps=layout_pairs(layout)
@@ -128,15 +147,22 @@ def graph(layout,m,confirmed):
     validate(left); validate_sheet_window(left)
     return left,ls
 
-def review(encoded,m,confirmed):
-    layout,gaps,digest=inspect(encoded)
+def review(encoded,m,confirmed,*,crop=None):
+    region=None
+    if crop is None:
+        layout,gaps,digest=inspect(encoded)
+    else:
+        layout,gaps,digest,region=inspect_crop(encoded,crop)
     model,scale=graph(layout,m,confirmed)
-    return model,{"profile":PROFILE,"layout":layout,"measurements":m,"scale":scale,
-                  "confirmed_gaps_px":gaps,"dimension_basis":dict(BASIS)},digest
+    evidence={"profile":PROFILE,"layout":layout,"measurements":m,"scale":scale,
+              "confirmed_gaps_px":gaps,"dimension_basis":dict(BASIS)}
+    if region is not None:
+        evidence["reviewed_crop"]=region
+    return model,evidence,digest
 
 def provenance(value,model,*,initial=False):
     if (not isinstance(value,dict)
-        or value.keys()!={"profile","layout","measurements","scale","confirmed_gaps_px","dimension_basis"}
+        or value.keys()-{"reviewed_crop"}!={"profile","layout","measurements","scale","confirmed_gaps_px","dimension_basis"}
         or value["profile"]!=PROFILE or value["dimension_basis"]!=BASIS):
         deny("Invalid saved two-partition raster evidence.")
     layout=value["layout"]
@@ -144,6 +170,8 @@ def provenance(value,model,*,initial=False):
         or not isinstance(layout["traces_px"],list) or len(layout["traces_px"])!=4):
         deny("Invalid saved four-trace raster layout.")
     expected,scale=graph(layout,value["measurements"],value["confirmed_gaps_px"])
+    if "reviewed_crop" in value:
+        validate_crop_evidence(value["reviewed_crop"],layout)
     if (not isinstance(value["scale"],dict) or any(type(v) is not int for v in value["scale"].values())
         or scale!=value["scale"] or any(expected[k]!=model.get(k) for k in ("length","depth","thickness","height","slab"))
         or (initial and expected!=model)):

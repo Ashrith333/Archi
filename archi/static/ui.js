@@ -2371,7 +2371,7 @@ function drawCropSource(){
     return;
   }
   try{
-    const bounds=rasterBimCropDraft(false).crop_px;
+    const bounds=rasterBimCropDraft().crop_px;
     if(!bounds)return;
     const [x,y,X,Y]=bounds;
     if(X<=bitmap.width&&Y<=bitmap.height)ctx.strokeRect(x,y,X-x,Y-y);
@@ -2386,9 +2386,8 @@ $("raster-bim-crop-preview-button").addEventListener("click",async()=>{
   if(rasterBimPending||(cropSource&&cropSource.file===rasterBimFile()))return;
   clearCropPreview();
   const file=rasterBimFile(),id=cropPreviewEpoch,live=()=>id===cropPreviewEpoch&&file===rasterBimFile()&&
-    $("raster-bim-profile").value==="single"&&$("raster-bim-panel").open&&$("raster-bim-crop-controls").open&&
+    $("raster-bim-panel").open&&$("raster-bim-crop-controls").open&&
     !$("upload-form").hidden&&!$("source-section").hidden;
-  if($("raster-bim-profile").value!=="single"){cropHelp("Select the one-partition layout first.");return;}
   if(!file||file.size<45||file.size>1048576){cropHelp("Choose one top-down PNG up to 1 MiB.");return;}
   cropHelp("Reading a local preview…");
   try{
@@ -2411,7 +2410,7 @@ $("raster-bim-crop-clear").addEventListener("click",()=>{
   cropChanged();cropHelp("Selection cleared. Inspect the whole image or choose two new corners.");
 });
 $("raster-bim-crop-source").addEventListener("click",event=>{
-  if(rasterBimPending||!cropSource||cropSource.file!==rasterBimFile()||$("raster-bim-profile").value!=="single")return;
+  if(rasterBimPending||!cropSource||cropSource.file!==rasterBimFile())return;
   const c=event.currentTarget,rect=c.getBoundingClientRect();
   const u=(event.clientX-rect.left)/rect.width,v=(event.clientY-rect.top)/rect.height;
   if(!Number.isFinite(u)||!Number.isFinite(v)||u<0||u>1||v<0||v>1)return;
@@ -2430,11 +2429,10 @@ $("raster-bim-crop-source").addEventListener("click",event=>{
   rasterBimCropFields.forEach((id,i)=>{$(id).value=String(bounds[i]);});
   cropChanged();cropHelp("Selected region: "+bounds.join(", ")+". Check the bounds, then inspect.");
 });
-function rasterBimCropDraft(pair){
+function rasterBimCropDraft(){
   if(cropCorner)throw Error("Select the opposite corner or clear the selection before inspecting.");
   const fields=rasterBimCropFields.map(id=>$(id).value);
   if(fields.every(v=>v===""))return {};
-  if(pair)throw Error("Clear the selected region to inspect two partitions.");
   if(!fields.every(v=>/^[0-9]{1,4}$/.test(v)))throw Error("Enter all four region bounds in whole source-image pixels.");
   const [x,y,X,Y]=fields.map(Number);
   if(X-x<30||Y-y<30||X>1200||Y>1200)throw Error("Choose a region at least 30 by 30 pixels within the image.");
@@ -2502,13 +2500,14 @@ function rasterBimLayout(d,pairGaps=null){
   if(horizontal===vertical)throw Error("One aligned opening could not be verified.");
   return horizontal?[a[2],a[1],b[0],a[3]]:[a[0],a[3],a[2],b[1]];
 }
-function rasterBimGapLabel(gap,id,layout){
+function rasterBimGapLabel(gap,id,layout,region){
   // The pairing service only supports perpendicular pairs. Determine direction
   // from the two trace faces, rather than an aspect-ratio guess for a thin gap.
   const [x,y,X,Y]=gap;
   const horizontal=layout.traces_px.some(r=>r[2]===x&&r[1]===y&&r[3]===Y)&&
                    layout.traces_px.some(r=>r[0]===X&&r[1]===y&&r[3]===Y);
-  const position=`image x ${x}–${X}, y ${y}–${Y} pixels`;
+  const [dx,dy]=region?.crop_px||[0,0];
+  const position=`image x ${x+dx}–${X+dx}, y ${y+dy}–${Y+dy} pixels`;
   return `${id}, ${horizontal?"horizontal":"vertical"} partition, ${position}`;
 }
 function rasterBimPaintGapIds(painter,gaps,w,h){
@@ -2551,8 +2550,9 @@ async function rasterBimDraw(input,whenCurrent){
       painter.strokeStyle=color;
       for(const [x,y,X,Y] of boxes)painter.strokeRect(x+dx,y+dy,X-x,Y-y);
     }
-    c.dataset.gap=[gap[0]+dx,gap[1]+dy,gap[2]+dx,gap[3]+dy].join(",");
-    if(second){c.dataset.secondGap=second.join(",");rasterBimPaintGapIds(painter,[gap,second],bitmap.width,bitmap.height);}
+    const sourceGap=([x,y,X,Y])=>[x+dx,y+dy,X+dx,Y+dy];
+    c.dataset.gap=sourceGap(gap).join(",");
+    if(second){c.dataset.secondGap=sourceGap(second).join(",");rasterBimPaintGapIds(painter,[sourceGap(gap),sourceGap(second)],bitmap.width,bitmap.height);}
   }finally{bitmap.close();}
 }
 async function rasterBimWork(action){
@@ -2573,9 +2573,18 @@ $("raster-bim-file").addEventListener("change",()=>{
   for(const id of rasterBimCropFields)$(id).value="";
   clearCropPreview();resetRasterBimFile();rasterBimReadout("");
 });
-$("raster-bim-profile").addEventListener("change",()=>{clearCropPreview();resetRasterBimFile();rasterBimReadout("");});
+$("raster-bim-profile").addEventListener("change",()=>{
+  for(const id of rasterBimCropFields)$(id).value="";
+  clearCropPreview();resetRasterBimFile();rasterBimReadout("");
+});
 for(const id of rasterBimCropFields)
-  $(id).addEventListener("input",()=>{cropCorner=null;cropChanged();});
+  $(id).addEventListener("input",()=>{
+    cropCorner=null;cropChanged();
+    try{
+      const bounds=rasterBimCropDraft().crop_px;
+      cropHelp(bounds?"Selected region: "+bounds.join(", ")+". Check the bounds, then inspect.":"No region selected. Inspect the whole image or choose a region.");
+    }catch(_){cropHelp("Enter four valid pixel bounds, then inspect.");}
+  });
 for(const id of [...Object.values(rasterBimFields),"raster-bim-confirm","raster-bim-second"])
   $(id).addEventListener("input",()=>{resetRasterBimReview();if(rasterBimInput)rasterBimReadout("Dimensions or confirmation changed. Review again before creating.");});
 $("raster-bim-panel").addEventListener("toggle",()=>{if(!$("raster-bim-panel").open){clearCropPreview();resetRasterBimFile();rasterBimReadout("");}});
@@ -2591,7 +2600,7 @@ $("raster-bim-inspect").addEventListener("click",()=>rasterBimWork(async()=>{
   const png_base64=btoa(sample);
   if(!live())return;
   const pair=$("raster-bim-profile").value==="pair",endpoint=pair?"raster-bim-pair":"raster-bim";
-  const crop=rasterBimCropDraft(pair);
+  const crop=rasterBimCropDraft();
   const response=await send("/api/"+endpoint+"/inspect",{png_base64,...crop});
   if(!live())return;
   if(response.kind!==(pair?"raster_bim_pair_evidence":"raster_bim_evidence")||response.measured!==false||response.committed!==false||!rasterBimHash(response.source_sha256)||
@@ -2607,13 +2616,13 @@ $("raster-bim-inspect").addEventListener("click",()=>rasterBimWork(async()=>{
     ?"Original image with observed shell, partition traces, and two labeled doorway gaps D01 and D02"
     :"Original image with observed raster shell, partition traces and doorway-gap evidence");
   $("raster-bim-legend").textContent=pair
-    ?"Blue: shell. Orange: partition traces. D01 and D02 label the two observed gaps. Pixel positions below are measured from the image’s top-left and do not imply physical scale."
+    ?(input.region?"Purple: selected region on the original image. ":"")+"Blue: shell. Orange: partition traces. D01 and D02 label the two observed gaps. Pixel positions below are measured from the image’s top-left and do not imply physical scale."
     :input.region?"Purple: selected region on the original image. Blue: shell. Orange: partition traces. Green: doorway gap. Everything outside purple is excluded."
     :"Blue: outer and inner shell. Orange: partition traces. Green: doorway gap. Correct the entered dimensions or replace the PNG if the overlay is wrong.";
   $("raster-bim-confirm-label").textContent=pair
-    ?`Confirm doorway ${rasterBimGapLabel(input.gaps[0],"D01",input.layout)}.`
+    ?`Confirm doorway ${rasterBimGapLabel(input.gaps[0],"D01",input.layout,input.region)}.`
     :"I confirm the highlighted interior gap is a doorway.";
-  if(pair)$("raster-bim-second-text").textContent=`Confirm doorway ${rasterBimGapLabel(input.gaps[1],"D02",input.layout)}.`;
+  if(pair)$("raster-bim-second-text").textContent=`Confirm doorway ${rasterBimGapLabel(input.gaps[1],"D02",input.layout,input.region)}.`;
   $("raster-bim-creation-note").textContent=pair
     ?"Preview only. Create a project to save both editable partitions and hosted doorways, with the exterior locked."
     :"Preview only. Create a project to save editable P01 and its hosted doorway D01, with the exterior locked.";
@@ -2649,7 +2658,7 @@ $("raster-bim-review").addEventListener("click",()=>rasterBimWork(async()=>{
 $("raster-bim-create").addEventListener("click",()=>rasterBimWork(async()=>{
   const entry=rasterBimReviewed;
   if(!entry||!rasterBimCurrent(entry.epoch,entry.file))throw Error("Review the current evidence before creating.");
-  if(JSON.stringify({png_base64:rasterBimInput.png_base64,...rasterBimCropDraft(entry.pair),...rasterBimDraft()})!==JSON.stringify(entry.draft))
+  if(JSON.stringify({png_base64:rasterBimInput.png_base64,...rasterBimCropDraft(),...rasterBimDraft()})!==JSON.stringify(entry.draft))
     throw Error("The selected region or dimensions changed. Inspect and review again.");
   resetRasterBimReview();
   const fields=[$("raster-bim-file"),$("raster-bim-profile"),$("raster-bim-confirm"),$("raster-bim-second"),...rasterBimCropFields.map($),...Object.values(rasterBimFields).map($)];

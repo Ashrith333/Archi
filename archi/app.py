@@ -1162,7 +1162,7 @@ class Handler(BaseHTTPRequestHandler):
         fields={"png_base64","measurements",confirmation}
         engine=raster_bim_pair if pair else raster_bim
         kind="raster_bim_pair" if pair else "raster_bim"
-        cropped=not pair and "crop_px" in body
+        cropped="crop_px" in body
         region={}
         if cropped:
             fields.add("crop_px")
@@ -1171,7 +1171,9 @@ class Handler(BaseHTTPRequestHandler):
         if phase=="inspect":
             if body.keys()!=({"png_base64","crop_px"} if cropped else {"png_base64"}):
                 raise InputError("Send the selected PNG and any explicit review crop for the read-only evidence view.")
-            if pair:
+            if pair and cropped:
+                layout,gaps,digest,region=engine.inspect_crop(body["png_base64"],body["crop_px"])
+            elif pair:
                 layout,gaps,digest=engine.inspect(body["png_base64"])
             elif cropped:
                 layout,digest,region=engine.inspect_crop(body["png_base64"],body["crop_px"])

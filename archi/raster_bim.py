@@ -197,12 +197,26 @@ def inspect_crop(encoded,crop_px):
     if not isinstance(crop_px,list):
         deny("Choose an explicit crop rectangle in whole source-image pixels.")
     raw,p,w,h=_read_png(encoded,crop_px)
-    cw,ch=_crop_bounds(crop_px,w,h)
-    layout=_inspect_pixels(p,cw,ch)
-    return layout,sha256(raw).hexdigest(),{
-        "crop_px":crop_px,"source_width_px":w,"source_height_px":h,
-        "crop_pixels_sha256":sha256(p).hexdigest(),
-    }
+    region=crop_evidence(crop_px,w,h,p)
+    cw,ch=crop_px[2]-crop_px[0],crop_px[3]-crop_px[1]
+    return _inspect_pixels(p,cw,ch),sha256(raw).hexdigest(),region
+
+
+def crop_evidence(crop,w,h,pixels):
+    return {"crop_px":crop,"source_width_px":w,"source_height_px":h,
+            "crop_pixels_sha256":sha256(pixels).hexdigest()}
+
+
+def validate_crop_evidence(region,layout):
+    if not isinstance(region,dict) or region.keys()!={"crop_px","source_width_px","source_height_px","crop_pixels_sha256"}:
+        deny("Invalid saved raster crop evidence.")
+    w,h=region["source_width_px"],region["source_height_px"]
+    digest=region["crop_pixels_sha256"]
+    if not num(w,30,1200) or not num(h,30,1200) or w*h>900000 or not isinstance(digest,str) or not re.fullmatch(r"[0-9a-f]{64}",digest):
+        deny("Invalid saved raster crop dimensions or fingerprint.")
+    cw,ch=_crop_bounds(region["crop_px"],w,h)
+    if (cw,ch)!=(layout["width_px"],layout["height_px"]):
+        deny("The saved crop does not match the reviewed pixel coordinates.")
 
 
 def _graph(layout,m):
@@ -263,16 +277,7 @@ def provenance(record,model,*,initial=False):
         deny("Invalid saved raster BIM provenance.")
     expected,scale=_graph(record["layout"],record["measurements"])
     if "reviewed_crop" in record:
-        region=record["reviewed_crop"]
-        if not isinstance(region,dict) or region.keys()!={"crop_px","source_width_px","source_height_px","crop_pixels_sha256"}:
-            deny("Invalid saved raster crop evidence.")
-        w,h=region["source_width_px"],region["source_height_px"]
-        digest=region["crop_pixels_sha256"]
-        if not num(w,30,1200) or not num(h,30,1200) or w*h>900000 or not isinstance(digest,str) or not re.fullmatch(r"[0-9a-f]{64}",digest):
-            deny("Invalid saved raster crop dimensions or fingerprint.")
-        cw,ch=_crop_bounds(region["crop_px"],w,h)
-        if (cw,ch)!=(record["layout"]["width_px"],record["layout"]["height_px"]):
-            deny("The saved crop does not match the reviewed pixel coordinates.")
+        validate_crop_evidence(record["reviewed_crop"],record["layout"])
     if (not isinstance(record["scale"],dict) or any(type(v) is not int for v in record["scale"].values()) or
             record["scale"]!=scale or any(model.get(k)!=expected[k] for k in ("length","depth","thickness","height","slab"))):
         deny("The calibrated raster evidence and saved shell do not agree.")

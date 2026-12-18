@@ -80,7 +80,7 @@ class RasterCropHttp(unittest.TestCase):
         select={"png_base64":src,"crop_px":CROP}
         draft={**select,"measurements":MEASURE,"confirmed_hosted_doorway":True}
         before=self.snapshot()
-        self.invalid("/api/raster-bim-pair/inspect",select)
+        self.invalid("/api/raster-bim-pair/inspect", {**select,"crop_px":None})
         self.invalid(inspect,{**select,"crop_px":None})
         evidence=self.json_call(inspect,select)
         self.assertFalse(evidence["measured"])

@@ -1,6 +1,6 @@
 # Review a selected pixel region in a PNG
 
-In **Build from a calibrated PNG**, select **One interior partition** and open
+In **Build from a calibrated PNG**, select either of the supported layouts and open
 **Use a selected pixel region**. Choose **Preview original to select corners**
 to load a local, unmeasured preview before inspection. Click or tap opposite
 corners around the entire plan (in either order), then check the populated
@@ -10,8 +10,9 @@ the complete wall frame and keep at least two white pixels around it on every
 side. Clear a partial selection before inspecting the whole image. All four fields blank uses the whole image as before.
 
 This works only when the selected region itself is exact black wall pixels on a
-white background and contains a supported rectangular shell and two aligned
-traces for one interior doorway gap. The original must still be a bounded,
+white background and matches the selected supported layout: a rectangular
+shell and one partition with a doorway gap, or the same shell with two
+nonmeeting perpendicular partitions and a doorway gap in each. The original must still be a bounded,
 simple PNG, at most 1 MiB, with the same format and pixel limits as full-image
 intake. Notes, titles, and dimensions outside the rectangle are ignored;
 labels, gray pixels, open or clipped wall frames and ambiguous geometry inside it
@@ -20,8 +21,10 @@ are not cleaned up. Nothing estimates dimensions from the notes.
 Inspect the **purple region on the original image** and the translated blue,
 orange, and green overlay. Then supply two independently known physical outer
 dimensions and the three vertical dimensions in whole millimetres, confirm the
-doorway, and review before creating. A region edit sends you back to inspect and
-review; the two-partition workflow accepts only the entire image.
+doorway (both D01 and D02 for the two-partition option), and review before
+creating. A region edit sends you back to inspect and review. On the preview
+canvas and its accessible labels the gaps use original-image coordinates; the
+saved calibrated evidence and dual confirmation use selected-region coordinates.
 
 The saved source record retains the exact original PNG's SHA-256, its
 width/height, the four source-image coordinates, and the SHA-256 of the
