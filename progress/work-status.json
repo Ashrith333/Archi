@@ -1,14 +1,14 @@
 {
-  "updatedAt": "2026-12-18T10:28:30.674Z",
+  "updatedAt": "2026-12-18T11:31:55.882Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
       "status": "testing",
-      "updatedAt": "2026-12-18T10:28:30.674Z",
-      "task": "Released exact checks of reviewer-selected dimension marks on supported vector PDFs.",
-      "scope": "One supported explicitly marked page. Selected line and caption are not semantically paired or approved.",
-      "evidence": "Five focused tests passed on synthetic vector PDFs, plus a full 523 native and 61 JavaScript checks.",
-      "next": "Test sharing one comparison across explicitly named marked pages without losing source evidence."
+      "updatedAt": "2026-12-18T11:31:55.882Z",
+      "task": "Released exact source-checked picked dimension comparison for up to three marked pages.",
+      "scope": "Separate one-page marked PDFs only. Does not pair source marks automatically, verify floor identity, or create geometry.",
+      "evidence": "CLI, exact signed discrepancies, source order and rejection controls passed. 528 native and 61 JavaScript tests passed.",
+      "next": "For real geometry, the controlling dimensions and independently supported structural grid still need separate review."
     },
     {
       "title": "Architectural completeness",
