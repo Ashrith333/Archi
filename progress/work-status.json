@@ -1,14 +1,14 @@
 {
-  "updatedAt": "2026-12-18T06:32:34.131Z",
+  "updatedAt": "2026-12-18T07:31:36.978Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
       "status": "testing",
-      "updatedAt": "2026-12-18T06:32:34.131Z",
-      "task": "Released a path from refused uploads to read-only marked drawing review.",
-      "scope": "Requires a supported marked PDF and matching manifest; ordinary multi-storey PDFs are not modeled.",
-      "evidence": "Desktop and touch confirmed explicit re-selection, no project writes and independently reopened the existing optional slab IFC. 512 native and 61 JavaScript tests passed.",
-      "next": "Validate read-only comparison of conflicting declared dimensions before any model-authority decision."
+      "updatedAt": "2026-12-18T07:31:36.978Z",
+      "task": "Verify read-only comparison of conflicting declared dimensions.",
+      "scope": "Reviewer-entered plot points and written millimetres; no original drawing verification or geometry.",
+      "evidence": "Four focused tests and the documented example passed. An interrupted full regression resumed from 71 completed test groups.",
+      "next": "Verify the complete test run before releasing; keep footprint and structural grid decisions separate."
     },
     {
       "title": "Architectural completeness",
