@@ -8,10 +8,13 @@ import threading
 import time
 
 from bounded_preview_worker import PreviewWorkerError, run_preview_worker
+from dimension_witnesses import LIMIT as WITNESS_LIMIT
 
 PAGE = "/review-marked-stack"
 REVIEW = "/api/review-marked-stack"
 DOWNLOAD = "/api/download-marked-stack-ifc"
+WITNESSES = "/api/review-dimension-witnesses"
+WITNESS_HASH = "X-Archi-Witness-SHA256"
 REVIEW_MODE = "X-Archi-Review-Mode"
 REVIEW_PROFILES = {
     "": ("multi_level_vector_review", "reviewed-vector-stack-v1"),
@@ -21,6 +24,8 @@ REVIEW_PROFILES = {
 MAX_IFC = 256 * 1024
 CONFIRM = "five-level-slab-ifc4"
 ASSETS = {
+    "/review-dimension-witnesses": ("dimension-witnesses.html", "text/html; charset=utf-8"),
+    "/review-dimension-witnesses.js": ("dimension-witnesses.js", "text/javascript; charset=utf-8"),
     PAGE: ("marked-stack.html", "text/html; charset=utf-8"),
     PAGE + ".js": ("marked-stack.js", "text/javascript; charset=utf-8"),
     PAGE + ".css": ("marked-stack.css", "text/css; charset=utf-8"),
@@ -76,6 +81,19 @@ def serve(handler, method, path, static):
         return handler.send_bytes((static / file).read_bytes(), media, headers={
             "Content-Security-Policy": _CSP, "Referrer-Policy": "no-referrer",
         })
+    if method == "POST" and path == WITNESSES:
+        digests = headers.get_all(WITNESS_HASH, [])
+        if (len(lengths) != 1 or not re.fullmatch(r"[1-9][0-9]{0,4}", lengths[0]) or
+                int(lengths[0]) > WITNESS_LIMIT or types != ["application/json"] or
+                len(digests) != 1 or not re.fullmatch(r"[a-f0-9]{64}", digests[0])):
+            return error("Supply one transcription JSON up to 32 KiB and its recorded SHA-256.")
+        if not _LOCK.acquire(blocking=False):
+            return error("Another drawing review is running. Try again shortly.", 503)
+        try:
+            reply, status = _compare_witnesses(handler, int(lengths[0]), digests[0])
+        finally:
+            _LOCK.release()
+        return handler.json(reply, status)
     if method != "POST" or path not in (REVIEW, DOWNLOAD):
         raise FileNotFoundError
     if (len(lengths) != 1 or not re.fullmatch(r"[1-9][0-9]{0,5}", lengths[0]) or
@@ -162,3 +180,20 @@ def _download(handler, length):
         "X-Archi-Manifest-Sha256": sha256(payload[4+n:]).hexdigest(),
         "X-Archi-Ifc-Sha256": sha256(data).hexdigest(),
     }), 200
+
+
+def _compare_witnesses(handler, length, expected_digest):
+    try:
+        data = _body(handler, length)
+        worker = Path(__file__).resolve().with_name("dimension_witness_worker.py")
+        reply = json.loads(run_preview_worker(
+            (sys.executable, "-I", "-B", str(worker)), expected_digest.encode("ascii") + data,
+            cwd=worker.parent, output_limit=48 * 1024, timeout=8,
+        ))
+    except (ValueError, OSError, PreviewWorkerError, RecursionError):
+        return {"error": "The local comparator could not read the transcription."}, 422
+    if (not isinstance(reply, dict) or reply.get("manifest_sha256") != expected_digest or
+            reply.get("measurement_provenance") != "manual_transcription_not_verified" or
+            reply.get("can_construct_model") is not False):
+        return {"error": "Transcription refused. Check its exact digest, units, and four witnesses per panel."}, 422
+    return reply, 200

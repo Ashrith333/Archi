@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Compare transcribed dimension witnesses · Archi</title>
+  <link rel="stylesheet" href="/review-marked-stack.css">
+  <script src="/review-dimension-witnesses.js" defer></script>
+</head>
+<body><main>
+  <nav><a href="/review-marked-stack">← Back to marked drawing review</a></nav>
+  <h1>Compare transcribed dimension witnesses</h1>
+  <p>Compare reviewer-entered plot spans in points with written spans in millimetres. This does not inspect an original drawing or verify the transcription.</p>
+  <p>Only the JSON goes to this local Archi process, not to an external service. The SHA-256 identifies the exact JSON bytes, not a PDF. Neither the file nor its result is saved to a project.</p>
+  <form id="witness-form">
+    <label for="witness-file">Transcription manifest JSON, up to 32 KiB</label>
+    <input id="witness-file" type="file" accept=".json,application/json" required>
+    <label for="witness-hash">Recorded manifest SHA-256</label>
+    <input id="witness-hash" type="text" required minlength="64" maxlength="64" pattern="[a-f0-9]{64}" spellcheck="false" autocomplete="off">
+    <button type="submit" disabled>Compare dimensions</button>
+  </form>
+  <p id="witness-status" role="status" aria-live="polite">Select the transcription and enter its digest.</p>
+  <section id="witness-result" aria-label="Exact comparison results" hidden>
+    <p id="witness-summary"></p>
+    <p>Differences are plot minus written, in exact millimetres. A zero is arithmetic agreement only, not approval or tolerance.</p>
+    <div id="witness-panels"></div>
+    <p>Still unresolved: site, building footprint, and structural grid. No model or export was created.</p>
+  </section>
+</main></body>
+</html>

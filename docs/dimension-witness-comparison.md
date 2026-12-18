@@ -41,3 +41,7 @@ A nominal conflict is not a toleranced assessment. Even an exact shared scale
 does not approve the site, footprint, or structural grid. The CLI never
 chooses a governing dimension, checks original drawings, saves a project or
 produces geometry. This tool is separate from marked drawing review.
+
+### Local browser comparison
+
+From **Review a marked five-level drawing**, choose **Compare transcribed dimension witnesses**. Select the transcription JSON and enter its recorded SHA-256. The browser sends only that JSON to the same loopback Archi process, where the same exact comparison as the CLI runs in a bounded worker. Nothing goes to an external service. No original drawing, project, CAD, or export is read or created. Selecting a different transcription or editing its digest clears the previous result. The SHA-256 is for the manifest bytes only and does not verify a source drawing, the manual values, or any site, building, or structural authority.
