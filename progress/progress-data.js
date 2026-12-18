@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-18T04:34:10.869Z","title":"Multi-floor upload fix enters regression","detail":"Desktop and touch verified that the candidate refuses explicit upper-floor captions instead of saving a single-storey shell. The valid ground-floor control still builds. Separate synthetic tests distinguished landing level gaps and measured offsets on a selected façade. No new product release or parity change."},
     {"at":"2026-12-18T03:27:14.782Z","title":"Direct plan and section shortcuts released","detail":"A101 and C101 ground plans and A301/A302 sections open from Contents when in the active revision’s catalog. Desktop, touch, and exact vector PDF checks passed, along with 510 native and 61 JavaScript tests. Parity unchanged."},
     {"at":"2026-12-18T02:31:20.354Z","title":"More Contents shortcuts in regression","detail":"On desktop and touch, the candidate opened two existing ground-plan sheets and two rectangular sections, including the archived orthogonal sheet. Existing courtyard and elevation shortcuts passed. No release or parity change."},
     {"at":"2026-12-18T01:27:00.130Z","title":"Gallery checks verified in generated Rhino files","detail":"Reopened test solids in native Rhino 7 format. The checks caught a guard gap and a route obstruction beyond an open frame, and rejected wrong units and unsupported rotated geometry. Synthetic only; no product or parity change."},

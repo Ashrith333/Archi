@@ -1,32 +1,32 @@
 {
-  "updatedAt": "2026-12-18T03:27:14.782Z",
+  "updatedAt": "2026-12-18T04:34:10.869Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
-      "status": "blocked",
-      "updatedAt": "2026-12-16T18:34:05.519Z",
-      "task": "Structural grid review verified; actual geometry is not authorized.",
-      "scope": "Private review; measure plotted grid consistency and preserve separate written dimension evidence.",
-      "evidence": "12 structural reference marks matched across each of three panels. Desktop and touch review and two negative API groups passed. Plotted centre offsets are not structural tolerances. No real CAD was saved.",
-      "next": "Confirm which written dimensions control the footprint and independently verify the structural grid. A footprint approval does not approve columns."
+      "status": "testing",
+      "updatedAt": "2026-12-18T04:34:10.869Z",
+      "task": "Prevent the one-storey PDF importer from saving an upper-floor drawing as a ground-floor shell.",
+      "scope": "Recognized explicit higher-floor captions only. Not multi-storey reconstruction.",
+      "evidence": "Seven synthetic PDF refusals and a valid ground-floor control passed. The upload button was checked on desktop and touch; no project was created on refusal.",
+      "next": "Finish full regression before release. For actual multi-storey reconstruction, confirm the governing dimensions and structural references separately."
     },
     {
       "title": "Architectural completeness",
-      "status": "shipped",
-      "updatedAt": "2026-12-17T22:28:31.368Z",
-      "task": "Report explicit IFC4 elevator-to-door links and opening-host records.",
-      "scope": "Read-only CLI. Recorded links do not establish installed doors, served floors, or compliance.",
-      "evidence": "Original public IFC and three controlled variants verified. All 510 native and 61 JavaScript tests passed.",
-      "next": "Extend native evidence only after independent fixtures; keep unsupported geometry and real-project clearance unresolved."
+      "status": "testing",
+      "updatedAt": "2026-12-18T04:34:10.869Z",
+      "task": "Check level continuity across synthetic Rhino landings.",
+      "scope": "Generated axis-aligned Rhino 7 solids only; no walkability or compliance claim.",
+      "evidence": "Eleven controlled readbacks distinguished a flush joint, an uncovered strip and a level change.",
+      "next": "Validate geometry beyond synthetic boxes before integrating."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
       "status": "testing",
-      "updatedAt": "2026-12-17T20:29:51.925Z",
-      "task": "Tested both unchanged classifiers on an independent Washington, DC LiDAR tile.",
-      "scope": "5.23 million points; 4.74 million scored against source labels. Not a geometry or BIM accuracy test.",
-      "evidence": "Terrain smoothing increased building precision from 75.97% to 78.67%, but building recall stayed near 13% and ground recall fell from 10.81% to 9.05%. Neither classifier is ready for automatic extraction.",
-      "next": "Do not ship automatic modeling. Before further tuning, define a bounded review workflow with user-selected scan regions and explicit abstention."
+      "updatedAt": "2026-12-18T04:34:10.869Z",
+      "task": "Test an evidence-only comparison for one user-selected planar façade.",
+      "scope": "Read-only synthetic prototype. Requires registered units and an independent alignment checkpoint.",
+      "evidence": "Six checks recovered known offsets and distinguished uncertain or missing returns from confirmed geometry.",
+      "next": "Use one real scan and its matching design with independently surveyed alignment checks."
     },
     {
       "title": "Model views and sheets",
