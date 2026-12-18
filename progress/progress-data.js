@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "bcdc3ebeb0a125ed71656a6751b31a63dce0cf8b",
+  main: "ab18f9e1292632b740c61627878d9d4d0bc066be",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-18T13:32:41.487Z","title":"Rhino review supports an explicitly declared local origin","detail":"A reviewer can place the section reference near supported geometry at large site coordinates. The diagnostic preserves the source file and reports the translation, without changing file size, geometry or precision limits. All 538 native and 61 JavaScript tests passed."},
     {"at":"2026-12-18T12:31:30.104Z","title":"Rhino 7 face inventory and section review released","detail":"The local diagnostic lists supported faces for explicitly chosen objects and measures the faces a reviewer selects. It verified a 25 mm step and excluded unselected geometry; it does not certify access, safety or compliance. All 535 native and 61 JavaScript tests passed."},
     {"at":"2026-12-18T11:31:55.882Z","title":"Source-checked dimension comparison across marked pages released","detail":"Compares verified picks across up to three separate one-page marked drawings, keeping their source hashes distinct. It reports exact disagreements but does not infer pairings, pick a governing scale or create geometry. All 528 native and 61 JavaScript tests passed."},
     {"at":"2026-12-18T10:28:30.674Z","title":"Selected vector dimension marks can now be checked against their PDF","detail":"The read-only command verifies explicitly selected vector strokes and separately selected printed millimetre captions on one supported marked PDF. It does not infer that the marks belong together or approve geometry. 523 native and 61 JavaScript tests passed."},
@@ -102,6 +103,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-18T13:32:41.487Z","title":"Rhino review supports an explicitly declared local origin","detail":"A reviewer can place the section reference near supported geometry at large site coordinates. The diagnostic preserves the source file and reports the translation, without changing file size, geometry or precision limits. All 538 native and 61 JavaScript tests passed.","sha":"ab18f9e1292632b740c61627878d9d4d0bc066be"},
     {"at":"2026-12-18T12:31:30.104Z","title":"Rhino 7 face inventory and section review released","detail":"The local diagnostic lists supported faces for explicitly chosen objects and measures the faces a reviewer selects. It verified a 25 mm step and excluded unselected geometry; it does not certify access, safety or compliance. All 535 native and 61 JavaScript tests passed.","sha":"bcdc3ebeb0a125ed71656a6751b31a63dce0cf8b"},
     {"at":"2026-12-18T11:31:55.882Z","title":"Source-checked dimension comparison across marked pages released","detail":"Compares verified picks across up to three separate one-page marked drawings, keeping their source hashes distinct. It reports exact disagreements but does not infer pairings, pick a governing scale or create geometry. All 528 native and 61 JavaScript tests passed.","sha":"18706c4a4276f0d3112433a4aefff8444f4385a1"},
     {"at":"2026-12-18T10:28:30.674Z","title":"Selected vector dimension marks can now be checked against their PDF","detail":"The read-only command verifies explicitly selected vector strokes and separately selected printed millimetre captions on one supported marked PDF. It does not infer that the marks belong together or approve geometry. 523 native and 61 JavaScript tests passed.","sha":"f9cfe3655e685be60bf15ad05d786f7f7f07b549"},

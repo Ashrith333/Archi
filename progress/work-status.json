@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-18T12:31:30.104Z",
+  "updatedAt": "2026-12-18T13:32:41.487Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
@@ -13,11 +13,11 @@
     {
       "title": "Architectural completeness",
       "status": "shipped",
-      "updatedAt": "2026-12-18T12:31:30.104Z",
-      "task": "Released read-only Rhino 7 face inventory and selected section review.",
-      "scope": "Supported native planar closed-solid faces with integer millimetre corners. No automatic route, safety or structural conclusion.",
-      "evidence": "Rotated and sloping plates, an independently verified 25 mm step, stale file and unsupported geometry refusals. 535 native and 61 JavaScript tests passed.",
-      "next": "Challenge the supported profile with practical coordinates and geometry before broadening any claim."
+      "updatedAt": "2026-12-18T13:32:41.487Z",
+      "task": "Released explicit local origins for supported Rhino face reviews.",
+      "scope": "Preserves read-only Rhino 7 source and reports coordinates in a declared frame. No size, precision or supported-topology widening.",
+      "evidence": "Native survey-coordinate fixture mapped the full section back exactly. Wrong origins, fractional corners, inches and oversized inputs are still refused. 538 native and 61 JavaScript tests passed.",
+      "next": "Keep unsupported geometry unresolved. Prioritize input formats for editable models."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
