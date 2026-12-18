@@ -1,14 +1,14 @@
 {
-  "updatedAt": "2026-12-18T04:34:10.869Z",
+  "updatedAt": "2026-12-18T05:31:51.231Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
       "status": "testing",
-      "updatedAt": "2026-12-18T04:34:10.869Z",
-      "task": "Prevent the one-storey PDF importer from saving an upper-floor drawing as a ground-floor shell.",
-      "scope": "Recognized explicit higher-floor captions only. Not multi-storey reconstruction.",
-      "evidence": "Seven synthetic PDF refusals and a valid ground-floor control passed. The upload button was checked on desktop and touch; no project was created on refusal.",
-      "next": "Finish full regression before release. For actual multi-storey reconstruction, confirm the governing dimensions and structural references separately."
+      "updatedAt": "2026-12-18T05:31:51.231Z",
+      "task": "Released the one-storey PDF intake safeguard; test drawing-dimension review separately.",
+      "scope": "Recognized explicit higher-floor captions are refused. No multi-storey reconstruction.",
+      "evidence": "512 native and 61 JavaScript tests passed, including synthetic upload refusals. Five separate synthetic cases kept written dimension conflicts and structural authority independent.",
+      "next": "Verify the path to marked drawing review. For real geometry, confirm governing dimensions and independently verify the structural references."
     },
     {
       "title": "Architectural completeness",

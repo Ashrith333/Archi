@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "71175ca5f2790cdb8bbac5651e57945d52a8dd1e",
+  main: "cfed5fac8cc6b6059946c10b01633b5b51e5c57e",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-18T05:31:51.231Z","title":"Higher-floor PDF safeguard released","detail":"Build model now refuses recognized higher-floor captions rather than saving a misleading one-storey shell. Synthetic PDF refusals, a valid ground-floor upload, desktop and touch passed, along with 512 native and 61 JavaScript tests. No multi-storey reconstruction or parity change."},
     {"at":"2026-12-18T04:34:10.869Z","title":"Multi-floor upload fix enters regression","detail":"Desktop and touch verified that the candidate refuses explicit upper-floor captions instead of saving a single-storey shell. The valid ground-floor control still builds. Separate synthetic tests distinguished landing level gaps and measured offsets on a selected façade. No new product release or parity change."},
     {"at":"2026-12-18T03:27:14.782Z","title":"Direct plan and section shortcuts released","detail":"A101 and C101 ground plans and A301/A302 sections open from Contents when in the active revision’s catalog. Desktop, touch, and exact vector PDF checks passed, along with 510 native and 61 JavaScript tests. Parity unchanged."},
     {"at":"2026-12-18T02:31:20.354Z","title":"More Contents shortcuts in regression","detail":"On desktop and touch, the candidate opened two existing ground-plan sheets and two rectangular sections, including the archived orthogonal sheet. Existing courtyard and elevation shortcuts passed. No release or parity change."},
@@ -94,6 +95,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-18T05:31:51.231Z","title":"Higher-floor PDF safeguard released","detail":"Build model now refuses recognized higher-floor captions rather than saving a misleading one-storey shell. Synthetic PDF refusals, a valid ground-floor upload, desktop and touch passed, along with 512 native and 61 JavaScript tests. No multi-storey reconstruction or parity change.","sha":"cfed5fac8cc6b6059946c10b01633b5b51e5c57e"},
     {"at":"2026-12-18T03:27:14.782Z","title":"Direct plan and section shortcuts released","detail":"A101 and C101 ground plans and A301/A302 sections open from Contents when in the active revision’s catalog. Desktop, touch, and exact vector PDF checks passed, along with 510 native and 61 JavaScript tests. Parity unchanged.","sha":"71175ca5f2790cdb8bbac5651e57945d52a8dd1e"},
     {"at":"2026-12-17T22:28:31.368Z","title":"Read-only IFC lift-to-door evidence released","detail":"Identifies documented direct elevator-to-door links and opening hosts, with missing or ambiguous evidence left unresolved. 510 native and 61 JavaScript checks passed. No parity change.","sha":"bd698d8499f82fc5cfd653e8bf23a7d4df02fbfe"},
     {"at":"2026-12-17T16:32:58.822Z","title":"Courtyard section shortcuts released","detail":"C301 and C302 open directly from Model or Plan Contents. Desktop and touch checks verified selected-revision vector PDFs and no writes; existing elevation shortcuts still pass. 502 native and 61 JavaScript checks passed. No parity-score change.","sha":"07450c7e6d0fc125a89363d1b968d064a31b3efb"},
