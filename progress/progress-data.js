@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "e8101db992c6c724bab8d855a75c971839216c4e",
+  main: "11cb35beb64e6aede93c62b88b1b9cda4b5a8017",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-18T22:29:58.670Z","title":"IFC4 stair handrail evidence check released","detail":"A local command checks explicitly selected stair-flight sides for directly linked handrail records, distinguishes unresolved and absent direct evidence, and leaves the model unchanged. Not an installation or compliance check. 549 native and 61 JavaScript tests passed."},
     {"at":"2026-12-18T21:28:54.841Z","title":"DXF re-export held after independent verification","detail":"A separately re-exported drawing passed a focused linework comparison but was refused in independent regression. The published text-layer check is unchanged. Next: reproduce the difference and verify that any permitted write metadata cannot hide changes to measured geometry."},
     {"at":"2026-12-18T20:35:12.699Z","title":"Read-only annotation check for refused L-plan DXF files","detail":"The experimental local reviewer can verify one selected plain-text layer in supported drawings without returning label text, changing the file or creating geometry. Desktop and touch checks and 548 native and 61 JavaScript tests passed."},
     {"at":"2026-12-18T19:34:47.107Z","title":"Browser review for one measured L-plan doorway released","detail":"The experimental local browser shows selected source wall pieces, the proposed opening and any unresolved rectangles before a separately approved partial STEP. Desktop and touch passed, including independent native CAD readback and archive preservation; 547 native and 61 JavaScript tests passed."},
@@ -111,6 +112,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-18T22:29:58.670Z","title":"IFC4 stair handrail evidence check released","detail":"A local command checks explicitly selected stair-flight sides for directly linked handrail records, distinguishes unresolved and absent direct evidence, and leaves the model unchanged. Not an installation or compliance check. 549 native and 61 JavaScript tests passed.","sha":"11cb35beb64e6aede93c62b88b1b9cda4b5a8017"},
     {"at":"2026-12-18T20:35:12.699Z","title":"Read-only annotation check for refused L-plan DXF files","detail":"The experimental local reviewer can verify one selected plain-text layer in supported drawings without returning label text, changing the file or creating geometry. Desktop and touch checks and 548 native and 61 JavaScript tests passed.","sha":"e8101db992c6c724bab8d855a75c971839216c4e"},
     {"at":"2026-12-18T19:34:47.107Z","title":"Browser review for one measured L-plan doorway released","detail":"The experimental local browser shows selected source wall pieces, the proposed opening and any unresolved rectangles before a separately approved partial STEP. Desktop and touch passed, including independent native CAD readback and archive preservation; 547 native and 61 JavaScript tests passed.","sha":"9691153fe89b8d369252846473830b732472cc4c"},
     {"at":"2026-12-18T18:29:42.252Z","title":"Experimental hosted doorway STEP review for measured L plans","detail":"The local API can review one precisely selected source-measured wall and opening and download partial STEP without changing the saved shell. Independent readback confirmed the opening and both original solids. 547 native and 61 JavaScript tests passed.","sha":"0df286700b5f20aa95986de96b7a6b18c65105d9"},

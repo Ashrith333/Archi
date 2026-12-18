@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-18T21:28:54.841Z",
+  "updatedAt": "2026-12-18T22:29:58.670Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -31,11 +31,11 @@
     {
       "title": "Architectural completeness",
       "status": "shipped",
-      "updatedAt": "2026-12-18T13:32:41.487Z",
-      "task": "Released explicit local origins for supported Rhino face reviews.",
-      "scope": "Preserves read-only Rhino 7 source and reports coordinates in a declared frame. No size, precision or supported-topology widening.",
-      "evidence": "Native survey-coordinate fixture mapped the full section back exactly. Wrong origins, fractional corners, inches and oversized inputs are still refused. 538 native and 61 JavaScript tests passed.",
-      "next": "Keep unsupported geometry unresolved. Prioritize input formats for editable models."
+      "updatedAt": "2026-12-18T22:29:58.670Z",
+      "task": "IFC4 stair handrail evidence check released",
+      "scope": "Read-only IFC4 local command. Expected sides and side assignments are supplied by the reviewer. No physical coverage, safe installation or regulation verdict.",
+      "evidence": "Focused CLI checks distinguished directly linked typed evidence, unresolved records and absent direct evidence. 549 native and 61 JavaScript tests passed.",
+      "next": "Test a simple local UI for the same read-only review and exact source binding."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
