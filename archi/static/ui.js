@@ -552,13 +552,17 @@ function inspectFromHeader(which){
 $("open-layers").addEventListener("click",()=>inspectFromHeader("layers"));
 const contentsSearch=$("contents-search");
 const contentsDrawingCatalogs=new WeakMap();
-const courtyardSectionTitles=new Map([["C301","North–south section"],["C302","East–west section"]]);
+const contentsPlanTitles=new Map([["A101","Ground floor plan"],["C101","Ground-floor plan"]]);
+const contentsSectionTitles=new Map([["A301","North–south section"],["A302","East–west section"],
+  ["C301","North–south section"],["C302","East–west section"]]);
 const normalizeContentsSearch=text=>text.toLowerCase().replace(/[-–—]/g," ");
 function contentsDrawingSource(view){
   const court=Boolean(courtyardGraph(view));
-  const prefix=!court&&orthogonalProject===view.id?"/drawings/orthogonal":"/drawings";
+  const orthogonal=!court&&orthogonalProject===view.id;
+  const prefix=orthogonal?"/drawings/orthogonal":"/drawings";
   return {url:"/api/projects/"+view.id+prefix,suffix:"?revision="+view.revision,
-    ids:court?[...courtyardSectionTitles.keys(),"C401","C402","C403","C411","C412","C413","C414"]:["A401","A402"]};
+    ids:court?["C101","C301","C302","C401","C402","C403","C411","C412","C413","C414"]:
+      ["A101","A301",...(orthogonal?["A302"]:[]),"A401","A402"]};
 }
 function knownContentsDrawings(view){
   const source=contentsDrawingSource(view);
@@ -571,8 +575,9 @@ function knownContentsDrawings(view){
     entry.items=source.ids.flatMap(id=>{
       const candidates=data.sheets.filter(item=>item?.id===id);
       const sheet=candidates[0];
+      const exactTitle=contentsPlanTitles.get(id)??contentsSectionTitles.get(id);
       return candidates.length===1&&typeof sheet.title==="string"&&
-        (courtyardSectionTitles.has(id)?sheet.title===courtyardSectionTitles.get(id):
+        (exactTitle?sheet.title===exactTitle:
           /^(North|South|East|West)(?: [a-z-]+)* elevation$/.test(sheet.title))&&
         sheet.preview_url===source.url+"/"+id+source.suffix?[sheet]:[];
     });
@@ -616,7 +621,8 @@ function refreshContents(){
       add("sheets","Drawing sheets",()=>switchViewer("sheets"));
       const viewed=project;
       for(const item of knownContentsDrawings(viewed)){
-        const key=(courtyardSectionTitles.has(item.id)?"section-sheet:":"elevation-sheet:")+item.id;
+        const kind=contentsPlanTitles.has(item.id)?"plan":contentsSectionTitles.has(item.id)?"section":"elevation";
+        const key=kind+"-sheet:"+item.id;
         add(key,item.id+" · "+item.title,()=>{
           if(project===viewed)switchViewer("sheets",true,item);
         });
