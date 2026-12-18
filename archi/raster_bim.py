@@ -5,6 +5,7 @@ from collections import deque
 from fractions import Fraction
 from hashlib import sha256
 from io import BytesIO
+import re
 import struct
 
 from intake import InputError
@@ -31,7 +32,7 @@ def num(x, low, hi):
     return type(x) is int and low<=x<=hi
 
 
-def parse_png(encoded):
+def _read_png(encoded,crop_px):
     if not isinstance(encoded,str) or not 0<len(encoded)<=(LIMIT+2)//3*4:
         deny("Select one PNG up to 1 MiB.")
     try:
@@ -58,6 +59,8 @@ def parse_png(encoded):
     w,h,d,c,a,b,i=struct.unpack(">IIBBBBB",raw[16:29])
     if not 30<=w<=1200 or not 30<=h<=1200 or w*h>900000 or (d,c,a,b,i) not in ((1,0,0,0,0),(8,0,0,0,0),(8,2,0,0,0)):
         deny("Use a bounded unrotated 1-bit or 8-bit grayscale or 8-bit RGB PNG, without interlace.")
+    if crop_px is not None:
+        _crop_bounds(crop_px,w,h)
     try:
         from PIL import Image
         with Image.open(BytesIO(raw),formats=["PNG"]) as image:
@@ -65,22 +68,35 @@ def parse_png(encoded):
                 raise ValueError
             image.verify()
         with Image.open(BytesIO(raw),formats=["PNG"]) as image:
+            if crop_px is not None:
+                image=image.crop(tuple(crop_px))
             p=(image.convert("L") if image.mode=="1" else image).tobytes()
             if image.mode=="RGB":
                 red=p[::3]
                 if red!=p[1::3] or red!=p[2::3]:
                     raise ValueError
                 p=red
-            if len(p)!=w*h or set(p)!={0,255}:
+            if len(p)!=(w*h if crop_px is None else (crop_px[2]-crop_px[0])*(crop_px[3]-crop_px[1])) or set(p)!={0,255}:
                 raise ValueError
     except (ImportError,ValueError,OSError,RuntimeError):
         deny("The supported profile uses only exact black wall pixels on a white background, without labels or antialiasing.")
     return raw,p,w,h
 
 
+def parse_png(encoded):
+    return _read_png(encoded,None)
+
+
 def _rect(raw,w,h):
     return (isinstance(raw,list) and len(raw)==4 and all(type(v) is int for v in raw)
             and 0<=raw[0]<raw[2]<=w and 0<=raw[1]<raw[3]<=h)
+
+
+def _crop_bounds(crop,w,h):
+    if (not _rect(crop,w,h) or min(crop[2]-crop[0],crop[3]-crop[1])<30
+            or crop==[0,0,w,h]):
+        deny("Choose a smaller crop of at least 30 by 30 pixels inside the original image.")
+    return crop[2]-crop[0],crop[3]-crop[1]
 
 
 def _layout(raw):
@@ -110,8 +126,7 @@ def _layout(raw):
     return (x,y,X,Y),t,horizontal
 
 
-def inspect(encoded):
-    raw,p,w,h=parse_png(encoded)
+def _inspect_pixels(p,w,h):
     rows=[p[i*w:(i+1)*w] for i in range(h)]
     top,bottom=-1,-1
     left,right=w,0
@@ -170,7 +185,24 @@ def inspect(encoded):
     layout={"width_px":w,"height_px":h,"outer_px":[left,top,right,bottom],
             "inner_px":inner,"traces_px":sorted(traces)}
     _layout(layout)
-    return layout,sha256(raw).hexdigest()
+    return layout
+
+
+def inspect(encoded):
+    raw,p,w,h=parse_png(encoded)
+    return _inspect_pixels(p,w,h),sha256(raw).hexdigest()
+
+
+def inspect_crop(encoded,crop_px):
+    if not isinstance(crop_px,list):
+        deny("Choose an explicit crop rectangle in whole source-image pixels.")
+    raw,p,w,h=_read_png(encoded,crop_px)
+    cw,ch=_crop_bounds(crop_px,w,h)
+    layout=_inspect_pixels(p,cw,ch)
+    return layout,sha256(raw).hexdigest(),{
+        "crop_px":crop_px,"source_width_px":w,"source_height_px":h,
+        "crop_pixels_sha256":sha256(p).hexdigest(),
+    }
 
 
 def _graph(layout,m):
@@ -206,24 +238,41 @@ def _graph(layout,m):
     return graph,{"numerator":scale.numerator,"denominator":scale.denominator}
 
 
-def review(encoded,measurements,confirm):
+def review(encoded,measurements,confirm,*,crop=None):
     if confirm is not True:
         deny("Confirm the highlighted gap is one hosted interior doorway before reviewing.")
-    layout,digest=inspect(encoded)
+    region=None
+    if crop is None:
+        layout,digest=inspect(encoded)
+    else:
+        layout,digest,region=inspect_crop(encoded,crop)
     graph,scale=_graph(layout,measurements)
     record={"profile":PROFILE,"layout":layout,"measurements":measurements,"scale":scale,
             "confirmed_hosted_doorway":True,
             "dimension_basis":{"plan":"user_confirmed_independent_dimensions","vertical":"reviewed_non_image_values"}}
+    if region is not None:
+        record["reviewed_crop"]=region
     return graph,record,digest
 
 
 def provenance(record,model,*,initial=False):
     if (not isinstance(record,dict)
-            or record.keys()!={"profile","layout","measurements","scale","confirmed_hosted_doorway","dimension_basis"}
+            or record.keys()-{"reviewed_crop"}!={"profile","layout","measurements","scale","confirmed_hosted_doorway","dimension_basis"}
             or record["profile"]!=PROFILE or record["confirmed_hosted_doorway"] is not True
             or record["dimension_basis"]!={"plan":"user_confirmed_independent_dimensions","vertical":"reviewed_non_image_values"}):
         deny("Invalid saved raster BIM provenance.")
     expected,scale=_graph(record["layout"],record["measurements"])
+    if "reviewed_crop" in record:
+        region=record["reviewed_crop"]
+        if not isinstance(region,dict) or region.keys()!={"crop_px","source_width_px","source_height_px","crop_pixels_sha256"}:
+            deny("Invalid saved raster crop evidence.")
+        w,h=region["source_width_px"],region["source_height_px"]
+        digest=region["crop_pixels_sha256"]
+        if not num(w,30,1200) or not num(h,30,1200) or w*h>900000 or not isinstance(digest,str) or not re.fullmatch(r"[0-9a-f]{64}",digest):
+            deny("Invalid saved raster crop dimensions or fingerprint.")
+        cw,ch=_crop_bounds(region["crop_px"],w,h)
+        if (cw,ch)!=(record["layout"]["width_px"],record["layout"]["height_px"]):
+            deny("The saved crop does not match the reviewed pixel coordinates.")
     if (not isinstance(record["scale"],dict) or any(type(v) is not int for v in record["scale"].values()) or
             record["scale"]!=scale or any(model.get(k)!=expected[k] for k in ("length","depth","thickness","height","slab"))):
         deny("The calibrated raster evidence and saved shell do not agree.")

@@ -125,6 +125,16 @@
           <input id="raster-bim-file" type="file" accept=".png,image/png">
           <label for="raster-bim-profile">Plan layout</label>
           <select id="raster-bim-profile"><option value="single">One interior partition</option><option value="pair">Two perpendicular interior partitions</option></select>
+          <details id="raster-bim-crop-controls">
+            <summary>Use a selected pixel region · one partition only</summary>
+            <p class="subtle">Leave blank to inspect the entire image. Otherwise enter the original image's pixel bounds, measured from its top-left. Right and bottom are exclusive. Include the complete shell and a white margin on all sides. Dimensions and labels outside the region are not used.</p>
+            <div class="raster-bim-calibration">
+              <div><label for="raster-bim-crop-left">Left (px)</label><input id="raster-bim-crop-left" type="text" inputmode="numeric" maxlength="4"></div>
+              <div><label for="raster-bim-crop-top">Top (px)</label><input id="raster-bim-crop-top" type="text" inputmode="numeric" maxlength="4"></div>
+              <div><label for="raster-bim-crop-right">Right (px)</label><input id="raster-bim-crop-right" type="text" inputmode="numeric" maxlength="4"></div>
+              <div><label for="raster-bim-crop-bottom">Bottom (px)</label><input id="raster-bim-crop-bottom" type="text" inputmode="numeric" maxlength="4"></div>
+            </div>
+          </details>
           <button id="raster-bim-inspect" type="button">Inspect image</button>
           <p id="raster-bim-status" class="subtle" role="status" aria-live="polite"></p>
           <div id="raster-bim-evidence" hidden>

@@ -1162,20 +1162,30 @@ class Handler(BaseHTTPRequestHandler):
         fields={"png_base64","measurements",confirmation}
         engine=raster_bim_pair if pair else raster_bim
         kind="raster_bim_pair" if pair else "raster_bim"
+        cropped=not pair and "crop_px" in body
+        region={}
+        if cropped:
+            fields.add("crop_px")
+            if not isinstance(body["crop_px"],list):
+                raise InputError("Choose an explicit crop rectangle in whole source-image pixels.")
         if phase=="inspect":
-            if body.keys()!={"png_base64"}:
-                raise InputError("Send the selected PNG only for the read-only evidence view.")
+            if body.keys()!=({"png_base64","crop_px"} if cropped else {"png_base64"}):
+                raise InputError("Send the selected PNG and any explicit review crop for the read-only evidence view.")
             if pair:
                 layout,gaps,digest=engine.inspect(body["png_base64"])
+            elif cropped:
+                layout,digest,region=engine.inspect_crop(body["png_base64"],body["crop_px"])
             else:
                 layout,digest=engine.inspect(body["png_base64"])
             self.json({"kind":kind+"_evidence","layout":layout,"source_sha256":digest,
-                       "measured":False,"committed":False,**({"gaps_px":gaps} if pair else {})})
+                       "measured":False,"committed":False,**({"gaps_px":gaps} if pair else {}),
+                       **({"reviewed_crop":region} if cropped else {})})
             return
         apply=phase=="create"
         if body.keys()!=(fields|{"review_token"} if apply else fields):
             raise InputError("Supply the original PNG, five measured dimensions, and confirm the doorway.")
-        model,evidence,digest=engine.review(body["png_base64"],body["measurements"],body[confirmation])
+        model,evidence,digest=engine.review(body["png_base64"],body["measurements"],body[confirmation],
+                                            **({"crop":body["crop_px"]} if cropped else {}))
         if apply:
             token=body["review_token"]
             if not isinstance(token,str) or not re.fullmatch(r"[0-9a-f]{32}\.[0-9a-f]{64}",token):
