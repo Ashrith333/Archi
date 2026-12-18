@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "cfed5fac8cc6b6059946c10b01633b5b51e5c57e",
+  main: "a24122707f444fefdc66839f45970cb3b9504c6e",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-18T06:32:34.131Z","title":"Read-only drawing review guidance released","detail":"A higher-floor PDF refusal now points to the existing marked-drawing evidence review. Desktop and touch confirmed manual PDF and manifest selection and no project creation. Optional IFC download still works with the local dependency. 512 native and 61 JavaScript tests passed. No reconstruction or parity change."},
     {"at":"2026-12-18T05:31:51.231Z","title":"Higher-floor PDF safeguard released","detail":"Build model now refuses recognized higher-floor captions rather than saving a misleading one-storey shell. Synthetic PDF refusals, a valid ground-floor upload, desktop and touch passed, along with 512 native and 61 JavaScript tests. No multi-storey reconstruction or parity change."},
     {"at":"2026-12-18T04:34:10.869Z","title":"Multi-floor upload fix enters regression","detail":"Desktop and touch verified that the candidate refuses explicit upper-floor captions instead of saving a single-storey shell. The valid ground-floor control still builds. Separate synthetic tests distinguished landing level gaps and measured offsets on a selected façade. No new product release or parity change."},
     {"at":"2026-12-18T03:27:14.782Z","title":"Direct plan and section shortcuts released","detail":"A101 and C101 ground plans and A301/A302 sections open from Contents when in the active revision’s catalog. Desktop, touch, and exact vector PDF checks passed, along with 510 native and 61 JavaScript tests. Parity unchanged."},
@@ -95,6 +96,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-18T06:32:34.131Z","title":"Read-only drawing review guidance released","detail":"A higher-floor PDF refusal now points to the existing marked-drawing evidence review. Desktop and touch confirmed manual PDF and manifest selection and no project creation. Optional IFC download still works with the local dependency. 512 native and 61 JavaScript tests passed. No reconstruction or parity change.","sha":"a24122707f444fefdc66839f45970cb3b9504c6e"},
     {"at":"2026-12-18T05:31:51.231Z","title":"Higher-floor PDF safeguard released","detail":"Build model now refuses recognized higher-floor captions rather than saving a misleading one-storey shell. Synthetic PDF refusals, a valid ground-floor upload, desktop and touch passed, along with 512 native and 61 JavaScript tests. No multi-storey reconstruction or parity change.","sha":"cfed5fac8cc6b6059946c10b01633b5b51e5c57e"},
     {"at":"2026-12-18T03:27:14.782Z","title":"Direct plan and section shortcuts released","detail":"A101 and C101 ground plans and A301/A302 sections open from Contents when in the active revision’s catalog. Desktop, touch, and exact vector PDF checks passed, along with 510 native and 61 JavaScript tests. Parity unchanged.","sha":"71175ca5f2790cdb8bbac5651e57945d52a8dd1e"},
     {"at":"2026-12-17T22:28:31.368Z","title":"Read-only IFC lift-to-door evidence released","detail":"Identifies documented direct elevator-to-door links and opening hosts, with missing or ambiguous evidence left unresolved. 510 native and 61 JavaScript checks passed. No parity change.","sha":"bd698d8499f82fc5cfd653e8bf23a7d4df02fbfe"},
