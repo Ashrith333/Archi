@@ -1,14 +1,14 @@
 {
-  "updatedAt": "2026-12-18T08:30:03.905Z",
+  "updatedAt": "2026-12-18T09:30:48.998Z",
   "lanes": [
     {
       "title": "Multi-storey drawing intake",
       "status": "testing",
-      "updatedAt": "2026-12-18T08:30:03.905Z",
-      "task": "Released read-only comparison for declared drawing dimensions.",
-      "scope": "Local CLI; manually transcribed plot and written spans, not original drawing verification.",
-      "evidence": "Four focused tests and the documented example passed, along with 516 native and 61 JavaScript tests. Report leaves site, footprint and structural-grid authority unresolved.",
-      "next": "Run full regression on the local-browser version. No reconstruction or geometry authorization."
+      "updatedAt": "2026-12-18T09:30:48.998Z",
+      "task": "Released the local browser version of declared dimension comparison.",
+      "scope": "Read-only panel comparison for manually transcribed spans; no original drawing verification or geometry.",
+      "evidence": "518 native and 61 JavaScript tests passed, plus desktop/touch and independent stale response checks. Optional marked IFC workflow still passes.",
+      "next": "Test matching reviewer-selected printed captions to explicit vector picks without assuming they are related or choosing dimensions."
     },
     {
       "title": "Architectural completeness",
