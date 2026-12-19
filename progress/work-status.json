@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T05:28:04.108Z",
+  "updatedAt": "2026-12-19T06:31:36.803Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -48,12 +48,12 @@
     },
     {
       "title": "Model views and sheets",
-      "status": "testing",
-      "updatedAt": "2026-12-19T05:28:04.108Z",
-      "task": "Testing editable courtyard section cut linework.",
-      "scope": "Proposed C301/C302 cut contours in 1:1 millimetres, not a full editable sheet.",
-      "evidence": "Both native cuts round-tripped through DXF in memory. Product route and revision controls are not released.",
-      "next": "Verify editable linework, archive pinning and unsupported geometry refusals."
+      "status": "shipped",
+      "updatedAt": "2026-12-19T06:31:36.803Z",
+      "task": "Editable courtyard section linework released",
+      "scope": "Local API only: revision-pinned C301/C302 cut contours in 1:1 millimetres for supported centred courtyard models. Not a full sheet.",
+      "evidence": "Current and archived DXFs reopened independently. Unsupported geometry was refused. 552 native and 61 JavaScript tests passed.",
+      "next": "Verify a download control in the local editor without offering it for unsupported views or revisions."
     },
     {
       "title": "Five-level vector intake pilot",

@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "b6c70f81e7ab3659902ea86aba8f6e861fc3f84d",
+  main: "b5a7d8734bc358552140b87029947a87efca4f63",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-19T06:31:36.803Z","title":"Editable courtyard section linework released","detail":"The local API exports C301/C302 cut contours in 1:1 millimetres from explicit saved revisions of supported courtyard models. Independently reopened archived and current DXFs; 552 native and 61 JavaScript tests passed. This is not a complete drawing sheet or a public editor."},
     {"at":"2026-12-19T05:28:04.108Z","title":"Corrected drawing passed; courtyard DXF prototype next","detail":"A separately corrected synthetic drawing exported five slabs and one opening. The original conflict, decision record and mismatched file pairs stayed blocked. The next prototype traces editable courtyard section contours from the same cut used by the PDF."},
     {"at":"2026-12-19T04:29:11.143Z","title":"Testing corrected multi-level drawings without changing the original","detail":"The released advisory command does not change the drawing or approve export. Next test: a conflicting original stays refused while a separately corrected and verified synthetic sheet exports only its intended slabs. Also rechecking whether existing courtyard sections are easy to find."},
     {"at":"2026-12-19T03:31:42.522Z","title":"Read-only dimension decision command released","detail":"A local command verifies the exact marked PDFs and picks, then records the reviewer's chosen witness, rationale and signed differences. It cannot set scale or approve export; use an independently validated corrected sheet. 550 native and 61 JavaScript tests passed."},
@@ -120,6 +121,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-19T06:31:36.803Z","title":"Editable courtyard section linework released","detail":"The local API exports C301/C302 cut contours in 1:1 millimetres from explicit saved revisions of supported courtyard models. Independently reopened archived and current DXFs; 552 native and 61 JavaScript tests passed. This is not a complete drawing sheet or a public editor.","sha":"b5a7d8734bc358552140b87029947a87efca4f63"},
     {"at":"2026-12-19T03:31:42.522Z","title":"Read-only dimension decision command released","detail":"A local command verifies the exact marked PDFs and picks, then records the reviewer's chosen witness, rationale and signed differences. It cannot set scale or approve export; use an independently validated corrected sheet. 550 native and 61 JavaScript tests passed.","sha":"b6c70f81e7ab3659902ea86aba8f6e861fc3f84d"},
     {"at":"2026-12-18T23:35:08.517Z","title":"IFC4 stair handrail evidence in the local editor","detail":"Open a bounded IFC4 and its exact matching reviewer declarations to see linked, unresolved or absent direct handrail records by expected side. Desktop and touch checked stale results, unchanged project storage and no external requests. 549 native and 61 JavaScript checks passed.","sha":"16131478e4bacff08d808ab721bf7b94c1d71e06"},
     {"at":"2026-12-18T22:29:58.670Z","title":"IFC4 stair handrail evidence check released","detail":"A local command checks explicitly selected stair-flight sides for directly linked handrail records, distinguishes unresolved and absent direct evidence, and leaves the model unchanged. Not an installation or compliance check. 549 native and 61 JavaScript tests passed.","sha":"11cb35beb64e6aede93c62b88b1b9cda4b5a8017"},
