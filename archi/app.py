@@ -2191,6 +2191,21 @@ class Handler(BaseHTTPRequestHandler):
                        "/review-dimension-witnesses", "/review-dimension-witnesses.js", "/api/review-dimension-witnesses"):
             from marked_stack_http import serve
             return serve(self,method,u.path,APP/"static")
+        courtyard_dxf=re.fullmatch(r"/api/projects/([0-9a-f]{32})/drawings/(C30[12])-section-linework\.dxf",u.path)
+        if courtyard_dxf:
+            if method!="GET": raise FileNotFoundError("Section linework requires GET.")
+            self.no_get_body()
+            revision=open_revision_query(u.query)
+            if revision is None: raise InputError("Select one explicit saved revision for courtyard section linework.")
+            from courtyard_section_dxf import linework
+            pid,sheet=courtyard_dxf.groups()
+            with LOCK:
+                item=read_project_revision(self.server.data,pid,revision)
+                if item["revision"]!=revision: raise FileNotFoundError("Saved revision not found.")
+                output=linework(item["model"],sheet,revision)
+            name=f"archi-{sheet}-r{revision}-section-linework.dxf"
+            self.send_bytes(output,"application/dxf",headers={"Content-Disposition":f'attachment; filename="{name}"'})
+            return
         if method=="GET" and u.path=="/ifc-inspection.js":
             self.send_bytes((APP/"static"/"ifc-inspection.js").read_bytes(),"text/javascript; charset=utf-8")
             return
