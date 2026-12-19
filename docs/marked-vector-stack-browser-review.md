@@ -9,7 +9,10 @@ and cancels any pending browser response.
 After a successful first-floor-void review, **Download verified slab IFC4** is
 a separate action. It requires optional local IfcOpenShell support. The local
 worker rechecks both original files, builds and reopens the IFC4 in memory, and
-returns it only after verification. The app does not save either source file,
+returns it only after verification. The browser checks the reopened slab inventory
+against the reviewed elevations and exact download bytes before saving. It displays
+the five slab tops in millimetres and the first-floor-only through-void; a missing
+or inconsistent readback blocks the download. The app does not save either source file,
 the export, or a project. Your browser handles saving the download. A new
 file selection requires a new review. The IFC4 contains five typed slabs and
 the first-floor opening only, not a complete building or native Revit families.

@@ -134,7 +134,7 @@
       if (data.pdf_sha256 !== hp || data.manifest_sha256 !== hm) throw new Error("Evidence does not match the selected files.");
       draw(data,selected);
       if (selected === "slab") {
-        reviewed = {a,b,hp,hm,void:data.void.level};
+        reviewed = {a,b,hp,hm,void:data.void.level, tops:data.levels.map(l => l.elevation_mm)};
         if (reviewed.void !== "L2") downloadStatus.textContent = "IFC4 requires the void on the first floor.";
       }
       status.textContent = "Checked. No project or file was created.";
@@ -194,6 +194,17 @@
         throw new Error("The IFC4 response did not pass its byte check.");
       }
       if (!current()) return;
+      const header = reply.headers.get("X-Archi-Ifc-Readback");
+      let receipt;
+      try { if (header && header.length <= 2048) receipt = JSON.parse(header); }
+      catch (_) { /* A malformed receipt never leads to a download. */ }
+      if (receipt?.profile !== "reviewed_rectangular_slab_ifc4" || receipt.units !== "mm" ||
+          receipt.ifc_sha256 !== reply.headers.get("X-Archi-Ifc-Sha256") || receipt.bytes !== size ||
+          !Array.isArray(receipt.slabs) || receipt.slabs.length !== 5 ||
+          !receipt.slabs.every((l,i) => l?.level === "L"+(i+1) && l.top_mm === saved.tops[i] &&
+              l.through_void === (i === 1))) {
+        throw new Error("The IFC4 readback does not match the reviewed slabs.");
+      }
       const url = URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
       const anchor = document.createElement("a");
       anchor.hidden = true;
@@ -205,7 +216,9 @@
         anchor.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
-      downloadStatus.textContent = "IFC4 download requested. No project was saved.";
+      const inventory = receipt.slabs.map(l => l.level + ": " + millimetres(l.top_mm)).join("; ");
+      downloadStatus.textContent = "IFC4 download requested. Reopened and verified 5 slab solids. " +
+        inventory + ". Only L2 has a through-void. Slabs only; no walls or columns. No project was saved.";
     } catch (error) {
       if (active === controller && pdf.files[0] === saved.a && manifest.files[0] === saved.b) {
         downloadStatus.dataset.error = "true";

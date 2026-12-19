@@ -13,6 +13,7 @@ def main():
                       (resource.RLIMIT_NOFILE, 64), (resource.RLIMIT_FSIZE, 0),
                       (resource.RLIMIT_CORE, 0)):
         _limit(kind, cap)
+    from marked_stack_ifc_receipt import frame
     from multi_level_vector_ifc import MAX_IFC_BYTES, build_verified_ifc
     from multi_level_vector_review import MAX_MANIFEST_BYTES, MAX_PDF_BYTES
     raw = sys.stdin.buffer.read(MAX_PDF_BYTES + MAX_MANIFEST_BYTES + 5)
@@ -22,11 +23,10 @@ def main():
             raise ValueError
         manifest = json.loads(raw[4+n:].decode("utf-8"), object_pairs_hook=_unique, parse_constant=_constant)
         data, report = build_verified_ifc(raw[4:4+n], manifest)
-        if not 0 < len(data) <= MAX_IFC_BYTES or report["bytes"] != len(data):
-            raise ValueError
+        verified = frame(data, report, MAX_IFC_BYTES)
     except (ValueError, TypeError, RuntimeError, AttributeError, OSError):
         return 2
-    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.write(verified)
     return 0
 
 

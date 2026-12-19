@@ -1,5 +1,6 @@
 """Real desktop/touch IFC4 download, reopened independently; optional native dependencies required."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import sys
@@ -97,8 +98,26 @@ def view(browser,origin,touch,out):
         assert dest.read_bytes()==reply.body()
         assert reply.headers["x-archi-ifc-sha256"]==hashlib.sha256(dest.read_bytes()).hexdigest()
         reopened(dest)
+        receipt = json.loads(reply.headers["x-archi-ifc-readback"])
+        assert receipt["bytes"] == len(dest.read_bytes())
+        assert receipt["ifc_sha256"] == hashlib.sha256(dest.read_bytes()).hexdigest()
+        assert [(l["level"], l["top_mm"], l["through_void"]) for l in receipt["slabs"]] == [
+            ("L1","0",False), ("L2","2845",True), ("L3","5875",False), ("L4","9080",False), ("L5","12010",False)]
+        expect(E("#stack-download-status")).to_contain_text("Reopened and verified 5 slab solids")
+        expect(E("#stack-download-status")).to_contain_text("L5: 12010 mm")
         expect(E("#stack-download-status")).to_contain_text("No project was saved")
         page.screenshot(path=out/f"download-{vp}.png")
+
+        # Remove or contradict only the exact readback header; valid raw IFC bytes
+        # and input/output digests must not cause a browser download without it.
+        headers = reply.headers
+        base = {k:v for k,v in headers.items() if k != "x-archi-ifc-readback"}
+        receipt["slabs"][1]["top_mm"]="2846"
+        for forged in (base, {**base,"x-archi-ifc-readback":json.dumps(receipt)}):
+            page.route(origin+PATH,lambda route:route.fulfill(status=200,headers=forged,body=dest.read_bytes()),times=1)
+            hit("#stack-download")
+            expect(E("#stack-download-status")).to_contain_text("readback does not match")
+            assert len(downloaded)==1
 
         # Hold a genuine verified response, then change the selected files.
         # Its eventual arrival cannot initiate another browser download.
@@ -121,7 +140,7 @@ def view(browser,origin,touch,out):
         review(422)
         expect(E("#stack-download")).to_be_disabled()
         assert len(downloaded)==1 and not errors
-        assert len([1 for method,url in requests if method=="POST" and url==origin+PATH])==2
+        assert len([1 for method,url in requests if method=="POST" and url==origin+PATH])==4
         print(f"PASS {vp} {'touch' if touch else 'mouse'}: actual download reopens independently; stale and invalid refused.",flush=True)
     finally:
         context.close()

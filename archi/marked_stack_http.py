@@ -9,6 +9,7 @@ import time
 
 from bounded_preview_worker import PreviewWorkerError, run_preview_worker
 from dimension_witnesses import LIMIT as WITNESS_LIMIT
+from marked_stack_ifc_receipt import MAX_RECEIPT, unframe
 
 PAGE = "/review-marked-stack"
 REVIEW = "/api/review-marked-stack"
@@ -166,11 +167,12 @@ def _download(handler, length):
     refused = ({"error":"No IFC4 was generated. Verify both files and local optional IFC4 support."}, 422)
     child = Path(__file__).resolve().with_name("marked_stack_ifc_worker.py")
     try:
-        data = run_preview_worker(
+        framed = run_preview_worker(
             (sys.executable, "-I", "-B", str(child)), payload,
-            cwd=child.parent, output_limit=MAX_IFC, timeout=18,
+            cwd=child.parent, output_limit=4 + MAX_RECEIPT + MAX_IFC, timeout=18,
         )
-    except PreviewWorkerError:
+        receipt, data = unframe(framed, MAX_IFC)
+    except (PreviewWorkerError, ValueError, RecursionError):
         return refused
     if not data.startswith(b"ISO-10303-21;") or not data.rstrip().endswith(b"END-ISO-10303-21;"):
         return refused
@@ -179,6 +181,7 @@ def _download(handler, length):
         "X-Archi-Pdf-Sha256": sha256(payload[4:4+n]).hexdigest(),
         "X-Archi-Manifest-Sha256": sha256(payload[4+n:]).hexdigest(),
         "X-Archi-Ifc-Sha256": sha256(data).hexdigest(),
+        "X-Archi-Ifc-Readback": receipt,
     }), 200
 
 
