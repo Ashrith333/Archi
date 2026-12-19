@@ -24,3 +24,21 @@ The derived digest is not a PDF digest or approval. A reviewer chooses both the
 strokes and the caption crops: their relationship is not inferred. Agreement
 does not establish a governing dimension, structural grid, or construction
 authority. No geometry or project is created.
+
+### Record an advisory choice for conflicting witnesses
+
+Run `python -B tools/record_dimension_advisory.py picks.json decision.json --pdf original-A.pdf`
+(repeat `--pdf` in manifest order, up to three). The decision JSON has exactly these fields:
+
+- `profile`: `advisory-dimension-choice-v1`
+- `pick_manifest_sha256`: SHA-256 of the exact picks JSON, including whitespace.
+- `source_pdf_sha256`: ordered array of SHA-256 strings for the original PDFs.
+- `selected`: `{"panel_id":"A","witness":"building_x"}`, with your verified pick identifiers.
+- `rationale`: your reason for assessing revision against this witness, up to 500 characters.
+
+The command rechecks the original files and reports exact signed plot-minus-written
+millimetres relative to the selected witness. It writes nothing except its advisory
+JSON to stdout. A recorded choice always returns `revision_required`, not an
+approval, signature, official scale, or permission to construct. Consistent sources
+need no conflict advisory. This record is not a slab manifest: the separately prepared
+combined marked sheet still has to pass its own exact review before any export.
