@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T03:31:42.522Z",
+  "updatedAt": "2026-12-19T04:29:11.143Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -21,12 +21,12 @@
     },
     {
       "title": "Multi-storey drawing intake",
-      "status": "shipped",
-      "updatedAt": "2026-12-19T03:31:42.522Z",
-      "task": "Read-only dimension decision command released",
-      "scope": "Local command only. Witness preference and exact signed discrepancies, not a governing scale, construction authority or export approval.",
-      "evidence": "Exact original and pick-file tamper controls plus 550 native and 61 JavaScript tests passed.",
-      "next": "Test reconciliation on corrected synthetic sheets; keep any browser workflow separate from export."
+      "status": "testing",
+      "updatedAt": "2026-12-19T04:29:11.143Z",
+      "task": "Testing corrected multi-level drawings without changing the original",
+      "scope": "Separate synthetic source revisions; the original stays unchanged and cannot be forced through export.",
+      "evidence": "Advisory CLI released and verified. Corrected-source end-to-end testing is underway.",
+      "next": "Verify intended five slabs and opening against the corrected source, with old and mismatched source versions still refused."
     },
     {
       "title": "Architectural completeness",
