@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-19T12:32:32.052Z","title":"Checking guard coverage evidence","detail":"Confirmed the slab export update and its tracker deployment. Reviewing how Archi can distinguish a measured guard gap from missing evidence. No new release."},
     {"at":"2026-12-19T11:28:35.816Z","title":"Verified slab inventory shown for IFC4 downloads","detail":"The local marked-drawing export shows the five verified slab elevations and the first-floor opening from the exact IFC4 file. Desktop and touch reopened the download; 553 native and 61 JavaScript checks passed. Slabs only, no project saved."},
     {"at":"2026-12-19T10:35:04.511Z","title":"Multi-level export verification display in development","detail":"Verified the previous tracker deployment; product main is unchanged. Working on showing which slab levels and opening survived IFC export, tied to the exact file. Conflicting input drawings are still blocked. No new release."},
     {"at":"2026-12-19T09:32:29.539Z","title":"School drawing export validation under review","detail":"Verified the courtyard download release and its tracker deployment. Checking the corrected test drawing workflow for gaps in confirming every expected level and opening survives editable export. Conflicting source drawings remain blocked; no new release."},
