@@ -48,7 +48,7 @@ _MARK = re.compile(r"[DW][0-9]{1,4}")
 _HASH = re.compile(r"[0-9a-f]{64}")
 _GUID = re.compile(r"[0-3][A-Za-z0-9_$]{21}")
 def raster_provenance(record, model, *, initial=False):
-    if isinstance(record,dict) and record.get("profile")==raster_bim_pair.PROFILE:
+    if isinstance(record,dict) and record.get("profile") in raster_bim_pair.PROFILES:
         return raster_bim_pair.provenance(record,model,initial=initial)
     return raster_bim.provenance(record,model,initial=initial)
 

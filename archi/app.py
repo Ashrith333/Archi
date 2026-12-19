@@ -1195,7 +1195,7 @@ class Handler(BaseHTTPRequestHandler):
             pid,requested=token.split(".")
         else:
             pid=uuid.uuid4().hex
-        proof=chat_token(pid,1,digest,{"type":engine.PROFILE},review_models=[model,evidence])
+        proof=chat_token(pid,1,digest,{"type":evidence["profile"]},review_models=[model,evidence])
         if apply and not hmac.compare_digest(proof,requested):
             raise InputError("The original image, dimensions or confirmed geometry changed; review again.")
         solids(model)

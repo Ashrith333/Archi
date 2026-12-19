@@ -2501,8 +2501,7 @@ function rasterBimLayout(d,pairGaps=null){
   return horizontal?[a[2],a[1],b[0],a[3]]:[a[0],a[3],a[2],b[1]];
 }
 function rasterBimGapLabel(gap,id,layout,region){
-  // The pairing service only supports perpendicular pairs. Determine direction
-  // from the two trace faces, rather than an aspect-ratio guess for a thin gap.
+  // Determine direction from the two trace faces, not the gap aspect ratio.
   const [x,y,X,Y]=gap;
   const horizontal=layout.traces_px.some(r=>r[2]===x&&r[1]===y&&r[3]===Y)&&
                    layout.traces_px.some(r=>r[0]===X&&r[1]===y&&r[3]===Y);

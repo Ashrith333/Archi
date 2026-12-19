@@ -94,8 +94,6 @@ def layout_pairs(layout):
             desc=[_layout(e) for e in pair]
         except InputError:
             continue
-        if desc[0][2]==desc[1][2]:
-            continue
         gaps=[]
         for one,(_,_,h) in zip(pair,desc):
             p,q=one["traces_px"]
@@ -108,9 +106,18 @@ def layout_pairs(layout):
 
 PLANNER="Measured two-partition raster BIM"
 PROFILE="calibrated-raster-rectangular-perpendicular-pair-v1"
+PARALLEL_PROFILE="calibrated-raster-rectangular-parallel-pair-v1"
+PROFILES=(PROFILE,PARALLEL_PROFILE)
+
+
+def pair_profile(model):
+    a,b=model["partitions"]
+    return PARALLEL_PROFILE if a["axis"]==b["axis"] else PROFILE
+
+
 WARNINGS=(
     "Concept geometry from a clean top-down binary image and independent width/depth; no elevation is measured from pixels.",
-    "Only one rectangle and two nonmeeting perpendicular partitions with separately confirmed doorway gaps are modeled.",
+    "Only one rectangle and two nonmeeting axis-aligned partitions with separately confirmed doorway gaps are modeled.",
     "Heights are reviewed assumptions, not measured or suitable for construction without verification.",
 )
 BASIS={"plan":"user_confirmed_independent_dimensions","vertical":"reviewed_non_image_values"}
@@ -154,7 +161,7 @@ def review(encoded,m,confirmed,*,crop=None):
     else:
         layout,gaps,digest,region=inspect_crop(encoded,crop)
     model,scale=graph(layout,m,confirmed)
-    evidence={"profile":PROFILE,"layout":layout,"measurements":m,"scale":scale,
+    evidence={"profile":pair_profile(model),"layout":layout,"measurements":m,"scale":scale,
               "confirmed_gaps_px":gaps,"dimension_basis":dict(BASIS)}
     if region is not None:
         evidence["reviewed_crop"]=region
@@ -163,13 +170,15 @@ def review(encoded,m,confirmed,*,crop=None):
 def provenance(value,model,*,initial=False):
     if (not isinstance(value,dict)
         or value.keys()-{"reviewed_crop"}!={"profile","layout","measurements","scale","confirmed_gaps_px","dimension_basis"}
-        or value["profile"]!=PROFILE or value["dimension_basis"]!=BASIS):
+        or value["profile"] not in PROFILES or value["dimension_basis"]!=BASIS):
         deny("Invalid saved two-partition raster evidence.")
     layout=value["layout"]
     if (not isinstance(layout,dict) or layout.keys()!={"width_px","height_px","outer_px","inner_px","traces_px"}
         or not isinstance(layout["traces_px"],list) or len(layout["traces_px"])!=4):
         deny("Invalid saved four-trace raster layout.")
     expected,scale=graph(layout,value["measurements"],value["confirmed_gaps_px"])
+    if value["profile"]!=pair_profile(expected):
+        deny("Saved raster orientation does not match its reviewed profile.")
     if "reviewed_crop" in value:
         validate_crop_evidence(value["reviewed_crop"],layout)
     if (not isinstance(value["scale"],dict) or any(type(v) is not int for v in value["scale"].values())

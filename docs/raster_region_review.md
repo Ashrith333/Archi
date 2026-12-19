@@ -12,7 +12,7 @@ side. Clear a partial selection before inspecting the whole image. All four fiel
 This works only when the selected region itself is exact black wall pixels on a
 white background and matches the selected supported layout: a rectangular
 shell and one partition with a doorway gap, or the same shell with two
-nonmeeting perpendicular partitions and a doorway gap in each. The original must still be a bounded,
+nonmeeting parallel or perpendicular partitions and a doorway gap in each. The original must still be a bounded,
 simple PNG, at most 1 MiB, with the same format and pixel limits as full-image
 intake. Notes, titles, and dimensions outside the rectangle are ignored;
 labels, gray pixels, open or clipped wall frames and ambiguous geometry inside it
