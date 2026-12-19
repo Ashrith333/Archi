@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-19T10:35:04.511Z","title":"Multi-level export verification display in development","detail":"Verified the previous tracker deployment; product main is unchanged. Working on showing which slab levels and opening survived IFC export, tied to the exact file. Conflicting input drawings are still blocked. No new release."},
     {"at":"2026-12-19T09:32:29.539Z","title":"School drawing export validation under review","detail":"Verified the courtyard download release and its tracker deployment. Checking the corrected test drawing workflow for gaps in confirming every expected level and opening survives editable export. Conflicting source drawings remain blocked; no new release."},
     {"at":"2026-12-19T08:33:46.471Z","title":"Local courtyard DXF download released","detail":"Supported C301/C302 sections have a DXF download in the local editor for the exact saved revision. Desktop and touch reopened current and archived DXFs; the PDF is unchanged. 552 native and 61 JavaScript tests passed. No public editor release."},
     {"at":"2026-12-19T07:29:53.093Z","title":"Local courtyard DXF download under development","detail":"Verified the prior tracker deployment and unchanged product main. Now working on a local download control for supported sections only, with the chosen saved revision. No new release."},
