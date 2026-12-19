@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T20:28:15.076Z",
+  "updatedAt": "2026-12-19T21:29:52.718Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -13,11 +13,11 @@
     {
       "title": "Image-to-editable BIM",
       "status": "shipped",
-      "updatedAt": "2026-12-19T20:28:15.076Z",
+      "updatedAt": "2026-12-19T21:29:52.718Z",
       "task": "Parallel-wall PNG to editable BIM released",
       "scope": "Local editable BIM from calibrated rectangular PNG, two isolated axis-aligned partitions with independently confirmed doorways. Not arbitrary photos or joined walls.",
       "evidence": "A calibrated clean PNG with two isolated parallel walls and confirmed openings now produces editable BIM. Tested a 125 mm door edit, IFC4 reimport and archive preservation on desktop and touch. 558 native and 61 JavaScript checks passed.",
-      "next": "An isolated typed IFC prototype passed. Test a separate confirmed PNG T-junction handoff; general IFC import stays unchanged."
+      "next": "Finish exact regression. No change to IFC, general PNG import or public editor access."
     },
     {
       "title": "Multi-storey drawing intake",
