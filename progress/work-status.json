@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T07:29:53.093Z",
+  "updatedAt": "2026-12-19T08:33:46.471Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -48,12 +48,12 @@
     },
     {
       "title": "Model views and sheets",
-      "status": "testing",
-      "updatedAt": "2026-12-19T07:29:53.093Z",
-      "task": "Local courtyard DXF download under development",
-      "scope": "Local API only: revision-pinned C301/C302 cut contours in 1:1 millimetres for supported centred courtyard models. Not a full sheet.",
-      "evidence": "Current and archived DXFs reopened independently. Unsupported geometry was refused. 552 native and 61 JavaScript tests passed.",
-      "next": "Verify desktop and touch flow, archive selection, and independent DXF reopen before publication."
+      "status": "shipped",
+      "updatedAt": "2026-12-19T08:33:46.471Z",
+      "task": "Local courtyard DXF download released",
+      "scope": "Local editor only: editable C301/C302 cut lines at 1:1 millimetres for supported centred courtyards, not a full sheet.",
+      "evidence": "Supported C301/C302 sections have a DXF download in the local editor for the exact saved revision. Desktop and touch reopened current and archived DXFs; the PDF is unchanged. 552 native and 61 JavaScript tests passed. No public editor release.",
+      "next": "Review the existing narrow-screen toolbar overlap separately; retain local-only delivery."
     },
     {
       "title": "Five-level vector intake pilot",
