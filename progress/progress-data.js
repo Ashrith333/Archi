@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-19T14:28:16.967Z","title":"Native Rhino guard trace test passed","detail":"A saved Rhino 7 fixture confirmed that selected traces stay visible and an unselected solid does not change a span marked unresolved. Full regression is running. No new product release."},
     {"at":"2026-12-19T13:32:38.750Z","title":"Checking selected guard faces independently","detail":"Previous tracker deployment verified; product main is unchanged. Testing how to show which selected faces contribute and which spans remain unresolved. No new release."},
     {"at":"2026-12-19T12:32:32.052Z","title":"Checking guard coverage evidence","detail":"Confirmed the slab export update and its tracker deployment. Reviewing how Archi can distinguish a measured guard gap from missing evidence. No new release."},
     {"at":"2026-12-19T11:28:35.816Z","title":"Verified slab inventory shown for IFC4 downloads","detail":"The local marked-drawing export shows the five verified slab elevations and the first-floor opening from the exact IFC4 file. Desktop and touch reopened the download; 553 native and 61 JavaScript checks passed. Slabs only, no project saved."},

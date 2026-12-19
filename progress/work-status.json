@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T13:32:38.750Z",
+  "updatedAt": "2026-12-19T14:28:16.967Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -31,11 +31,11 @@
     {
       "title": "Architectural completeness",
       "status": "shipped",
-      "updatedAt": "2026-12-19T13:32:38.750Z",
+      "updatedAt": "2026-12-19T14:28:16.967Z",
       "task": "IFC4 stair handrail evidence in the local editor",
       "scope": "Read-only local editor with one IFC4 and exact reviewer JSON. No model or project saved; not a physical coverage or compliance check.",
       "evidence": "Desktop and touch rejected a wrong source and stale response, with no external requests or storage writes. 549 native and 61 JavaScript checks passed.",
-      "next": "Verify selected guard face traces and unresolved spans against a native synthetic Rhino 7 fixture."
+      "next": "Complete the exact native regression on the selected-face reporting change before shipping."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
