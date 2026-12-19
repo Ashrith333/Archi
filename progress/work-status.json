@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T02:28:31.990Z",
+  "updatedAt": "2026-12-19T03:30:17.578Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -22,11 +22,11 @@
     {
       "title": "Multi-storey drawing intake",
       "status": "testing",
-      "updatedAt": "2026-12-19T02:28:31.990Z",
-      "task": "Five-level drawing check verifies export and refusal conditions",
-      "scope": "Exact existing local review and confirmed export tested on synthetic five-level drawings only. Slab-only; no real building approval.",
-      "evidence": "Independent IFC readback confirmed five slabs and one level opening. A changed printed dimension blocked both local routes without saving.",
-      "next": "Test a read-only review record that cannot approve model export."
+      "updatedAt": "2026-12-19T03:30:17.578Z",
+      "task": "Read-only dimension decision is staged, not released",
+      "scope": "Experimental local command only; records a decision and exact discrepancies without approving any geometry or export.",
+      "evidence": "Exact-file and refusal controls passed in focused CLI tests. Full native regression has not yet completed.",
+      "next": "Verify complete regression before release. Keep the separately marked slab export workflow independent."
     },
     {
       "title": "Architectural completeness",
