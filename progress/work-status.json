@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T06:31:36.803Z",
+  "updatedAt": "2026-12-19T07:29:53.093Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -48,12 +48,12 @@
     },
     {
       "title": "Model views and sheets",
-      "status": "shipped",
-      "updatedAt": "2026-12-19T06:31:36.803Z",
-      "task": "Editable courtyard section linework released",
+      "status": "testing",
+      "updatedAt": "2026-12-19T07:29:53.093Z",
+      "task": "Local courtyard DXF download under development",
       "scope": "Local API only: revision-pinned C301/C302 cut contours in 1:1 millimetres for supported centred courtyard models. Not a full sheet.",
       "evidence": "Current and archived DXFs reopened independently. Unsupported geometry was refused. 552 native and 61 JavaScript tests passed.",
-      "next": "Verify a download control in the local editor without offering it for unsupported views or revisions."
+      "next": "Verify desktop and touch flow, archive selection, and independent DXF reopen before publication."
     },
     {
       "title": "Five-level vector intake pilot",
