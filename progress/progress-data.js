@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "d9102d9e91f9cdc82f121c9b4b5ca7102fb87599",
+  main: "08d9510985bafeaa21ee4bf2701c03c3e2e1ec63",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-19T18:35:11.575Z","title":"Parallel-wall PNG to editable BIM released","detail":"A calibrated clean PNG with two isolated parallel walls and confirmed openings now produces editable BIM. Tested a 125 mm door edit, IFC4 reimport and archive preservation on desktop and touch. 558 native and 61 JavaScript checks passed."},
     {"at":"2026-12-19T17:26:08.686Z","title":"Resumed exact image-to-BIM regression","detail":"Desktop and touch both converted a calibrated PNG to editable IFC, moved a door, reopened it and preserved the original revision. Full native testing resumed from 93 saved test-group results. No new release."},
     {"at":"2026-12-19T16:33:08.591Z","title":"Rhino section trace evidence released","detail":"Selected Rhino 7 faces now report exact section traces; spans without selected evidence remain unresolved. Passed 554 native and 61 JavaScript tests. The parallel-wall PNG benchmark passed native edit and IFC reimport; browser and full regression started."},
     {"at":"2026-12-19T15:34:29.408Z","title":"Resumed Rhino checks and started the next image-to-BIM benchmark","detail":"The Rhino 7 regression resumed from saved results. A separate benchmark is checking the next unsupported plan layout. Product main is unchanged; no new release."},
@@ -132,6 +133,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-19T18:35:11.575Z","title":"Parallel-wall PNG to editable BIM released","detail":"A calibrated clean PNG with two isolated parallel walls and confirmed openings now produces editable BIM. Tested a 125 mm door edit, IFC4 reimport and archive preservation on desktop and touch. 558 native and 61 JavaScript checks passed.","sha":"08d9510985bafeaa21ee4bf2701c03c3e2e1ec63"},
     {"at":"2026-12-19T16:33:08.591Z","title":"Rhino section trace evidence released","detail":"Exact selected Rhino face traces, including masked lower faces and unresolved spans. Read-only, no guard coverage or compliance verdict. 554 native and 61 JavaScript tests passed.","sha":"d9102d9e91f9cdc82f121c9b4b5ca7102fb87599"},
     {"at":"2026-12-19T11:28:35.816Z","title":"Verified slab inventory shown for IFC4 downloads","detail":"The local marked-drawing export shows the five verified slab elevations and the first-floor opening from the exact IFC4 file. Desktop and touch reopened the download; 553 native and 61 JavaScript checks passed. Slabs only, no project saved.","sha":"26a4f81dcdf51bb73caa7f30dd9cc89b0fd21b71"},
     {"at":"2026-12-19T08:33:46.471Z","title":"Local courtyard DXF download released","detail":"Supported C301/C302 sections have a DXF download in the local editor for the exact saved revision. Desktop and touch reopened current and archived DXFs; the PDF is unchanged. 552 native and 61 JavaScript tests passed. No public editor release.","sha":"5f22f7a05820b109d7cfed30b4c42c7b7b86c5ac"},
