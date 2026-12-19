@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-19T19:35:29.178Z","title":"Tested a confirmed T-junction in native CAD","detail":"An isolated benchmark reopened seven STEP solids and preserved both doorways in DXF. PNG pixels cannot prove hidden overlap; the joint had to be explicitly confirmed. IFC reimport is still unsupported; no release."},
     {"at":"2026-12-19T18:35:11.575Z","title":"Parallel-wall PNG to editable BIM released","detail":"A calibrated clean PNG with two isolated parallel walls and confirmed openings now produces editable BIM. Tested a 125 mm door edit, IFC4 reimport and archive preservation on desktop and touch. 558 native and 61 JavaScript checks passed."},
     {"at":"2026-12-19T17:26:08.686Z","title":"Resumed exact image-to-BIM regression","detail":"Desktop and touch both converted a calibrated PNG to editable IFC, moved a door, reopened it and preserved the original revision. Full native testing resumed from 93 saved test-group results. No new release."},
     {"at":"2026-12-19T16:33:08.591Z","title":"Rhino section trace evidence released","detail":"Selected Rhino 7 faces now report exact section traces; spans without selected evidence remain unresolved. Passed 554 native and 61 JavaScript tests. The parallel-wall PNG benchmark passed native edit and IFC reimport; browser and full regression started."},
