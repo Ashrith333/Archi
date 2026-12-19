@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T04:29:11.143Z",
+  "updatedAt": "2026-12-19T05:28:04.108Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -21,12 +21,12 @@
     },
     {
       "title": "Multi-storey drawing intake",
-      "status": "testing",
-      "updatedAt": "2026-12-19T04:29:11.143Z",
-      "task": "Testing corrected multi-level drawings without changing the original",
-      "scope": "Separate synthetic source revisions; the original stays unchanged and cannot be forced through export.",
-      "evidence": "Advisory CLI released and verified. Corrected-source end-to-end testing is underway.",
-      "next": "Verify intended five slabs and opening against the corrected source, with old and mismatched source versions still refused."
+      "status": "shipped",
+      "updatedAt": "2026-12-19T05:28:04.108Z",
+      "task": "Verified the corrected synthetic sheet path.",
+      "scope": "Slab-only from a separately corrected, approved test sheet; no building reconstruction.",
+      "evidence": "Independent IFC4 readback confirmed five slabs and the intended opening. Conflicting, advisory-only and stale file pairs stayed blocked.",
+      "next": "Retest real drawing inputs only when independently reconciled source dimensions are available."
     },
     {
       "title": "Architectural completeness",
@@ -48,12 +48,12 @@
     },
     {
       "title": "Model views and sheets",
-      "status": "shipped",
-      "updatedAt": "2026-12-18T03:27:14.782Z",
-      "task": "Open supported ground plans and rectangular sections straight from searchable Contents.",
-      "scope": "Existing revision-specific drawings only. A302 requires the orthogonal set; no new renderer.",
-      "evidence": "Desktop/touch, archived vector PDFs, stale catalog and no-write controls passed. 510 native and 61 JavaScript tests passed.",
-      "next": "Expand supported drawing intake and view coverage without assuming school dimensions."
+      "status": "testing",
+      "updatedAt": "2026-12-19T05:28:04.108Z",
+      "task": "Testing editable courtyard section cut linework.",
+      "scope": "Proposed C301/C302 cut contours in 1:1 millimetres, not a full editable sheet.",
+      "evidence": "Both native cuts round-tripped through DXF in memory. Product route and revision controls are not released.",
+      "next": "Verify editable linework, archive pinning and unsupported geometry refusals."
     },
     {
       "title": "Five-level vector intake pilot",
