@@ -102,6 +102,39 @@ class RhinoFaceReview(unittest.TestCase):
         self.assertEqual(out["section_level_jumps"],[{"x_mm":"40","right_minus_left_mm":"-25"}])
         self.assertEqual(out["intervals"][1]["delta_z_mm"],["-25","-25"])
 
+    def test_selected_traces_do_not_assert_physical_gaps(self):
+        a = self.add(self.box(0,0,50,20,1000))
+        b = self.add(self.box(52,0,100,20,1000))
+        upper = self.add(self.box(25,0,35,20,1100))
+        offline = self.add(self.box(0,30,100,50,1000))
+        filler = self.add(self.box(50,0,52,20,1000))
+        self.write()
+        native = r.File3dm.Read(str(self.path))
+        self.assertEqual(native.ArchiveVersion, 70)
+        gap_solid = native.Objects.FindId(UUID(filler)).Geometry
+        self.assertTrue(gap_solid.IsSolid)
+        box = gap_solid.GetBoundingBox(True)
+        self.assertEqual((box.Min.X,box.Max.X,box.Min.Y,box.Max.Y,box.Max.Z),(50,52,0,20,1000))
+        objects = self.accepted(self.call("inventory","--object",a,"--object",b,
+                                          "--object",upper,"--object",offline))["requested_objects"]
+        faces = [self.pick_level(o,z) for o,z in zip(objects,(1000,1000,1100,1000))]
+        selectors = [v for face in faces for v in ("--face",face)]
+        out = self.accepted(self.call("section",*selectors,"--y","10","--start","10",
+                                     "--end","90","--level","1000"))
+        self.assertEqual([(f["face"],f["trace_status"],f["section_trace"]) for f in out["selected_faces"]], [
+            (faces[0],"selected_trace_observed",{"x_mm":["10","50"],"delta_z_mm":["0","0"]}),
+            (faces[1],"selected_trace_observed",{"x_mm":["52","90"],"delta_z_mm":["0","0"]}),
+            (faces[2],"selected_trace_observed",{"x_mm":["25","35"],"delta_z_mm":["100","100"]}),
+            (faces[3],"no_positive_length_intersection",None),
+        ])
+        spans = {tuple(i["x_mm"]):i for i in out["intervals"]}
+        self.assertEqual(spans["25","35"]["evidence_ids"], [faces[2]])
+        self.assertEqual(spans["25","35"]["observation"], "selected_trace_observed")
+        self.assertEqual(spans["50","52"], {"x_mm":["50","52"],"kind":"missing",
+                         "observation":"unresolved_no_selected_trace","delta_z_mm":None,"evidence_ids":[]})
+        self.assertEqual(out["section_level_jumps"], [
+            {"x_mm":"25","right_minus_left_mm":"100"},{"x_mm":"35","right_minus_left_mm":"-100"}])
+
     def test_exact_source_pin_required_in_both_modes(self):
         a = self.add(self.box(0,0,100,100,3000))
         self.write()

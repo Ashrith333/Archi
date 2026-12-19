@@ -60,10 +60,12 @@ def sections(trace_records, start, end, level):
         active = [(m*x+c,m,c,key) for lo,hi,m,c,key in trace_records if lo < x < hi]
         span = {"x_mm":[str(a),str(b)]}
         if not active:
-            span.update(kind="missing", delta_z_mm=None, evidence_ids=[])
+            span.update(kind="missing", delta_z_mm=None, evidence_ids=[],
+                        observation="unresolved_no_selected_trace")
         else:
             z,m,c,_ = max(active)
             span.update(kind="level" if z == level else "above" if z > level else "below",
+                        observation="selected_trace_observed",
                         delta_z_mm=[str(m*a+c-level),str(m*b+c-level)],
                         evidence_ids=sorted({key for height,_,_,key in active if height == z}))
         rows.append(span)
@@ -203,9 +205,15 @@ def section(rhino, doc, args, origin):
         require(0 <= index < len(geometry.Faces), "face index not in selected object")
         outline = ordered(geometry.Faces[index], origin)
         fragment = trace(outline, args.y, args.start, args.end)
+        selected = {"face": spec, "boundary_mm": outline,
+                    "trace_status": "no_positive_length_intersection", "section_trace": None}
         if fragment:
+            a, b, m, c = fragment
+            selected.update(trace_status="selected_trace_observed",
+                            section_trace={"x_mm": [str(a), str(b)],
+                                           "delta_z_mm": [str(m*x+c-args.level) for x in (a,b)]})
             traces.append((*fragment, spec))
-        used.append({"face": spec, "boundary_mm": outline})
+        used.append(selected)
     intervals, jumps = sections(traces, args.start, args.end, args.level)
     return {"source_sha256": args.sha256, "selected_faces": used, "y_mm": args.y,
             "level_mm": args.level, "intervals": intervals, "section_level_jumps": jumps,
