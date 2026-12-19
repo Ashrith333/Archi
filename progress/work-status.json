@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-18T23:35:08.517Z",
+  "updatedAt": "2026-12-19T00:35:05.888Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -22,11 +22,11 @@
     {
       "title": "Multi-storey drawing intake",
       "status": "testing",
-      "updatedAt": "2026-12-18T11:31:55.882Z",
-      "task": "Released exact source-checked picked dimension comparison for up to three marked pages.",
-      "scope": "Separate one-page marked PDFs only. Does not pair source marks automatically, verify floor identity, or create geometry.",
-      "evidence": "CLI, exact signed discrepancies, source order and rejection controls passed. 528 native and 61 JavaScript tests passed.",
-      "next": "For real geometry, the controlling dimensions and independently supported structural grid still need separate review."
+      "updatedAt": "2026-12-19T00:35:05.888Z",
+      "task": "Public clinic verifies the current IFC intake limits",
+      "scope": "Public two-storey clinic used as a refusal benchmark. No independent floor dimensions verified, no successful import or new support.",
+      "evidence": "Both local routes refused the original file on size; a separate source check found IFC2x3.",
+      "next": "Find a smaller IFC4 fixture with independently dimensioned sheets and verify eligibility messaging."
     },
     {
       "title": "Architectural completeness",
