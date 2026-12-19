@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-19T17:26:08.686Z","title":"Resumed exact image-to-BIM regression","detail":"Desktop and touch both converted a calibrated PNG to editable IFC, moved a door, reopened it and preserved the original revision. Full native testing resumed from 93 saved test-group results. No new release."},
     {"at":"2026-12-19T16:33:08.591Z","title":"Rhino section trace evidence released","detail":"Selected Rhino 7 faces now report exact section traces; spans without selected evidence remain unresolved. Passed 554 native and 61 JavaScript tests. The parallel-wall PNG benchmark passed native edit and IFC reimport; browser and full regression started."},
     {"at":"2026-12-19T15:34:29.408Z","title":"Resumed Rhino checks and started the next image-to-BIM benchmark","detail":"The Rhino 7 regression resumed from saved results. A separate benchmark is checking the next unsupported plan layout. Product main is unchanged; no new release."},
     {"at":"2026-12-19T14:28:16.967Z","title":"Native Rhino guard trace test passed","detail":"A saved Rhino 7 fixture confirmed that selected traces stay visible and an unselected solid does not change a span marked unresolved. Full regression is running. No new product release."},
