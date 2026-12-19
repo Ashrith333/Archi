@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-19T15:34:29.408Z","title":"Resumed Rhino checks and started the next image-to-BIM benchmark","detail":"The Rhino 7 regression resumed from saved results. A separate benchmark is checking the next unsupported plan layout. Product main is unchanged; no new release."},
     {"at":"2026-12-19T14:28:16.967Z","title":"Native Rhino guard trace test passed","detail":"A saved Rhino 7 fixture confirmed that selected traces stay visible and an unselected solid does not change a span marked unresolved. Full regression is running. No new product release."},
     {"at":"2026-12-19T13:32:38.750Z","title":"Checking selected guard faces independently","detail":"Previous tracker deployment verified; product main is unchanged. Testing how to show which selected faces contribute and which spans remain unresolved. No new release."},
     {"at":"2026-12-19T12:32:32.052Z","title":"Checking guard coverage evidence","detail":"Confirmed the slab export update and its tracker deployment. Reviewing how Archi can distinguish a measured guard gap from missing evidence. No new release."},
