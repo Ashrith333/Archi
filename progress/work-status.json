@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T15:34:29.408Z",
+  "updatedAt": "2026-12-19T16:33:08.591Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -13,11 +13,11 @@
     {
       "title": "Image-to-editable BIM",
       "status": "shipped",
-      "updatedAt": "2026-12-19T15:34:29.408Z",
+      "updatedAt": "2026-12-19T16:33:08.591Z",
       "task": "Two-partition PNG crop review released.",
       "scope": "Clean rectangular region within a bounded PNG, existing one- and two-partition layouts, and two confirmed physical dimensions. No automatic crop, arbitrary junctions or guessed geometry.",
       "evidence": "Both crop profiles verified on desktop and touch with signed crop checks, revision preservation, and independent IFC re-import. 546 native and 61 JavaScript tests passed.",
-      "next": "Exercise an independently authored plan at the next supported-layout boundary; no claimed expansion until edit and native export verify."
+      "next": "Parallel-wall benchmark passes focused edit/IFC reimport. Exact desktop/touch and full native checks remain."
     },
     {
       "title": "Multi-storey drawing intake",
@@ -31,11 +31,11 @@
     {
       "title": "Architectural completeness",
       "status": "shipped",
-      "updatedAt": "2026-12-19T15:34:29.408Z",
-      "task": "IFC4 stair handrail evidence in the local editor",
-      "scope": "Read-only local editor with one IFC4 and exact reviewer JSON. No model or project saved; not a physical coverage or compliance check.",
-      "evidence": "Desktop and touch rejected a wrong source and stale response, with no external requests or storage writes. 549 native and 61 JavaScript checks passed.",
-      "next": "Full native regression resumed from saved results. Complete the exact release checks before publishing."
+      "updatedAt": "2026-12-19T16:33:08.591Z",
+      "task": "Rhino section trace evidence released",
+      "scope": "Read-only local Rhino 7 selected-face CLI. No claim of railing coverage, installation or compliance.",
+      "evidence": "Roundtripped real synthetic Rhino 7 fixture; exact per-face traces and unresolved spans verified. 554 native and 61 JavaScript tests passed.",
+      "next": "Keep ambiguous source and installation evidence unresolved."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
