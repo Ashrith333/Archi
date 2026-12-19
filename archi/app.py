@@ -2661,7 +2661,9 @@ class Handler(BaseHTTPRequestHandler):
                 require_frame_output(item["model"],"drawing-set")
                 orthogonal=action.startswith("drawings/orthogonal")
                 if action in ("drawings","drawings/orthogonal"):
-                    self.json(gallery(pid,item["revision"],item["model"],context_for(item),orthogonal=orthogonal))
+                    with LOCK:
+                        catalogue=gallery(pid,item["revision"],item["model"],context_for(item),orthogonal=orthogonal)
+                    self.json(catalogue)
                 else:
                     with LOCK:
                         sheet_id="A101" if layout else action.rsplit("/",1)[1].removesuffix(".pdf")

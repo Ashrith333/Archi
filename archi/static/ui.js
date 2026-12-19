@@ -5709,6 +5709,7 @@ function switchViewer(which,inspectorChange=true,requestedSheet=null){
     if(project)loadSheets(project,requestedSheet);
   }else{
     sheetSeq++;
+    sectionDxfLink();
     globalThis.archiComposedSheet?.choose(null);
     singleSheetLink();
     if(inspectorChange&&workspace.dataset.inspector==="sheets")showInspector(returnInspector);
@@ -5849,6 +5850,13 @@ $("sheet-image").addEventListener("load",()=>{
   const image=$("sheet-image");
   if(viewerMode!=="sheets"||!image.getAttribute("src")||!image.naturalWidth)return;
   image.hidden=false;$("sheet-load").textContent="";
+  const sid=image.dataset.sheet;
+  if((sid==="C301"||sid==="C302")&&project&&activeSheet===sid&&
+    Number.isSafeInteger(project.revision)&&project.revision>0&&image.dataset.revision===String(project.revision)){
+    const sheet=sheetCatalog.find(item=>item.id===sid&&item.preview_url===image.getAttribute("src"));
+    const expected=route("/drawings/"+sid+"-section-linework.dxf")+"?revision="+project.revision;
+    sectionDxfLink(sheet?.section_dxf_url===expected?expected:null);
+  }
   const focus=focusedContentsSheet;
   focusedContentsSheet=null;
   if(focus?.view===project&&focus.serial===sheetSeq&&image.getAttribute("src")===focus.url&&
@@ -5857,8 +5865,11 @@ $("sheet-image").addEventListener("load",()=>{
   }
 });
 $("sheet-image").addEventListener("error",()=>{
-  if(viewerMode==="sheets"&&$("sheet-image").getAttribute("src"))
+  const image=$("sheet-image");
+  if(viewerMode==="sheets"&&image.getAttribute("src")){
+    if(image.dataset.sheet==="C301"||image.dataset.sheet==="C302")sectionDxfLink();
     $("sheet-load").textContent="This sheet preview could not load. The vector PDF download is still available.";
+  }
 });
 $("sheet-orthogonal").addEventListener("click",()=>{
   if(!project||courtyardGraph(project)||viewerMode!=="sheets")return;

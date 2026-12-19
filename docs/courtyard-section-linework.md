@@ -11,3 +11,5 @@ The DXF is 1:1 millimetre model-space closed cut contours, one layer per native 
 Open court and doorway gaps remain empty; cuts with inner loops are refused, not filled.
 No paper layout, dimensions, labels, hatches, styles, hidden projection, structural guidance, or construction-ready drawing is provided.
 Existing vector PDF sheets and the unrelated A302 orthogonal DXF are unchanged.
+
+In the local editor, select C301 or C302 in **Sheets**. **Download section DXF** appears when the saved drawing catalogue advertises that exact section and revision and the preview loads. Unsupported sections still use the existing PDF control.

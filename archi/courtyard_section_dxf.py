@@ -14,7 +14,7 @@ UNSUPPORTED = {"windows", "window_assemblies", "glazing", "room_roof",
                "interior_screen", "room_link"}
 
 
-def linework(model, sheet, revision):
+def _contours(model, sheet, revision):
     if sheet not in AXIS:
         raise InputError("Select courtyard section C301 or C302.")
     g = validate_graph(model)
@@ -22,10 +22,6 @@ def linework(model, sheet, revision):
         raise InputError("Section linework supports the centered courtyard without windows or other assemblies.")
     axis = AXIS[sheet]
     cut = cut_section(solids(g), axis=axis, coordinate_mm=section_stations(g)[axis], revision=revision)
-    doc = ezdxf.new("R2010", units=ezdxf.units.MM)
-    doc.header["$MEASUREMENT"] = 1
-    doc.header["$TILEMODE"] = 1
-    msp = doc.modelspace()
     expected = []
     for path in cut["paths"]:
         source = path["layer"]
@@ -34,11 +30,33 @@ def linework(model, sheet, revision):
                 or not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", source)):
             raise InputError("Only supported outer cut contours can be exported; no holes are flattened.")
         name = f"ARCHI_{sheet}_CUT_{source.upper()}"
+        expected.append((name, [tuple(xy) for xy in ring[:-1]]))
+    if not expected:
+        raise InputError("No editable cut contours were found.")
+    return expected
+
+
+def supported_sheets(model, revision):
+    available = []
+    for sheet in AXIS:
+        try:
+            _contours(model, sheet, revision)
+        except (InputError, ValueError):
+            continue
+        available.append(sheet)
+    return available
+
+
+def linework(model, sheet, revision):
+    expected = _contours(model, sheet, revision)
+    doc = ezdxf.new("R2010", units=ezdxf.units.MM)
+    doc.header["$MEASUREMENT"] = 1
+    doc.header["$TILEMODE"] = 1
+    msp = doc.modelspace()
+    for name, points in expected:
         if name not in doc.layers:
             doc.layers.new(name)
-        points = [tuple(xy) for xy in ring[:-1]]
         msp.add_lwpolyline(points, format="xy", close=True, dxfattribs={"layer": name})
-        expected.append((name, points))
     stream = StringIO()
     doc.write(stream)
     try:

@@ -99,15 +99,25 @@ def gallery(pid, revision, model, design, *, orthogonal=False):
     base = f"/api/projects/{pid}"
     suffix = f"?revision={revision}"
     scale=SCALE
+    dxf_sheets=()
     if model.get("schema")=="courtyard-ring-v1":
         from courtyard_sheets import denominator
         scale=f"1:{denominator(model)}"
+        # PDF catalogue remains available even in installs without optional DXF support.
+        try:
+            from courtyard_section_dxf import supported_sheets
+        except ImportError:
+            pass
+        else:
+            dxf_sheets=supported_sheets(model, revision)
     drawing_path="drawings/orthogonal" if orthogonal else "drawings"
     format_name="drawing-set-orthogonal" if orthogonal else "drawing-set"
     return {"id": pid, "revision": revision, "scale": scale, "paper": PAPER,
             "dpi": PREVIEW_DPI,
             "sheets": [{"id": sid, "title": title,
-                        "preview_url": f"{base}/{drawing_path}/{sid}{suffix}"}
+                        "preview_url": f"{base}/{drawing_path}/{sid}{suffix}",
+                        **({"section_dxf_url":f"{base}/drawings/{sid}-section-linework.dxf{suffix}"}
+                           if sid in dxf_sheets else {})}
                        for sid, title in sheet_index(model,design,orthogonal=orthogonal)],
             "download_url": f"{base}/export/{format_name}{suffix}"}
 

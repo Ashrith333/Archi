@@ -28,6 +28,10 @@ class CourtyardSectionDxf(unittest.TestCase):
         orth=self.call("/api/projects/from-brief",{"brief":BRIEF})
         stable=self.snapshot()
         for rev in (1,2):
+            directory=self.call(at+f"/drawings?revision={rev}")
+            self.assertEqual(directory["revision"],rev)
+            self.assertEqual({s["id"]:s["section_dxf_url"] for s in directory["sheets"] if "section_dxf_url" in s},
+                             {s:at+f"/drawings/{s}-section-linework.dxf?revision={rev}" for s in ("C301","C302")})
             for sheet,axis,station,ext,gap,side,edge,min_z,area in (
                 ("C301","x",6170,8180,(2900,5280),"NORTH",7998,2070 if rev==2 else 0,2619560 if rev==1 else 2242820),
                 ("C302","y",4090,12340,(4250,8090),"EAST",12158,2070 if rev==1 else 0,2691020 if rev==1 else 3067760)):
@@ -61,6 +65,8 @@ class CourtyardSectionDxf(unittest.TestCase):
         for q in ("","?revision=0","?revision=1&revision=2","?revision=1&layers=floor"):
             self.reject(at+"/drawings/C301-section-linework.dxf"+q,None,422)
         self.reject(at+"/drawings/C301-section-linework.dxf?revision=999",None,404)
+        orth_gallery=self.call("/api/projects/"+orth["id"]+"/drawings/orthogonal?revision=1")
+        self.assertTrue(all("section_dxf_url" not in s for s in orth_gallery["sheets"]))
         self.reject("/api/projects/"+orth["id"]+"/drawings/C301-section-linework.dxf?revision=1",None,422)
         self.assertEqual(self.snapshot(),stable)
 
@@ -68,7 +74,7 @@ class CourtyardSectionDxf(unittest.TestCase):
         from unittest.mock import patch
         import cadquery as cq
         from courtyard_ring import make_graph, parse_brief
-        from courtyard_section_dxf import linework
+        from courtyard_section_dxf import linework, supported_sheets
         from model import InputError
         g=parse_brief(forms.CASES[0][1])
         args=g["input"]
@@ -76,8 +82,10 @@ class CourtyardSectionDxf(unittest.TestCase):
                        court_center=[6270,4090])
         with self.assertRaisesRegex(InputError,"centered courtyard"):
             linework(off,"C301",1)
+        self.assertEqual(supported_sheets(off,1),[])
         outer=cq.Solid.makeBox(12000,500,400)
         aperture=cq.Solid.makeBox(12002,200,100,cq.Vector(-1,100,100))
         with patch("courtyard_section_dxf.solids",return_value={"outside_east":outer.cut(aperture)}):
             with self.assertRaisesRegex(InputError,"no holes are flattened"):
                 linework(g,"C301",1)
+            self.assertNotIn("C301",supported_sheets(g,1))
