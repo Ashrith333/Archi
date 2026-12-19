@@ -197,3 +197,18 @@ do not add tools to the ordinary Archi workspace and are not hosted demos.
   import or a Revit migration.
 
 The optional [terminal six-room IFC4 handoff](docs/six-room-ifc.md) exports concept spaces and hosted unfilled openings, not door leaves or native Revit files.
+
+### Reviewed bilevel PNG T-junction (local CLI)
+
+This narrow workflow models one horizontal interior wall spanning a rectangular closed shell and one south branch ending at its face. It needs an uncropped, axis-aligned 1-bit PNG (at most 256 pixels on each side, with a white margin), two independently known exterior dimensions, and both explicitly reviewed doorway gaps. It does not replace the editor's PNG intake.
+
+Example for a matching 9000 × 6800 mm test drawing (replace all input values for your own reviewed source):
+
+```sh
+python tools/review_raster_south_butt.py review plan.png \
+  --dimensions-mm 9000 6800 2750 155 2070 \
+  --intent horizontal-spanning-plus-south-butt \
+  --d01 54 56 72 60 --d02 109 91 113 109
+```
+
+The five dimensions are exterior width, exterior depth, wall height, slab thickness, and common doorway height in millimetres. Gap boxes use source pixels, top-left origin, with right and bottom edges excluded. Inspect the JSON and rerun with `export` plus `--review-sha256 <review_sha256> --output-dir <new-directory>`. The digest binds the reviewed bytes and inputs; it is not an authority signature. Export writes a STEP solid model, Archi typed DXF, and the review JSON after reopening and validating both outputs. The source is unchanged. IFC, photo recognition, arbitrary wall layouts, and construction verification are not supported. The pixels cannot resolve concealed wall overlap: the exact butt joint is a reviewer-declared modeling choice.
