@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "08d9510985bafeaa21ee4bf2701c03c3e2e1ec63",
+  main: "a3f448770b8bc4aff5f03b13fc32dc33e343ff59",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-19T23:31:28.120Z","title":"Released reviewed T-junction PNG to CAD","detail":"Local CLI reopens seven valid STEP solids and preserves both doorway hosts in typed DXF. Confirmed geometry only. All 563 native and 61 JavaScript tests passed."},
     {"at":"2026-12-19T22:31:29.381Z","title":"Resumed full T-junction regression","detail":"Verified 319 passing native tests from 136 saved groups and resumed the remaining checks on the same staged build. No new release."},
     {"at":"2026-12-19T21:29:52.718Z","title":"Staged a local T-junction CAD handoff","detail":"A reviewed, calibrated test PNG reopened as seven valid STEP solids and preserved both doorway hosts in typed DXF. The change is local and unreleased; regression is the release gate."},
     {"at":"2026-12-19T20:28:15.076Z","title":"Tested explicit IFC join evidence; started confirmed PNG handoff","detail":"An isolated IFC prototype preserved both doorway hosts and the confirmed joint after an edit. Default IFC import is unchanged. A separate local STEP/DXF handoff is under test; no new release."},
@@ -137,6 +138,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-19T23:31:28.120Z","title":"Released reviewed T-junction PNG to CAD","detail":"Local CLI reopens seven valid STEP solids and preserves both doorway hosts in typed DXF. Confirmed geometry only. All 563 native and 61 JavaScript tests passed.","sha":"a3f448770b8bc4aff5f03b13fc32dc33e343ff59"},
     {"at":"2026-12-19T18:35:11.575Z","title":"Parallel-wall PNG to editable BIM released","detail":"A calibrated clean PNG with two isolated parallel walls and confirmed openings now produces editable BIM. Tested a 125 mm door edit, IFC4 reimport and archive preservation on desktop and touch. 558 native and 61 JavaScript checks passed.","sha":"08d9510985bafeaa21ee4bf2701c03c3e2e1ec63"},
     {"at":"2026-12-19T16:33:08.591Z","title":"Rhino section trace evidence released","detail":"Exact selected Rhino face traces, including masked lower faces and unresolved spans. Read-only, no guard coverage or compliance verdict. 554 native and 61 JavaScript tests passed.","sha":"d9102d9e91f9cdc82f121c9b4b5ca7102fb87599"},
     {"at":"2026-12-19T11:28:35.816Z","title":"Verified slab inventory shown for IFC4 downloads","detail":"The local marked-drawing export shows the five verified slab elevations and the first-floor opening from the exact IFC4 file. Desktop and touch reopened the download; 553 native and 61 JavaScript checks passed. Slabs only, no project saved.","sha":"26a4f81dcdf51bb73caa7f30dd9cc89b0fd21b71"},

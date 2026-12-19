@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T22:31:29.381Z",
+  "updatedAt": "2026-12-19T23:31:28.120Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -13,11 +13,11 @@
     {
       "title": "Image-to-editable BIM",
       "status": "shipped",
-      "updatedAt": "2026-12-19T22:31:29.381Z",
-      "task": "Parallel-wall PNG to editable BIM released",
-      "scope": "Local editable BIM from calibrated rectangular PNG, two isolated axis-aligned partitions with independently confirmed doorways. Not arbitrary photos or joined walls.",
-      "evidence": "A calibrated clean PNG with two isolated parallel walls and confirmed openings now produces editable BIM. Tested a 125 mm door edit, IFC4 reimport and archive preservation on desktop and touch. 558 native and 61 JavaScript checks passed.",
-      "next": "Finish exact regression for the local T-junction CLI. No change to IFC, general PNG import or public editor access."
+      "updatedAt": "2026-12-19T23:31:28.120Z",
+      "task": "Released reviewed T-junction PNG to CAD",
+      "scope": "Local calibrated PNG workflows. Joined T profile is CLI-only and exports STEP and typed DXF. Not arbitrary photos or IFC handoff.",
+      "evidence": "Local CLI reopens seven valid STEP solids and preserves both doorway hosts in typed DXF. Confirmed geometry only. All 563 native and 61 JavaScript tests passed.",
+      "next": "Independently validate additional plan geometry before expanding editor or IFC support."
     },
     {
       "title": "Multi-storey drawing intake",
