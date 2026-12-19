@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T03:30:17.578Z",
+  "updatedAt": "2026-12-19T03:31:42.522Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -21,12 +21,12 @@
     },
     {
       "title": "Multi-storey drawing intake",
-      "status": "testing",
-      "updatedAt": "2026-12-19T03:30:17.578Z",
-      "task": "Read-only dimension decision is staged, not released",
-      "scope": "Experimental local command only; records a decision and exact discrepancies without approving any geometry or export.",
-      "evidence": "Exact-file and refusal controls passed in focused CLI tests. Full native regression has not yet completed.",
-      "next": "Verify complete regression before release. Keep the separately marked slab export workflow independent."
+      "status": "shipped",
+      "updatedAt": "2026-12-19T03:31:42.522Z",
+      "task": "Read-only dimension decision command released",
+      "scope": "Local command only. Witness preference and exact signed discrepancies, not a governing scale, construction authority or export approval.",
+      "evidence": "Exact original and pick-file tamper controls plus 550 native and 61 JavaScript tests passed.",
+      "next": "Test reconciliation on corrected synthetic sheets; keep any browser workflow separate from export."
     },
     {
       "title": "Architectural completeness",

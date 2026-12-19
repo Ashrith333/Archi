@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "16131478e4bacff08d808ab721bf7b94c1d71e06",
+  main: "b6c70f81e7ab3659902ea86aba8f6e861fc3f84d",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-19T03:31:42.522Z","title":"Read-only dimension decision command released","detail":"A local command verifies the exact marked PDFs and picks, then records the reviewer's chosen witness, rationale and signed differences. It cannot set scale or approve export; use an independently validated corrected sheet. 550 native and 61 JavaScript tests passed."},
     {"at":"2026-12-19T03:30:17.578Z","title":"Read-only dimension decision is staged, not released","detail":"The focused command rechecks exact marked PDFs and records a reviewer’s preferred witness and rationale. It reports what still differs, without choosing a governing scale or clearing export. Full regression resumed after interruption; no release."},
     {"at":"2026-12-19T02:28:31.990Z","title":"Five-level drawing check verifies export and refusal conditions","detail":"A consistent synthetic five-level drawing exported five IFC4 slabs and one opening. Changing one written span by 0.1 mm blocked both review and export. No guessed scale, override, or new release; the next step is a read-only way to log a reviewer’s decision."},
     {"at":"2026-12-19T01:35:36.891Z","title":"Real two-level IFC4 passed the stair evidence check","detail":"A public IFC4 home passed the read-only stair check with both sides declared for review. The broader compatibility check refused 57,206 entities even though the file was under the size limit. No import, dimensional accuracy claim, or new release."},
@@ -117,6 +118,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-19T03:31:42.522Z","title":"Read-only dimension decision command released","detail":"A local command verifies the exact marked PDFs and picks, then records the reviewer's chosen witness, rationale and signed differences. It cannot set scale or approve export; use an independently validated corrected sheet. 550 native and 61 JavaScript tests passed.","sha":"b6c70f81e7ab3659902ea86aba8f6e861fc3f84d"},
     {"at":"2026-12-18T23:35:08.517Z","title":"IFC4 stair handrail evidence in the local editor","detail":"Open a bounded IFC4 and its exact matching reviewer declarations to see linked, unresolved or absent direct handrail records by expected side. Desktop and touch checked stale results, unchanged project storage and no external requests. 549 native and 61 JavaScript checks passed.","sha":"16131478e4bacff08d808ab721bf7b94c1d71e06"},
     {"at":"2026-12-18T22:29:58.670Z","title":"IFC4 stair handrail evidence check released","detail":"A local command checks explicitly selected stair-flight sides for directly linked handrail records, distinguishes unresolved and absent direct evidence, and leaves the model unchanged. Not an installation or compliance check. 549 native and 61 JavaScript tests passed.","sha":"11cb35beb64e6aede93c62b88b1b9cda4b5a8017"},
     {"at":"2026-12-18T20:35:12.699Z","title":"Read-only annotation check for refused L-plan DXF files","detail":"The experimental local reviewer can verify one selected plain-text layer in supported drawings without returning label text, changing the file or creating geometry. Desktop and touch checks and 548 native and 61 JavaScript tests passed.","sha":"e8101db992c6c724bab8d855a75c971839216c4e"},
