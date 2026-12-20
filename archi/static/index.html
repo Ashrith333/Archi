@@ -12,6 +12,7 @@
   <script src="/ui.js" defer></script>
   <script src="/ifc-inspection.js" defer></script>
   <script src="/ifc-stair-side-review.js" defer></script>
+  <script src="/ifc-lift-review.js" defer></script>
 </head>
 <body data-stage="start">
 <header class="appbar">
@@ -75,6 +76,15 @@
             <p id="inspect-ifc-doorway-note" class="subtle"></p>
           </section>
         </section>
+        <details id="inspect-ifc-lift" class="entry-clarification" hidden>
+          <summary>Review lift and door records</summary>
+          <p>Use a trusted IFC4 file and the SHA-256 recorded for that delivery. This checks explicit elevator and direct door records only. It does not change your project.</p>
+          <label for="inspect-ifc-lift-hash">Recorded SHA-256</label>
+          <input type="text" id="inspect-ifc-lift-hash" maxlength="64" autocomplete="off" spellcheck="false">
+          <button type="button" id="inspect-ifc-lift-button" disabled>Check lift records</button>
+          <p id="inspect-ifc-lift-status" role="status" aria-live="polite"></p>
+          <ul id="inspect-ifc-lift-rows"></ul>
+        </details>
         <details id="inspect-ifc-stair" class="entry-clarification" hidden>
           <summary>Review stair handrail records</summary>
           <p class="subtle">Choose a reviewer-prepared JSON bound to this exact IFC4 file. Left and right are declared facing up the flight, not inferred from geometry. No model or project is saved.</p>

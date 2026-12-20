@@ -3,7 +3,7 @@ from collections import defaultdict
 from hashlib import sha256
 
 from ifc_railing_evidence import _identity
-from ifc_transfer_receipt import ReceiptError, _bytes, ifcopenshell
+from ifc_transfer_receipt import ReceiptError, _bytes, ifcopenshell, validate_step_bytes
 
 _MAX_RECORDS = 4096
 _MAX_RELATIONSHIPS = 16384
@@ -124,7 +124,15 @@ def _classify_transport(transport):
 def inspect(path, expected_sha256, *, include_typed_occurrences=False):
     if ifcopenshell is None:
         raise ReceiptError("Install requirements-ifc.txt for this report.")
-    data = _bytes(path)
+    return inspect_bytes(_bytes(path), expected_sha256,
+                         include_typed_occurrences=include_typed_occurrences)
+
+
+def inspect_bytes(data, expected_sha256, *, include_typed_occurrences=False):
+    """Review the exact bytes; the caller remains responsible for transport limits."""
+    if ifcopenshell is None:
+        raise ReceiptError("Install requirements-ifc.txt for this report.")
+    data = validate_step_bytes(data)
     actual = sha256(data).hexdigest()
     if actual != expected_sha256:
         raise ReceiptError("Input IFC does not match the recorded digest.")

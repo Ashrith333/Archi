@@ -50,6 +50,24 @@ class LiftEvidence(unittest.TestCase):
         self.assertEqual(result["sha256"], sha256(self.model.to_string().encode()).hexdigest())
         return result
 
+    def test_in_memory_report_matches_cli(self):
+        from ifc_lift_evidence import inspect_bytes
+
+        lift = self.make("IfcTransportElement", PredefinedType="ELEVATOR")
+        self.make("IfcRelNests", RelatingObject=lift, RelatedObjects=[self.make("IfcDoor")])
+        data = self.model.to_string().encode()
+        self.assertEqual(inspect_bytes(data, sha256(data).hexdigest()), self.result())
+
+    def test_in_memory_rejects_invalid_envelope_and_wrong_digest_before_parsing(self):
+        from ifc_lift_evidence import ReceiptError, inspect_bytes
+
+        data = self.model.to_string().encode()
+        for malformed in (b"", b"not IFC", data.replace(b"END-ISO-10303-21;", b""), bytearray(data)):
+            with self.subTest(kind=type(malformed)), self.assertRaises(ReceiptError):
+                inspect_bytes(malformed, sha256(malformed).hexdigest())
+        with self.assertRaisesRegex(ReceiptError, "recorded digest"):
+            inspect_bytes(data, "0" * 64)
+
     def test_explicit_elevator_aggregate_and_hosted_door_records(self):
         lift = self.make("IfcTransportElement", PredefinedType="ELEVATOR")
         door = self.make("IfcDoor")

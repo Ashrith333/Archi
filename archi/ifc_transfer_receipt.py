@@ -30,7 +30,12 @@ def _bytes(path):
             data = stream.read(MAX_IFC_BYTES + 1)
     except OSError as exc:
         raise ReceiptError("Could not read regular IFC input.") from exc
-    if not data or len(data) > MAX_IFC_BYTES or not data.startswith(b"ISO-10303-21;"):
+    return validate_step_bytes(data)
+
+
+def validate_step_bytes(data):
+    """Validate the bounded plain STEP envelope before model parsing."""
+    if not isinstance(data, bytes) or len(data) > MAX_IFC_BYTES or not data.startswith(b"ISO-10303-21;"):
         raise ReceiptError("Expected plain ISO-10303-21 IFC within the size limit.")
     if not data.rstrip().endswith(b"END-ISO-10303-21;"):
         raise ReceiptError("Missing end-of-file marker.")

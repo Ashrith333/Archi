@@ -9,8 +9,20 @@ python tools/review_ifc_lifts.py model.ifc --sha256 RECORDED_SHA256
 
 The read-only JSON report recognizes an elevator only when the
 `IfcTransportElement` occurrence explicitly declares `ELEVATOR`. Name-only
-matches, type-only declarations, other transport and proxy occurrences, common
+matches, type-only declarations in this default mode, other transport and proxy occurrences, common
 storey containment, and inferred spatial proximity do not count.
+
+To include type-only evidence, add `--include-typed-occurrences`:
+
+```sh
+python tools/review_ifc_lifts.py model.ifc --sha256 RECORDED_SHA256 --include-typed-occurrences
+```
+
+An occurrence whose own type is unset must have exactly one explicit IFC
+transport type assignment declaring `ELEVATOR`. The report includes the
+assigned type and relationship identifiers. Incompatible, multiple or
+contradictory assignments are left unresolved. This option does not use names,
+geometry or shared storeys to decide that an occurrence is an elevator.
 
 The report lists `IfcDoor` occurrences directly nested in or aggregated under
 each elevator, or joined by the exact `IfcRelConnectsElements` relationship in

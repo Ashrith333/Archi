@@ -81,17 +81,22 @@ def serve(handler,url):
     handler.json(reply)
 
 
-def serve_stair_review(handler, url):
-    from ifc_railing_evidence import ReceiptError, inspect_bytes
-    from ifc_stair_side_review import MAX_BYTES
+def _local_review_origin(handler, *, require_origin=False):
     h = handler.headers
     origin = h.get("Origin")
     hosts = {f"127.0.0.1:{handler.server.server_port}", f"localhost:{handler.server.server_port}"}
-    if (handler.server.server_address[0] != "127.0.0.1" or len(h.get_all("Host", [])) != 1
-            or h.get("Host") not in hosts or len(h.get_all("Origin", [])) > 1
-            or (origin is not None and origin != f"http://{h['Host']}")):
+    return (handler.server.server_address[0] == "127.0.0.1" and len(h.get_all("Host", [])) == 1
+            and h.get("Host") in hosts and len(h.get_all("Origin", [])) <= 1
+            and ((origin is None and not require_origin) or origin == f"http://{h['Host']}"))
+
+
+def serve_stair_review(handler, url):
+    from ifc_railing_evidence import ReceiptError, inspect_bytes
+    from ifc_stair_side_review import MAX_BYTES
+    if not _local_review_origin(handler):
         handler.json({"error": "Use the same local editor origin."}, 403)
         return
+    h = handler.headers
     if (url.query or url.fragment or "Transfer-Encoding" in h or "Content-Encoding" in h
             or len(h.get_all("Content-Type", [])) != 1 or len(h.get_all("Content-Length", [])) != 1
             or h["Content-Type"] != "application/vnd.archi.stair-review"):
@@ -113,3 +118,34 @@ def serve_stair_review(handler, url):
         _LIMIT.release()
     handler.json({"kind": "ifc_stair_side_review", "committed": False, "sha256": report["sha256"],
                   "review": report["stair_side_review"]})
+
+
+def serve_lift_review(handler, url):
+    """Local same-origin IFC4 evidence only; never persist input or project data."""
+    import re
+    from ifc_lift_evidence import ReceiptError, inspect_bytes
+    if not _local_review_origin(handler, require_origin=True):
+        handler.json({"error": "Use the same local editor origin."}, 403)
+        return
+    h = handler.headers
+    length = h.get("Content-Length", "")
+    if (url.query or url.fragment or "Transfer-Encoding" in h or "Content-Encoding" in h
+            or len(h.get_all("Content-Type", [])) != 1 or len(h.get_all("Content-Length", [])) != 1
+            or h["Content-Type"] != "application/vnd.archi.lift-review"
+            or not re.fullmatch(r"[1-9][0-9]{0,7}", length)
+            or not 65 <= int(length) <= 64 + intake.MAX_FILE_BYTES):
+        raise InputError("Send a recorded digest and one plain IFC4 up to 8 MiB.")
+    if not _LIMIT.acquire(blocking=False):
+        handler.close_connection = True
+        handler.json({"error": "Another IFC check is running. Try again after it finishes."}, 409)
+        return
+    try:
+        data = handler.body(64 + intake.MAX_FILE_BYTES)
+        if len(data) != int(length) or not re.fullmatch(rb"[0-9a-f]{64}", data[:64]):
+            raise InputError("The recorded digest or IFC input is incomplete.")
+        report = inspect_bytes(data[64:], data[:64].decode("ascii"))
+    except ReceiptError as error:
+        raise InputError(str(error)) from None
+    finally:
+        _LIMIT.release()
+    handler.json({"kind": "ifc_lift_review", "committed": False, **report})
