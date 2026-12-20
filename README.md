@@ -212,3 +212,24 @@ python tools/review_raster_south_butt.py review plan.png \
 ```
 
 The five dimensions are exterior width, exterior depth, wall height, slab thickness, and common doorway height in millimetres. Gap boxes use source pixels, top-left origin, with right and bottom edges excluded. Inspect the JSON and rerun with `export` plus `--review-sha256 <review_sha256> --output-dir <new-directory>`. The digest binds the reviewed bytes and inputs; it is not an authority signature. Export writes a STEP solid model, Archi typed DXF, and the review JSON after reopening and validating both outputs. The source is unchanged. IFC, photo recognition, arbitrary wall layouts, and construction verification are not supported. The pixels cannot resolve concealed wall overlap: the exact butt joint is a reviewer-declared modeling choice.
+
+### Review the effect of wall thickness on one clear span
+
+`python tools/review_wall_clearance.py drawing.pdf review.json` compares nine combinations of room face, wall centerline, and opposite face for two opposed straight walls. It prints JSON and does not write a model, change a drawing, or choose an option. The input is a manual transcription, not extracted or verified CAD evidence. Use the original source digest (for example, `shasum -a 256 drawing.pdf`).
+
+```json
+{
+  "profile": "archi-wall-clearance-review-v1",
+  "source_sha256": "<original drawing SHA-256>",
+  "units": "mm",
+  "span_axis": "x",
+  "association": "reviewer_declares_opposed_parallel_walls",
+  "clear_span_mm": "4340",
+  "walls": [
+    {"id": "W01", "side": "low", "current_mm": "229", "proposed_mm": "200"},
+    {"id": "W02", "side": "high", "current_mm": "114.5", "proposed_mm": "200"}
+  ]
+}
+```
+
+Use `x` or `y` and list the walls in low-to-high order along that axis. On **each** wall, a positive movement points into the room. A result of `nonpositive_clear_span` has no proposed clearance. Source hashes bind the bytes, not the accuracy of the transcribed measurements. This comparison does not check other rooms, the footprint, structural alignment, building regulations, or construction readiness.
