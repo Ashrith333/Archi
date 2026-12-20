@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-20T17:52:00.000Z","title":"Tested local IFC lift review in desktop and touch","detail":"Local editor now checks the recorded IFC4 digest and displays explicit lift-door links in the staged build. Desktop, touch and existing stair review passed. Full native regression is running; no product release."},
     {"at":"2026-12-20T16:34:06.942Z","title":"Staged local lift review input checks","detail":"Prepared a bounded, same-origin input handler for the existing lift evidence report. The handler is not routed and the editor is unchanged. No new release."},
     {"at":"2026-12-20T15:35:17.647Z","title":"Started local lift evidence workflow","detail":"Verified the previous door-boundary tracker deployment. Started evaluating how to expose existing lift-door records in the local review panel. No product release."},
     {"at":"2026-12-20T14:27:38.533Z","title":"Released IFC4 door-boundary review","detail":"The local tool lists direct door boundary records for reviewer-selected IFC4 spaces without inferring access. All 576 native and 61 JavaScript checks passed."},

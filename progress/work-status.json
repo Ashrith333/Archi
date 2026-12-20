@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-20T16:34:06.942Z",
+  "updatedAt": "2026-12-20T17:52:00.000Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -31,11 +31,11 @@
     {
       "title": "Architectural completeness",
       "status": "shipped",
-      "updatedAt": "2026-12-20T16:34:06.942Z",
+      "updatedAt": "2026-12-20T17:52:00.000Z",
       "task": "Released IFC4 door-boundary review",
       "scope": "Read-only local CLI; no balcony classification, traversal, compliance or installation inference.",
       "evidence": "The local tool lists direct door boundary records for reviewer-selected IFC4 spaces without inferring access. All 576 native and 61 JavaScript checks passed.",
-      "next": "Test the local-only lift review input checks, then wire up the editor workflow without changing public uploads."
+      "next": "Finish the exact native regression before publishing. No served floors, landing-door coverage or compliance is inferred."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
