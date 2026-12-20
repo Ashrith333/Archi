@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-20T21:29:47.406Z","title":"Tested a centre section for a saved two-level shell","detail":"An unpublished prototype shows wall and slab cut geometry from the measured rectangular shell. Desktop and touch verified the exact widths and reopened revision without saving or fetching on view switch. The existing Contents plan, section and elevation tests also passed. No release or parity change."},
     {"at":"2026-12-20T20:36:26.707Z","title":"Checked wall spans in a reopened Rhino 7 model","detail":"A private read-only Rhino 7 check confirmed a mismatch between two modeled wall-to-wall spans and written dimensions. Moving the shared wall alone cannot recover both spans while the exterior faces and wall thickness stay fixed. No geometry was changed or released."},
     {"at":"2026-12-20T19:27:24.155Z","title":"Local IFC4 lift-door review released","detail":"The local editor checks a recorded source digest and lists explicit lift-door relationships without editing the model. Desktop and touch checks passed, along with 582 native and 61 JavaScript tests. No installation, floor coverage or safety inference. Parity unchanged."},
     {"at":"2026-12-20T18:30:00.000Z","title":"Checked lift review regression","detail":"Verified 504 native tests across 188 groups on the exact lift-review candidate. Full regression remains active. No product release."},
