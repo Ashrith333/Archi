@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "2db42f024ae3bc13e7dce7de5c287b6581448270",
+  main: "8c5b6292b7d6ebec3eb90cc2d841f7559fdae484",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-20T10:32:33.414Z","title":"Released explicit IFC4 lift type evidence","detail":"The opt-in local review lists explicitly typed lifts and their linked door evidence. Ambiguities remain unresolved; no floor coverage is inferred. All 570 native and 61 JavaScript tests passed."},
     {"at":"2026-12-20T09:35:45.990Z","title":"Retried timed-out IFC regression group","detail":"Verified 493 saved native passes across 187 groups. One HTTP test group timed out; resumed without changing the candidate or skipping tests. No new product release."},
     {"at":"2026-12-20T08:28:39.050Z","title":"Checked lift-door regression","detail":"Verified 342 saved native passes across 144 groups and resumed remaining checks on the same candidate. No new product release."},
     {"at":"2026-12-20T07:28:37.421Z","title":"Resumed IFC lift-door regression","detail":"Verified 83 native passes from 53 saved groups and resumed the same staged build. No new product release."},
@@ -148,6 +149,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-20T10:32:33.414Z","title":"Released explicit IFC4 lift type evidence","detail":"The opt-in local review lists explicitly typed lifts and their linked door evidence. Ambiguities remain unresolved; no floor coverage is inferred. All 570 native and 61 JavaScript tests passed.","sha":"8c5b6292b7d6ebec3eb90cc2d841f7559fdae484"},
     {"at":"2026-12-20T03:27:26.017Z","title":"Released read-only wall-clearance review","detail":"The local CLI compares nine wall alignment combinations for two manually measured opposing walls. 567 native and 61 JavaScript checks passed. No dimension authority, geometry, or export approval.","sha":"2db42f024ae3bc13e7dce7de5c287b6581448270"},
     {"at":"2026-12-19T23:31:28.120Z","title":"Released reviewed T-junction PNG to CAD","detail":"Local CLI reopens seven valid STEP solids and preserves both doorway hosts in typed DXF. Confirmed geometry only. All 563 native and 61 JavaScript tests passed.","sha":"a3f448770b8bc4aff5f03b13fc32dc33e343ff59"},
     {"at":"2026-12-19T18:35:11.575Z","title":"Parallel-wall PNG to editable BIM released","detail":"A calibrated clean PNG with two isolated parallel walls and confirmed openings now produces editable BIM. Tested a 125 mm door edit, IFC4 reimport and archive preservation on desktop and touch. 558 native and 61 JavaScript checks passed.","sha":"08d9510985bafeaa21ee4bf2701c03c3e2e1ec63"},
