@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-20T19:27:24.155Z",
+  "updatedAt": "2026-12-20T20:36:26.707Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -21,12 +21,12 @@
     },
     {
       "title": "Multi-storey drawing intake",
-      "status": "shipped",
-      "updatedAt": "2026-12-20T04:28:21.404Z",
-      "task": "Verified slab inventory shown for IFC4 downloads",
+      "status": "blocked",
+      "updatedAt": "2026-12-20T20:36:26.707Z",
+      "task": "Checked wall spans in a reopened Rhino 7 model",
       "scope": "Local slab-only IFC4 handoff from independently corrected, explicitly reviewed marked files.",
-      "evidence": "The local marked-drawing export shows the five verified slab elevations and the first-floor opening from the exact IFC4 file. Desktop and touch reopened the download; 553 native and 61 JavaScript checks passed. Slabs only, no project saved.",
-      "next": "Get independently reconciled governing dimensions and wall-face choices before wider model generation."
+      "evidence": "A private read-only Rhino 7 check confirmed a mismatch between two modeled wall-to-wall spans and written dimensions. Moving the shared wall alone cannot recover both spans while the exterior faces and wall thickness stay fixed. No geometry was changed or released.",
+      "next": "Have the architect mark which dimensions and wall faces govern, then verify the corrected input and reopened editable model. The scoped slab-only release is unchanged."
     },
     {
       "title": "Architectural completeness",
