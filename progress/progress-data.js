@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-20T04:28:21.404Z","title":"Checked wall-clearance workflow on existing drawings","detail":"The read-only workflow compared two room-width scenarios without changing the source or model. Written and plotted dimensions still need independent reconciliation. No new release."},
     {"at":"2026-12-20T03:27:26.017Z","title":"Released read-only wall-clearance review","detail":"The local CLI compares nine wall alignment combinations for two manually measured opposing walls. 567 native and 61 JavaScript checks passed. No dimension authority, geometry, or export approval."},
     {"at":"2026-12-20T02:32:19.592Z","title":"Resumed wall-clearance regression","detail":"Verified 355 native passes in 152 saved groups and resumed on the same staged build. No product release or change to drawing export."},
     {"at":"2026-12-20T01:31:05.078Z","title":"Tested wall-face clearance options","detail":"A read-only local candidate compares nine wall-face and centerline combinations using declared dimensions. Four focused checks passed. Full regression is running; no scale choice, model export or new release."},
