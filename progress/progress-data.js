@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-20T15:35:17.647Z","title":"Started local lift evidence workflow","detail":"Verified the previous door-boundary tracker deployment. Started evaluating how to expose existing lift-door records in the local review panel. No product release."},
     {"at":"2026-12-20T14:27:38.533Z","title":"Released IFC4 door-boundary review","detail":"The local tool lists direct door boundary records for reviewer-selected IFC4 spaces without inferring access. All 576 native and 61 JavaScript checks passed."},
     {"at":"2026-12-20T13:33:54.902Z","title":"Continued IFC4 door-boundary regression","detail":"Verified 355 saved native passes across 148 groups and resumed remaining tests on the same candidate. No new product release."},
     {"at":"2026-12-20T12:34:56.968Z","title":"Resumed IFC4 door-boundary regression","detail":"The staged local tool passed six targeted CLI tests and all 61 JavaScript checks. Verified 125 native passes and resumed the remaining tests. No new product release."},
