@@ -243,3 +243,9 @@ python tools/review_ifc_lifts.py model.ifc --sha256 <recorded-sha256> --include-
 ```
 
 The report identifies the assigned type and assignment relationship and continues to require supported direct door and opening-host records. Multiple, incompatible, and contradictory type records remain unresolved. An object name or a shared floor is not evidence of a door link. The default report is unchanged. Neither mode determines landing coverage, served floors, installation, or building compliance.
+
+To read direct door boundary records for reviewer-selected spaces in IFC4, run
+`python tools/review_ifc_space_doors.py model.ifc --sha256 <recorded-sha256> --space-guid <IfcSpace-GlobalId>`.
+Repeat `--space-guid` for more spaces. Designation is the reviewer's, not a
+classification inferred from the model. The report does not resolve opposing
+boundaries, access, or compliance; a missing record does not establish missing access.
