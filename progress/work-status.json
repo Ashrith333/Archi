@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-20T21:29:47.406Z",
+  "updatedAt": "2026-12-20T22:35:58.487Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -49,11 +49,11 @@
     {
       "title": "Model views and sheets",
       "status": "testing",
-      "updatedAt": "2026-12-20T21:29:47.406Z",
-      "task": "Tested a centre section for a saved two-level shell",
+      "updatedAt": "2026-12-20T22:35:58.487Z",
+      "task": "Matched the two-level centre section to reopened CAD",
       "scope": "Unpublished local preview for a measured rectangular two-level shell; not a drawing sheet or a general cutaway.",
-      "evidence": "An unpublished prototype shows wall and slab cut geometry from the measured rectangular shell. Desktop and touch verified the exact widths and reopened revision without saving or fetching on view switch. The existing Contents plan, section and elevation tests also passed. No release or parity change.",
-      "next": "Validate the section against independently reopened CAD geometry and complete regression before any release."
+      "evidence": "On two different measured shells, desktop and touch previews matched six planar cuts through the exported STEP solids. Reopening the saved revision and switching views did not change storage. All 61 JavaScript tests passed; full native regression remains the release gate.",
+      "next": "Complete the full native suite on the exact candidate before releasing. No drawing-sheet or general cutaway support."
     },
     {
       "title": "Five-level vector intake pilot",
