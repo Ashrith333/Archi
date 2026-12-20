@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T23:31:28.120Z",
+  "updatedAt": "2026-12-20T00:29:16.433Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -22,11 +22,11 @@
     {
       "title": "Multi-storey drawing intake",
       "status": "shipped",
-      "updatedAt": "2026-12-19T11:28:35.816Z",
+      "updatedAt": "2026-12-20T00:29:16.433Z",
       "task": "Verified slab inventory shown for IFC4 downloads",
       "scope": "Local slab-only IFC4 handoff from independently corrected, explicitly reviewed marked files.",
       "evidence": "The local marked-drawing export shows the five verified slab elevations and the first-floor opening from the exact IFC4 file. Desktop and touch reopened the download; 553 native and 61 JavaScript checks passed. Slabs only, no project saved.",
-      "next": "Real drawings still need independent reconciliation before broader geometry or construction claims."
+      "next": "Verify a review step for conflicting written and plotted dimensions. Export remains blocked until independent reconciliation."
     },
     {
       "title": "Architectural completeness",
