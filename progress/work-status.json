@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-20T10:32:33.414Z",
+  "updatedAt": "2026-12-20T11:28:01.092Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -31,11 +31,11 @@
     {
       "title": "Architectural completeness",
       "status": "shipped",
-      "updatedAt": "2026-12-20T10:32:33.414Z",
+      "updatedAt": "2026-12-20T11:28:01.092Z",
       "task": "Released explicit IFC4 lift type evidence",
       "scope": "Read-only local IFC4 review. No inference of served floors, installation or compliance.",
       "evidence": "The opt-in local review lists explicitly typed lifts and their linked door evidence. Ambiguities remain unresolved; no floor coverage is inferred. All 570 native and 61 JavaScript tests passed.",
-      "next": "Review the next architectural completeness gap without inferring geometry from names or labels."
+      "next": "Check whether explicit IFC4 space and door relationships can support a read-only balcony access review without guessing."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
