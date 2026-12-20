@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "a3f448770b8bc4aff5f03b13fc32dc33e343ff59",
+  main: "2db42f024ae3bc13e7dce7de5c287b6581448270",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-20T03:27:26.017Z","title":"Released read-only wall-clearance review","detail":"The local CLI compares nine wall alignment combinations for two manually measured opposing walls. 567 native and 61 JavaScript checks passed. No dimension authority, geometry, or export approval."},
     {"at":"2026-12-20T02:32:19.592Z","title":"Resumed wall-clearance regression","detail":"Verified 355 native passes in 152 saved groups and resumed on the same staged build. No product release or change to drawing export."},
     {"at":"2026-12-20T01:31:05.078Z","title":"Tested wall-face clearance options","detail":"A read-only local candidate compares nine wall-face and centerline combinations using declared dimensions. Four focused checks passed. Full regression is running; no scale choice, model export or new release."},
     {"at":"2026-12-20T00:29:16.433Z","title":"Started drawing-dimension reconciliation review","detail":"Confirmed the local CAD release and its tracker deployment. Checking how an architect can review conflicting written and plotted dimensions without assuming scale. No new release."},
@@ -141,6 +142,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-20T03:27:26.017Z","title":"Released read-only wall-clearance review","detail":"The local CLI compares nine wall alignment combinations for two manually measured opposing walls. 567 native and 61 JavaScript checks passed. No dimension authority, geometry, or export approval.","sha":"2db42f024ae3bc13e7dce7de5c287b6581448270"},
     {"at":"2026-12-19T23:31:28.120Z","title":"Released reviewed T-junction PNG to CAD","detail":"Local CLI reopens seven valid STEP solids and preserves both doorway hosts in typed DXF. Confirmed geometry only. All 563 native and 61 JavaScript tests passed.","sha":"a3f448770b8bc4aff5f03b13fc32dc33e343ff59"},
     {"at":"2026-12-19T18:35:11.575Z","title":"Parallel-wall PNG to editable BIM released","detail":"A calibrated clean PNG with two isolated parallel walls and confirmed openings now produces editable BIM. Tested a 125 mm door edit, IFC4 reimport and archive preservation on desktop and touch. 558 native and 61 JavaScript checks passed.","sha":"08d9510985bafeaa21ee4bf2701c03c3e2e1ec63"},
     {"at":"2026-12-19T16:33:08.591Z","title":"Rhino section trace evidence released","detail":"Exact selected Rhino face traces, including masked lower faces and unresolved spans. Read-only, no guard coverage or compliance verdict. 554 native and 61 JavaScript tests passed.","sha":"d9102d9e91f9cdc82f121c9b4b5ca7102fb87599"},
