@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-20T01:31:05.078Z","title":"Tested wall-face clearance options","detail":"A read-only local candidate compares nine wall-face and centerline combinations using declared dimensions. Four focused checks passed. Full regression is running; no scale choice, model export or new release."},
     {"at":"2026-12-20T00:29:16.433Z","title":"Started drawing-dimension reconciliation review","detail":"Confirmed the local CAD release and its tracker deployment. Checking how an architect can review conflicting written and plotted dimensions without assuming scale. No new release."},
     {"at":"2026-12-19T23:31:28.120Z","title":"Released reviewed T-junction PNG to CAD","detail":"Local CLI reopens seven valid STEP solids and preserves both doorway hosts in typed DXF. Confirmed geometry only. All 563 native and 61 JavaScript tests passed."},
     {"at":"2026-12-19T22:31:29.381Z","title":"Resumed full T-junction regression","detail":"Verified 319 passing native tests from 136 saved groups and resumed the remaining checks on the same staged build. No new release."},
