@@ -25,7 +25,7 @@ class LiftEvidence(unittest.TestCase):
         fields.setdefault("GlobalId", ifcopenshell.guid.new())
         return self.model.create_entity(kind, **fields)
 
-    def run_report(self, data=None, digest=None):
+    def run_report(self, data=None, digest=None, *, typed=False):
         if data is None:
             data = self.model.to_string().encode()
         with tempfile.TemporaryDirectory() as tmp:
@@ -33,15 +33,16 @@ class LiftEvidence(unittest.TestCase):
             path.write_bytes(data)
             call = subprocess.run(
                 [sys.executable, "-B", str(ROOT / "tools/review_ifc_lifts.py"), str(path),
-                 "--sha256", digest or sha256(data).hexdigest()],
+                 "--sha256", digest or sha256(data).hexdigest(),
+                 *(["--include-typed-occurrences"] if typed else [])],
                 capture_output=True, timeout=15, text=True,
             )
             self.assertEqual(path.read_bytes(), data)
             self.assertEqual(list(path.parent.iterdir()), [path])
             return call
 
-    def result(self):
-        call = self.run_report()
+    def result(self, *, typed=False):
+        call = self.run_report(typed=typed)
         self.assertEqual(call.returncode, 0, call.stderr)
         result = json.loads(call.stdout)
         self.assertEqual(result["landing_door_coverage"], "unresolved")
@@ -154,3 +155,62 @@ class LiftEvidence(unittest.TestCase):
         call = self.run_report()
         self.assertEqual(call.returncode, 2, call.stderr)
         self.assertIn("Duplicate IFC identity", call.stderr)
+
+
+    def test_opt_in_elevator_type_records_preserve_host_chain(self):
+        lift = self.make("IfcTransportElement")
+        typ = self.make("IfcTransportElementType", PredefinedType="ELEVATOR")
+        assign = self.make("IfcRelDefinesByType", RelatingType=typ, RelatedObjects=[lift])
+        door = self.make("IfcDoor", Name="Opaque name")
+        hole = self.make("IfcOpeningElement")
+        host = self.make("IfcWall")
+        self.make("IfcRelNests", RelatingObject=lift, RelatedObjects=[door])
+        self.make("IfcRelFillsElement", RelatedBuildingElement=door, RelatingOpeningElement=hole)
+        self.make("IfcRelVoidsElement", RelatedOpeningElement=hole, RelatingBuildingElement=host)
+        self.assertEqual(self.result()["elevators"], [])
+        result = self.result(typed=True)
+        self.assertEqual(result["evidence_status"], "recorded")
+        self.assertEqual(result["unresolved_transport_classification"], [])
+        row, = result["elevators"]
+        self.assertEqual(row["lift_guid"], lift.GlobalId)
+        self.assertIsNone(row["occurrence_predefined_type"])
+        self.assertEqual(row["classification_evidence"], {"source": "assigned_transport_type",
+                           "type_guid": typ.GlobalId, "type_relationship_guid": assign.GlobalId})
+        link, = row["linked_doors"]
+        self.assertEqual(link["door_guid"], door.GlobalId)
+        self.assertEqual(link["opening_records"]["host_guid"], host.GlobalId)
+        self.assertEqual(link["opening_records"]["opening_guid"], hole.GlobalId)
+
+    def test_opt_in_never_resolves_conflicting_multiple_or_wrong_class(self):
+        lift = self.make("IfcTransportElement", PredefinedType="ELEVATOR")
+        wrongly_typed = self.make("IfcTransportElement")
+        multiple = self.make("IfcTransportElement")
+        proxy = self.make("IfcBuildingElementProxy", Name="Elevator")
+        elev = self.make("IfcTransportElementType", PredefinedType="ELEVATOR")
+        escalator = self.make("IfcTransportElementType", PredefinedType="ESCALATOR")
+        wall = self.make("IfcWallType", PredefinedType="NOTDEFINED")
+        self.make("IfcRelDefinesByType", RelatingType=escalator, RelatedObjects=[lift, multiple])
+        self.make("IfcRelDefinesByType", RelatingType=elev, RelatedObjects=[multiple, proxy])
+        self.make("IfcRelDefinesByType", RelatingType=wall, RelatedObjects=[wrongly_typed])
+        self.make("IfcRelNests", RelatingObject=lift, RelatedObjects=[self.make("IfcDoor")])
+        result = self.result(typed=True)
+        self.assertEqual(result["elevators"], [])
+        self.assertEqual({r["transport_guid"]: r["status"]
+                          for r in result["unresolved_transport_classification"]},
+                         {lift.GlobalId: "conflicting_predefined_types",
+                          multiple.GlobalId: "multiple_type_relationships",
+                          wrongly_typed.GlobalId: "invalid_transport_type"})
+        self.assertEqual(result["other_transport_occurrences"], 3)
+
+    def test_opt_in_recognizes_occurrence_only_without_inferring_shared_storey_door(self):
+        lift = self.make("IfcTransportElement", PredefinedType="ELEVATOR")
+        typ = self.make("IfcTransportElementType", PredefinedType="ELEVATOR")
+        typed = self.make("IfcTransportElement")
+        self.make("IfcRelDefinesByType", RelatingType=typ, RelatedObjects=[typed])
+        door = self.make("IfcDoor", Name="Elevator door")
+        self.make("IfcRelContainedInSpatialStructure", RelatingStructure=self.make("IfcBuildingStorey"),
+                  RelatedElements=[lift, typed, door])
+        rows = {r["lift_guid"]: r for r in self.result(typed=True)["elevators"]}
+        self.assertEqual(rows[lift.GlobalId]["classification_evidence"], {"source": "occurrence"})
+        self.assertEqual(set(rows), {lift.GlobalId, typed.GlobalId})
+        self.assertTrue(all(not r["linked_doors"] for r in rows.values()))

@@ -13,11 +13,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ifc", type=Path)
     parser.add_argument("--sha256", required=True)
+    parser.add_argument("--include-typed-occurrences", action="store_true",
+                        help="Also report explicit assigned elevator types on unset occurrences.")
     args = parser.parse_args()
     if not re.fullmatch("[0-9a-f]{64}", args.sha256):
         parser.error("Provide the recorded lowercase SHA-256 digest.")
     try:
-        result = inspect(args.ifc, args.sha256)
+        result = inspect(args.ifc, args.sha256, include_typed_occurrences=args.include_typed_occurrences)
     except ReceiptError as error:
         print(f"Review refused: {error}", file=sys.stderr)
         return 2

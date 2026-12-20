@@ -233,3 +233,13 @@ The five dimensions are exterior width, exterior depth, wall height, slab thickn
 ```
 
 Use `x` or `y` and list the walls in low-to-high order along that axis. On **each** wall, a positive movement points into the room. A result of `nonpositive_clear_span` has no proposed clearance. Source hashes bind the bytes, not the accuracy of the transcribed measurements. This comparison does not check other rooms, the footprint, structural alignment, building regulations, or construction readiness.
+
+#### IFC4 lift occurrence with a separately assigned type
+
+In the local, read-only lift-door report, add `--include-typed-occurrences` to include an occurrence whose own type is unset and whose one explicit IFC transport type is `ELEVATOR`:
+
+```sh
+python tools/review_ifc_lifts.py model.ifc --sha256 <recorded-sha256> --include-typed-occurrences
+```
+
+The report identifies the assigned type and assignment relationship and continues to require supported direct door and opening-host records. Multiple, incompatible, and contradictory type records remain unresolved. An object name or a shared floor is not evidence of a door link. The default report is unchanged. Neither mode determines landing coverage, served floors, installation, or building compliance.

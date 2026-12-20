@@ -98,7 +98,30 @@ def _opening_evidence(model, linked_doors):
     return result
 
 
-def inspect(path, expected_sha256):
+def _classify_transport(transport):
+    """Conservative record-only interpretation; conflicting type records never win."""
+    occurrence = transport.PredefinedType
+    records = transport.IsTypedBy
+    if len(records) > 1:
+        return None, "multiple_type_relationships"
+    if not records:
+        return ({"source": "occurrence"} if occurrence == "ELEVATOR" else None), None
+    record, = records
+    inferred = record.RelatingType
+    if inferred is None or not inferred.is_a("IfcTransportElementType"):
+        return None, "invalid_transport_type"
+    declared = inferred.PredefinedType
+    if occurrence is not None and occurrence != declared:
+        return None, "conflicting_predefined_types"
+    if occurrence == "ELEVATOR":
+        return {"source": "occurrence"}, None
+    if occurrence is None and declared == "ELEVATOR":
+        return {"source": "assigned_transport_type", "type_guid": _identity(inferred),
+                "type_relationship_guid": _identity(record)}, None
+    return None, None
+
+
+def inspect(path, expected_sha256, *, include_typed_occurrences=False):
     if ifcopenshell is None:
         raise ReceiptError("Install requirements-ifc.txt for this report.")
     data = _bytes(path)
@@ -121,7 +144,18 @@ def inspect(path, expected_sha256):
         door_records = model.by_type("IfcDoor")
         if max(len(transports), len(door_records)) > _MAX_RECORDS:
             raise ReceiptError("Too many transport or door occurrences for this report.")
-        lifts = {e.id(): e for e in transports if e.PredefinedType == "ELEVATOR"}
+        if include_typed_occurrences:
+            classifications, unresolved_transport = {}, []
+            for occurrence in transports:
+                evidence, problem = _classify_transport(occurrence)
+                if evidence is not None:
+                    classifications[occurrence.id()] = evidence
+                elif problem is not None:
+                    unresolved_transport.append({"transport_guid": _identity(occurrence), "status": problem})
+            lifts = {occurrence.id(): occurrence for occurrence in transports
+                     if occurrence.id() in classifications}
+        else:
+            lifts = {e.id(): e for e in transports if e.PredefinedType == "ELEVATOR"}
         doors = {e.id(): e for e in door_records}
         pairs = defaultdict(dict)
         lifts_by_door = defaultdict(set)
@@ -141,15 +175,17 @@ def inspect(path, expected_sha256):
                     "relationships": [relations[k] for k in sorted(relations)],
                     "opening_records": openings[door_id],
                 })
-            rows.append({"lift_guid": _identity(lift), "occurrence_predefined_type": "ELEVATOR",
+            rows.append({"lift_guid": _identity(lift), "occurrence_predefined_type": lift.PredefinedType,
                          "door_link_status": ("direct_door_records_found" if links
                                               else "no_supported_direct_door_record"),
                          "linked_doors": sorted(links, key=lambda x: x["door_guid"])})
+            if include_typed_occurrences:
+                rows[-1]["classification_evidence"] = classifications[lift_id]
     except ReceiptError:
         raise
     except (RuntimeError, UnicodeError, ValueError, TypeError, AttributeError) as error:
         raise ReceiptError("Could not inspect IFC lift declarations.") from error
-    return {
+    result = {
         "schema": "IFC4", "sha256": actual,
         "evidence_status": "recorded" if rows else "no_explicit_elevator_occurrences",
         "other_transport_occurrences": len(transports) - len(rows),
@@ -158,3 +194,7 @@ def inspect(path, expected_sha256):
         "detail": ("Direct IFC links and opening records do not prove a landing door, served floor, "
                    "operability, or compliance. Missing supported evidence does not prove absence."),
     }
+    if include_typed_occurrences:
+        result["unresolved_transport_classification"] = sorted(unresolved_transport,
+                                                                key=lambda row: row["transport_guid"])
+    return result
