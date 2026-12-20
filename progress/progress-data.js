@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-20T12:34:56.968Z","title":"Resumed IFC4 door-boundary regression","detail":"The staged local tool passed six targeted CLI tests and all 61 JavaScript checks. Verified 125 native passes and resumed the remaining tests. No new product release."},
     {"at":"2026-12-20T11:28:01.092Z","title":"Started balcony access evidence review","detail":"Confirmed the lift-door release and its tracker deployment. Started checking whether explicit IFC records can document balcony-door links. No new release or parity change."},
     {"at":"2026-12-20T10:32:33.414Z","title":"Released explicit IFC4 lift type evidence","detail":"The opt-in local review lists explicitly typed lifts and their linked door evidence. Ambiguities remain unresolved; no floor coverage is inferred. All 570 native and 61 JavaScript tests passed."},
     {"at":"2026-12-20T09:35:45.990Z","title":"Retried timed-out IFC regression group","detail":"Verified 493 saved native passes across 187 groups. One HTTP test group timed out; resumed without changing the candidate or skipping tests. No new product release."},
