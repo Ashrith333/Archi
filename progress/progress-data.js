@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-20T06:31:45.599Z","title":"Staged IFC lift type evidence","detail":"An opt-in local candidate finds explicitly assigned elevator types and linked door records. Focused tests passed in isolation. No floor coverage is inferred and no release has shipped."},
     {"at":"2026-12-20T05:33:40.899Z","title":"Started the next architectural completeness check","detail":"The drawing conflict stays unresolved. Started a separate evidence check for building elements that may be missing from a model. No new release."},
     {"at":"2026-12-20T04:28:21.404Z","title":"Checked wall-clearance workflow on existing drawings","detail":"The read-only workflow compared two room-width scenarios without changing the source or model. Written and plotted dimensions still need independent reconciliation. No new release."},
     {"at":"2026-12-20T03:27:26.017Z","title":"Released read-only wall-clearance review","detail":"The local CLI compares nine wall alignment combinations for two manually measured opposing walls. 567 native and 61 JavaScript checks passed. No dimension authority, geometry, or export approval."},

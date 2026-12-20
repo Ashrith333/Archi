@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-20T05:33:40.899Z",
+  "updatedAt": "2026-12-20T06:31:45.599Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -31,11 +31,11 @@
     {
       "title": "Architectural completeness",
       "status": "shipped",
-      "updatedAt": "2026-12-20T05:33:40.899Z",
+      "updatedAt": "2026-12-20T06:31:45.599Z",
       "task": "Rhino section trace evidence released",
       "scope": "Read-only local Rhino 7 selected-face CLI. No claim of railing coverage, installation or compliance.",
       "evidence": "Roundtripped real synthetic Rhino 7 fixture; exact per-face traces and unresolved spans verified. 554 native and 61 JavaScript tests passed.",
-      "next": "Check whether the existing reviewer can distinguish a missing element from incomplete model evidence."
+      "next": "Validate the exact staged lift-door candidate with full regression before release."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
