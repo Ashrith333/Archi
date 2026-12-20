@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "8c5b6292b7d6ebec3eb90cc2d841f7559fdae484",
+  main: "89646852b717afd85626637c247f50de4393cd88",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-20T14:27:38.533Z","title":"Released IFC4 door-boundary review","detail":"The local tool lists direct door boundary records for reviewer-selected IFC4 spaces without inferring access. All 576 native and 61 JavaScript checks passed."},
     {"at":"2026-12-20T13:33:54.902Z","title":"Continued IFC4 door-boundary regression","detail":"Verified 355 saved native passes across 148 groups and resumed remaining tests on the same candidate. No new product release."},
     {"at":"2026-12-20T12:34:56.968Z","title":"Resumed IFC4 door-boundary regression","detail":"The staged local tool passed six targeted CLI tests and all 61 JavaScript checks. Verified 125 native passes and resumed the remaining tests. No new product release."},
     {"at":"2026-12-20T11:28:01.092Z","title":"Started balcony access evidence review","detail":"Confirmed the lift-door release and its tracker deployment. Started checking whether explicit IFC records can document balcony-door links. No new release or parity change."},
@@ -152,6 +153,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-20T14:27:38.533Z","title":"Released IFC4 door-boundary review","detail":"The local tool lists direct door boundary records for reviewer-selected IFC4 spaces without inferring access. All 576 native and 61 JavaScript checks passed.","sha":"89646852b717afd85626637c247f50de4393cd88"},
     {"at":"2026-12-20T10:32:33.414Z","title":"Released explicit IFC4 lift type evidence","detail":"The opt-in local review lists explicitly typed lifts and their linked door evidence. Ambiguities remain unresolved; no floor coverage is inferred. All 570 native and 61 JavaScript tests passed.","sha":"8c5b6292b7d6ebec3eb90cc2d841f7559fdae484"},
     {"at":"2026-12-20T03:27:26.017Z","title":"Released read-only wall-clearance review","detail":"The local CLI compares nine wall alignment combinations for two manually measured opposing walls. 567 native and 61 JavaScript checks passed. No dimension authority, geometry, or export approval.","sha":"2db42f024ae3bc13e7dce7de5c287b6581448270"},
     {"at":"2026-12-19T23:31:28.120Z","title":"Released reviewed T-junction PNG to CAD","detail":"Local CLI reopens seven valid STEP solids and preserves both doorway hosts in typed DXF. Confirmed geometry only. All 563 native and 61 JavaScript tests passed.","sha":"a3f448770b8bc4aff5f03b13fc32dc33e343ff59"},

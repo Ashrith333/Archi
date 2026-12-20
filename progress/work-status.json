@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-20T13:33:54.902Z",
+  "updatedAt": "2026-12-20T14:27:38.533Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -30,12 +30,12 @@
     },
     {
       "title": "Architectural completeness",
-      "status": "testing",
-      "updatedAt": "2026-12-20T13:33:54.902Z",
-      "task": "Test direct door boundaries for selected IFC4 spaces",
-      "scope": "Local, read-only IFC4 review. Only explicit door-boundary records; no balcony classification or access inference.",
-      "evidence": "Six targeted CLI tests and 61 JavaScript checks passed. 355 of 576 native passes saved at this checkpoint.",
-      "next": "Continue the exact regression before any product release."
+      "status": "shipped",
+      "updatedAt": "2026-12-20T14:27:38.533Z",
+      "task": "Released IFC4 door-boundary review",
+      "scope": "Read-only local CLI; no balcony classification, traversal, compliance or installation inference.",
+      "evidence": "The local tool lists direct door boundary records for reviewer-selected IFC4 spaces without inferring access. All 576 native and 61 JavaScript checks passed.",
+      "next": "Review the next independently verifiable architectural completeness gap."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
