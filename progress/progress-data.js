@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "89646852b717afd85626637c247f50de4393cd88",
+  main: "301e68d627f21c2b4bf2e9d05b4ab119ab606ccd",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-20T19:27:24.155Z","title":"Local IFC4 lift-door review released","detail":"The local editor checks a recorded source digest and lists explicit lift-door relationships without editing the model. Desktop and touch checks passed, along with 582 native and 61 JavaScript tests. No installation, floor coverage or safety inference. Parity unchanged."},
     {"at":"2026-12-20T18:30:00.000Z","title":"Checked lift review regression","detail":"Verified 504 native tests across 188 groups on the exact lift-review candidate. Full regression remains active. No product release."},
     {"at":"2026-12-20T17:52:00.000Z","title":"Tested local IFC lift review in desktop and touch","detail":"Local editor now checks the recorded IFC4 digest and displays explicit lift-door links in the staged build. Desktop, touch and existing stair review passed. Full native regression is running; no product release."},
     {"at":"2026-12-20T16:34:06.942Z","title":"Staged local lift review input checks","detail":"Prepared a bounded, same-origin input handler for the existing lift evidence report. The handler is not routed and the editor is unchanged. No new release."},
@@ -127,7 +128,7 @@ window.archiProgress = {
   ],
   lanes: [
     {priority:"P0",stage:"In validation",title:"Multi-storey drawing intake",now:"Dimension review is proven privately; editable export on real plans is not.",gate:"One real dimensioned plan and an unseen second example produce correctly scaled editable levels, stable geometry, and a reopened IFC export."},
-    {priority:"P0",stage:"Partial release",title:"Architectural completeness",now:"The local CLI verifies native Rhino material bindings. Export now flags unresolved rail, balcony, and lift checks without claiming geometry verification.",gate:"Test missing and partial elements, show review warnings, and recheck native materials and layers from the reopened export."},
+    {priority:"P0",stage:"Partial release",title:"Architectural completeness",now:"The local editor shows documented IFC4 lift-door and stair-handrail evidence. Missing records do not establish absence, installation or safety.",gate:"Test missing and partial elements, show review warnings, and recheck native materials and layers from the reopened export."},
     {priority:"P1",stage:"Shipped in scope",title:"Contents and view coverage",now:"Search opens supported saved views and sheets. It does not create additional views.",gate:"Verify revision-linked floor plans, sections, elevations, and cutaways for a representative multi-storey model."},
     {priority:"P1",stage:"Pending benchmark",title:"Exterior LiDAR and scan-to-BIM",now:"Industrial scan-to-BIM is unverified. CADground’s roof is a textured mesh for inspection; a separate true LiDAR fixture is needed for labeling and reconstruction.",gate:"Use a real scan with independent measurements, show scan evidence for each claim, leave occlusion unresolved, and validate an editable result."},
     {priority:"P1",stage:"Pending integration",title:"Revit handoff",now:"Scoped IFC interchange is available. Native Revit family and template control is not shipped.",gate:"A Revit user opens a native model, changes a mapped family type, and sees the change in a plan and schedule."},
@@ -157,6 +158,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-20T19:27:24.155Z","title":"Local IFC4 lift-door review released","detail":"The local editor checks a recorded source digest and lists explicit lift-door relationships without editing the model. Desktop and touch checks passed, along with 582 native and 61 JavaScript tests. No installation, floor coverage or safety inference. Parity unchanged.","sha":"301e68d627f21c2b4bf2e9d05b4ab119ab606ccd"},
     {"at":"2026-12-20T14:27:38.533Z","title":"Released IFC4 door-boundary review","detail":"The local tool lists direct door boundary records for reviewer-selected IFC4 spaces without inferring access. All 576 native and 61 JavaScript checks passed.","sha":"89646852b717afd85626637c247f50de4393cd88"},
     {"at":"2026-12-20T10:32:33.414Z","title":"Released explicit IFC4 lift type evidence","detail":"The opt-in local review lists explicitly typed lifts and their linked door evidence. Ambiguities remain unresolved; no floor coverage is inferred. All 570 native and 61 JavaScript tests passed.","sha":"8c5b6292b7d6ebec3eb90cc2d841f7559fdae484"},
     {"at":"2026-12-20T03:27:26.017Z","title":"Released read-only wall-clearance review","detail":"The local CLI compares nine wall alignment combinations for two manually measured opposing walls. 567 native and 61 JavaScript checks passed. No dimension authority, geometry, or export approval.","sha":"2db42f024ae3bc13e7dce7de5c287b6581448270"},

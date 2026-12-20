@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-20T18:30:00.000Z",
+  "updatedAt": "2026-12-20T19:27:24.155Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -31,11 +31,11 @@
     {
       "title": "Architectural completeness",
       "status": "shipped",
-      "updatedAt": "2026-12-20T18:30:00.000Z",
-      "task": "Released IFC4 door-boundary review",
-      "scope": "Read-only local CLI; no balcony classification, traversal, compliance or installation inference.",
-      "evidence": "The local tool lists direct door boundary records for reviewer-selected IFC4 spaces without inferring access. All 576 native and 61 JavaScript checks passed.",
-      "next": "Finish the remaining full native regression on the staged lift editor before publishing. No installation, floor coverage or compliance inference."
+      "updatedAt": "2026-12-20T19:27:24.155Z",
+      "task": "Local IFC4 lift-door review released",
+      "scope": "Read-only local editor. IFC4 files up to 8 MiB with matching recorded SHA-256. No installation, service coverage, or compliance inference.",
+      "evidence": "The local editor checks a recorded source digest and lists explicit lift-door relationships without editing the model. Desktop and touch checks passed, along with 582 native and 61 JavaScript tests. No installation, floor coverage or safety inference. Parity unchanged.",
+      "next": "Return to independently reconciled multi-storey geometry; retain lift and stair review as evidence-only checks."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
