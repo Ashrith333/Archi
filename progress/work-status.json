@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-20T23:35:39.736Z",
+  "updatedAt": "2026-12-21T00:36:06.201Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -49,11 +49,11 @@
     {
       "title": "Model views and sheets",
       "status": "testing",
-      "updatedAt": "2026-12-20T23:35:39.736Z",
-      "task": "Resumed two-level section regression",
+      "updatedAt": "2026-12-21T00:36:06.201Z",
+      "task": "Rebuilt and retested the two-level section candidate",
       "scope": "Unpublished local preview for a measured rectangular two-level shell; not a drawing sheet or a general cutaway.",
-      "evidence": "Verified 354 saved native passes across 146 groups and resumed the remaining checks on the same candidate. The independently reopened STEP comparisons and 61 JavaScript passes are unchanged. No product release or parity change.",
-      "next": "Verify all 582 native tests on this candidate before release."
+      "evidence": "The previous native test receipts were unavailable after the workspace reset. Rebuilt the candidate, matched both browser sections to reopened STEP geometry again, and passed all 61 JavaScript tests. Restarted native regression rather than carrying forward the old count. No release or parity change.",
+      "next": "Complete the fresh native suite before release."
     },
     {
       "title": "Five-level vector intake pilot",
