@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-21T14:27:27.488Z",
+  "updatedAt": "2026-12-21T15:30:45.720Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -143,7 +143,7 @@
       "task": "Added the sample-only Pascal 3D preview",
       "scope": "Sample only, no private data, editable project uploads or paid hosting.",
       "evidence": "A synthetic two-level model opens in the Pascal viewer. Desktop and touch show the existing stair opening in cutaway and download the original IFC unchanged. No project uploads, write-back, general IFC round trip, or parity change.",
-      "next": "The local synthetic review downloaded the exact checked IFC on desktop and touch. Next: prove a second reviewed fixture through the same controls. Public preview stays read-only."
+      "next": "Desktop and touch downloaded the exact IFC for both synthetic wall orientations. Next: verify a separate supported geometry case before considering product write-back. Public preview stays read-only."
     },
     {
       "title": "DXF and IFC transfer audits",
