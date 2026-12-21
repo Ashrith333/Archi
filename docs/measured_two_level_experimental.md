@@ -2,7 +2,7 @@
 
 A separate, opt-in workspace for **two stacked rectangular levels with the same
 footprint** and a single wall thickness. Type known whole-millimetre values,
-check the annotated front view and elevation table, then explicitly save a
+check the annotated front elevation or centre section and the level table, then explicitly save a
 locked, read-only revision 1. The upper slab underside must meet the lower wall
 top exactly. There are no stairs, floor openings, doors, rooms, roofs, design
 inference, construction claims, DXF, or drawing-sheet exports.
@@ -19,6 +19,11 @@ measures only; it does not save. Input changes, cancellation, expiry or restart
 require a new review. Copy the saved local project URL to reopen against the same
 store; the port may change on restart. A synthetic example is available from the
 form. Actual browser verification was on desktop and 390px Chromium on Linux.
+
+The centre section cuts the shell halfway through its depth and shows the two
+side walls and slabs at their measured levels. The elevation and section toggle
+works in review and after reopening revision 1; it does not change the project
+nor export a drawing.
 
 The native STEP handoff has ten verified solids (two slabs and eight wall pieces)
 in local coordinates. Its saved file name contains no project ID. The screen's

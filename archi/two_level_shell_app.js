@@ -7,7 +7,8 @@ const link=document.querySelector("#export");
 const ifcLink=document.querySelector("#export-ifc");
 const intake=document.querySelector("#ifc-intake"), fileControl=document.querySelector("#ifc-file");
 const sourceNote=document.querySelector("#review-source");
-let pending=null, generation=0, busy=false;
+let pending=null, generation=0, busy=false, shownMeasurements=null;
+const elevationButton=document.querySelector("#show-elevation"), sectionButton=document.querySelector("#show-section");
 function number(key){return f.elements.namedItem(key).valueAsNumber;}
 function measured(){
   return {profile:"measured_two_level_shell_v1",units:"mm",
@@ -22,7 +23,13 @@ async function call(route, values){
   if(!resp.ok) throw Error(doc.error||"This operation could not be completed.");
   return doc;
 }
-function elevation(m){
+function renderShellView(m, section=false){
+  elevationButton.setAttribute("aria-pressed", String(!section));
+  sectionButton.setAttribute("aria-pressed", String(section));
+  document.querySelector("#elevation-title").textContent=section?"Centre section through the lower and upper shell":"Front elevation preview with lower and upper walls and slabs";
+  document.querySelector("#shell-view-caption").textContent=section
+    ? "Vertical centre section across the width. Blue shows cut walls; gray shows cut slabs. Shell only, not a construction drawing."
+    : "Front elevation preview. Walls are blue; slabs are gray. Not a construction drawing.";
   const g=document.querySelector("#elevation-geometry");
   g.replaceChildren();
   const svg=(kind,attrs,text=null)=>{
@@ -34,15 +41,20 @@ function elevation(m){
   const lo=m.levels[0], hi=m.levels[1];
   const bottom=lo.ffl_mm-lo.slab_mm, top=hi.ffl_mm+hi.wall_height_mm;
   const scale=Math.min(352/m.length_mm,214/(top-bottom));
-  const left=211-m.length_mm*scale/2, right=left+m.length_mm*scale;
+  const left=211-m.length_mm*scale/2;
   const y=z=>24+(top-z)*scale;
-  const build=(name,z1,z2,cls)=>{
-    svg("rect",{x:left,y:y(z2),width:right-left,height:(z2-z1)*scale,
-      class:cls,"data-solid-group":name,"data-from-mm":z1,"data-to-mm":z2});
+  const build=(name,z1,z2,cls,x1=0,x2=m.length_mm)=>{
+    svg("rect",{x:left+x1*scale,y:y(z2),width:(x2-x1)*scale,height:(z2-z1)*scale,
+      class:cls,"data-solid-group":name,"data-from-mm":z1,"data-to-mm":z2,
+      "data-x-from-mm":x1,"data-x-to-mm":x2});
   };
   for(const row of m.levels){
     build(row.id+"-slab",row.ffl_mm-row.slab_mm,row.ffl_mm,"slab-shape");
-    build(row.id+"-walls",row.ffl_mm,row.ffl_mm+row.wall_height_mm,"wall-shape");
+    const wall=(suffix,x1,x2)=>build(row.id+suffix,row.ffl_mm,row.ffl_mm+row.wall_height_mm,"wall-shape",x1,x2);
+    if(section){
+      wall("-left-wall",0,m.wall_mm);
+      wall("-right-wall",m.length_mm-m.wall_mm,m.length_mm);
+    }else wall("-walls",0,m.length_mm);
   }
   const annotation=(z,label)=>{
     svg("line",{x1:left-16,x2:406,y1:y(z),y2:y(z),class:"level-datum"});
@@ -64,14 +76,16 @@ function show(record,fromIfc=false){
       const tr=body.insertRow(); for(const x of [label,a,b]) tr.insertCell().textContent=x;
     }
   }
-  elevation(m);
+  shownMeasurements=m; renderShellView(m);
   output.hidden=false; save.hidden=cancel.hidden=Boolean(record.id);
   document.querySelector("#saved").textContent=record.id?"Saved read-only revision 1.":"Review does not save a project.";
   link.hidden=!record.id; if(record.id) link.href=prefix+"/p/"+record.id+"/step";
   ifcLink.hidden=!(record.id && record.capabilities?.ifc===true);
   if(!ifcLink.hidden) ifcLink.href=prefix+"/p/"+record.id+"/ifc";
 }
-function clear(){generation++; pending=null; output.hidden=true; f.hidden=false; state.textContent="";}
+elevationButton.addEventListener("click",()=>{if(shownMeasurements)renderShellView(shownMeasurements);});
+sectionButton.addEventListener("click",()=>{if(shownMeasurements)renderShellView(shownMeasurements,true);});
+function clear(){generation++; pending=null; shownMeasurements=null; output.hidden=true; f.hidden=false; state.textContent="";}
 function ifcStatus(message){state.textContent=message;state.focus();}
 f.addEventListener("input",clear);
 fileControl.addEventListener("change",clear);
