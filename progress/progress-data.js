@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "a48172bc35808370aeeab0df3f992ddb95c1e09a",
+  main: "3d3891ce14d5df1406e08c63daafb163970100ca",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-21T08:31:19Z","title":"Released an IFC4 wall-opening section check","detail":"The local export report checks the wall-centre section after reopening the exported IFC. It verifies the opening's position and size on either supported axis and rejects a shifted opening even when its area is unchanged. All 582 native and 61 JavaScript tests passed. No geometry, viewer, or parity change."},
     {"at":"2026-12-21T04:28:06.910Z","title":"Added the sample-only Pascal 3D preview","detail":"A synthetic two-level model opens in the Pascal viewer. Desktop and touch show the existing stair opening in cutaway and download the original IFC unchanged. No project uploads, write-back, general IFC round trip, or parity change."},
     {"at":"2026-12-21T03:27:53.122Z","title":"Staged a native section check for hosted openings","detail":"The candidate adds the checked plane and opening bounds to the local IFC4 export report. Focused checks passed on both axes and rejected a missed wall and a same-area shifted opening. All 61 JavaScript tests passed; full native regression is pending. No release or parity change."},
     {"at":"2026-12-21T02:31:36.566Z","title":"Checked a wall opening in two IFC4 section directions","detail":"A local benchmark cut reopened IFC4 walls through the modeled opening on both axes. It recovered the expected cut edges and detected a shifted opening whose area stayed the same. This checks synthetic fixtures only; no viewer, product release, or parity change."},
@@ -167,6 +168,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-21T08:31:19Z","title":"Released an IFC4 wall-opening section check","detail":"The local export report checks the wall-centre section after reopening the exported IFC. It verifies the opening's position and size on either supported axis and rejects a shifted opening even when its area is unchanged. All 582 native and 61 JavaScript tests passed. No geometry, viewer, or parity change.","sha":"3d3891ce14d5df1406e08c63daafb163970100ca"},
     {"at":"2026-12-21T01:28:15.611Z","title":"Released the centre section for measured two-level shells","detail":"Desktop and touch sections matched independently reopened STEP geometry for two rectangular shells. The view toggle works before saving and on reopened revision 1; it does not change the model or create a drawing sheet. All 582 native and 61 JavaScript checks passed.","sha":"a48172bc35808370aeeab0df3f992ddb95c1e09a"},
     {"at":"2026-12-20T19:27:24.155Z","title":"Local IFC4 lift-door review released","detail":"The local editor checks a recorded source digest and lists explicit lift-door relationships without editing the model. Desktop and touch checks passed, along with 582 native and 61 JavaScript tests. No installation, floor coverage or safety inference. Parity unchanged.","sha":"301e68d627f21c2b4bf2e9d05b4ab119ab606ccd"},
     {"at":"2026-12-20T14:27:38.533Z","title":"Released IFC4 door-boundary review","detail":"The local tool lists direct door boundary records for reviewer-selected IFC4 spaces without inferring access. All 576 native and 61 JavaScript checks passed.","sha":"89646852b717afd85626637c247f50de4393cd88"},
