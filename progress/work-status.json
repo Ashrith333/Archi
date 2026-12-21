@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-21T03:27:53.122Z",
+  "updatedAt": "2026-12-21T04:28:06.910Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -139,11 +139,11 @@
     {
       "title": "Public sample sandbox",
       "status": "shipped",
-      "updatedAt": "2026-12-17T08:39:39.000Z",
-      "task": "Try a sample door change and download the corresponding STEP model.",
-      "scope": "Synthetic sample only, no accounts, inputs, uploads, or paid hosting.",
-      "evidence": "GitHub Pages deployment verified. Both STEP downloads matched the exact tested files, and desktop and touch controls passed.",
-      "next": "Sample only; no real project uploads or editing are enabled."
+      "updatedAt": "2026-12-21T04:28:06.910Z",
+      "task": "Added the sample-only Pascal 3D preview",
+      "scope": "Sample only, no private data, editable project uploads or paid hosting.",
+      "evidence": "A synthetic two-level model opens in the Pascal viewer. Desktop and touch show the existing stair opening in cutaway and download the original IFC unchanged. No project uploads, write-back, general IFC round trip, or parity change.",
+      "next": "Keep the original IFC authoritative. Verify a bounded edit adapter separately before enabling write-back."
     },
     {
       "title": "DXF and IFC transfer audits",
