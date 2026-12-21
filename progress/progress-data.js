@@ -4,6 +4,7 @@ window.archiProgress = {
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-21T17:33:05.803Z","title":"Started integrated review of IFC door evidence coverage","detail":"The candidate now includes docs and two new native tests. All 61 JavaScript checks passed; full native regression is still running. No release or parity change."},
     {"at":"2026-12-21T16:34:59.940Z","title":"Tested clearer space-to-door review evidence","detail":"Eight targeted CLI checks passed. The local IFC candidate distinguishes spaces with no boundary records from those with records that do not establish a physical door. Neither result proves a door is missing or that access is safe. No release or parity change."},
     {"at":"2026-12-21T15:30:45.720Z","title":"Verified browser export on the second synthetic wall orientation","detail":"The local review controls downloaded the exact checked IFC on desktop and touch. Reopening the IFC verified both jambs moved 250 mm and the stair void was unchanged. The edit for the other model was refused. No product release or parity change."},
     {"at":"2026-12-21T14:27:27.488Z","title":"Verified local IFC downloads on desktop and touch","detail":"Both browser modes downloaded the byte-for-byte verified synthetic IFC after explicit review, while the original stayed unchanged. This covers one local fixture only. No product release, public editing or parity change."},

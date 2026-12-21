@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-21T16:34:59.940Z",
+  "updatedAt": "2026-12-21T17:33:05.803Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -35,7 +35,7 @@
       "task": "Local IFC4 lift-door review released",
       "scope": "Read-only local editor. IFC4 files up to 8 MiB with matching recorded SHA-256. No installation, service coverage, or compliance inference.",
       "evidence": "The local editor checks a recorded source digest and lists explicit lift-door relationships without editing the model. Desktop and touch checks passed, along with 582 native and 61 JavaScript tests. No installation, floor coverage or safety inference. Parity unchanged.",
-      "next": "A local candidate distinguishes unrecorded space boundaries from records that do not establish a door. Next: run integrated checks; absence of records is not proof of missing access."
+      "next": "The IFC space-to-door coverage candidate is integrated with passing JavaScript checks. Next: verify its full native regression before release."
     },
     {
       "title": "Exterior LiDAR and scan-to-BIM",
