@@ -65,6 +65,13 @@ class HostedVoidIfc(unittest.TestCase):
                 self.assertEqual(report["ifc_sha256"],sha256(data).hexdigest())
                 self.assertEqual(report["opening"]["host"],"L2-WALL")
                 self.assertEqual(report["opening"]["axis"],"Y" if vertical else "X")
+                self.assertEqual(report["opening"]["section_readback"], {
+                    "fixed_axis":"X" if vertical else "Y",
+                    "fixed_coordinate_mm":"2150" if vertical else "2550",
+                    "horizontal_axis":"Y" if vertical else "X", "vertical_axis":"Z",
+                    "outer_bounds_mm": ["2400","3000","5000","5650"] if vertical else ["2000","3000","4600","5650"],
+                    "opening_bounds_mm": ["3200","3600","4150","5100"] if vertical else ["2800","3600","3750","5100"],
+                    "net_area_mm2": "5465000"})
                 self.assertEqual([p["level"] for p in report["slabs"] if p["through_void"]],["L2"])
                 self.assertEqual([p["level"] for p in report["walls"] if p["through_void"]],["L2"])
 
@@ -97,6 +104,15 @@ class HostedVoidIfc(unittest.TestCase):
                 slab.RelatingBuildingElement=next(x for x in f.by_type("IfcSlab") if x.Tag=="L3-SLAB")
             with self.subTest(move=move), self.assertRaises(ValueError):
                 writer._verify(f.to_string().encode("ascii"),layout,rows,level,axis,hole)
+
+            if move == "shift":
+                native = cq.Shape.cast(read_brep(wall.RelatingBuildingElement,settings()))
+                with self.assertRaisesRegex(ValueError,"contour differs"):
+                    writer._wall_section(native,dict(rows)[level],axis,hole)
+                outside = list(dict(rows)[level])
+                outside[1],outside[4] = 2299, 2301
+                with self.assertRaisesRegex(ValueError,"one valid native wall section"):
+                    writer._wall_section(native,outside,axis,hole)
 
     def test_cli_requires_opt_in_and_never_overwrites_or_stages_refused_result(self):
         tool=Path(__file__).resolve().parents[1]/"archi"/"multi_level_vector_hosted_void_ifc.py"

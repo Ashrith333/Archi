@@ -9,6 +9,9 @@ import tempfile
 from uuid import NAMESPACE_URL, uuid5
 
 import cadquery as cq
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
 
 import multi_level_vector_ifc as ifc_base
 import multi_level_vector_wall_ifc as stack
@@ -60,6 +63,57 @@ def _add_wall_opening(data, rows, level, axis, hole, opening_digest):
     e("IfcRelVoidsElement", GlobalId=ifc.guid.compress(uuid5(ns,"void-relation").hex),
       Name=level+"-wall-void", RelatingBuildingElement=host, RelatedOpeningElement=opening)
     return f.to_string().encode("ascii")
+
+
+def _wall_section(solid, bounds, axis, hole):
+    """Verify the contours of one cut through the already-reopened native host."""
+    off = 1 if axis == "X" else 0
+    along = 1 - off
+    coord = (bounds[off] + bounds[off + 3]) / 2
+    point, normal = [0., 0., 0.], [0., 0., 0.]
+    point[off], normal[off] = float(coord), 1.
+    plane = gp_Pln(gp_Pnt(*point), gp_Dir(*normal))
+    # Bound the finite plane using the admitted host extents, not IFC entities.
+    margin = 1 + max(abs(float(v)) for v in bounds)
+    face = BRepBuilderAPI_MakeFace(plane, -margin, margin, -margin, margin).Face()
+    cut = BRepAlgoAPI_Common(solid.wrapped, face)
+    _need(cut.IsDone(), "Native wall section could not be cut.")
+    faces = cq.Shape.cast(cut.Shape()).Faces()
+    _need(len(faces) == 1 and faces[0].isValid(), "Expected one valid native wall section face.")
+    section = faces[0]
+    inner = section.innerWires()
+    _need(len(inner) == 1, "Expected one enclosed opening in the native wall section.")
+
+    def check_wire(wire, expected):
+        lo, low, hi, high = (expected[i] for i in (along, 2, along + 3, 5))
+        expected_corners = sorted((float(u), float(z)) for u in (lo,hi) for z in (low,high))
+        vertices = wire.Vertices()
+        _need(len(vertices) == len(wire.Edges()) == 4 and wire.IsClosed() and
+              all(edge.geomType() == "LINE" for edge in wire.Edges()),
+              "Expected straight closed rectangular section contours.")
+        xyz = [(v.X, v.Y, v.Z) for v in vertices]
+        actual_corners = sorted((p[along], p[2]) for p in xyz)
+        # Match points irrespective of order and tiny round-off in the first coordinate.
+        unmatched = actual_corners[:]
+        for u,z in expected_corners:
+            hits = [i for i,(a,b) in enumerate(unmatched)
+                    if math.isclose(a,u,rel_tol=0,abs_tol=1e-5) and
+                    math.isclose(b,z,rel_tol=0,abs_tol=1e-5)]
+            _need(len(hits)==1, "Native section contour differs from the reviewed coordinates.")
+            unmatched.pop(hits[0])
+        _need(all(math.isclose(p[off],float(coord),rel_tol=0,abs_tol=1e-5) for p in xyz),
+              "Native section is not on the expected plane.")
+        return [str(v) for v in (lo,low,hi,high)]
+
+    outer = check_wire(section.outerWire(),bounds)
+    opening = check_wire(inner[0],hole)
+    area = (bounds[along+3]-bounds[along])*(bounds[5]-bounds[2]) - (
+        (hole[along+3]-hole[along])*(hole[5]-hole[2]))
+    _need(math.isclose(section.Area(),float(area),rel_tol=1e-9,abs_tol=.01),
+          "Native wall section area differs.")
+    return {"fixed_axis":"Y" if axis=="X" else "X","fixed_coordinate_mm":str(coord),
+            "horizontal_axis":axis,"vertical_axis":"Z","outer_bounds_mm":outer,
+            "opening_bounds_mm":opening,"net_area_mm2":str(area)}
 
 
 def _verify(data, layout, rows, level, axis, hole):
@@ -124,6 +178,8 @@ def _verify(data, layout, rows, level, axis, hole):
     _need(not solid.intersect(wall_cut._box(hole)).Solids(),
           "The intended wall through-opening contains solid material.")
 
+    section = _wall_section(solid,bounds,axis,hole)
+
     # Verify every underlying native slab and gross wall against the original
     # serializer, including the real L2 slab void. Remove only the tested wall
     # cut in this disposable readback, never from the output bytes.
@@ -136,7 +192,7 @@ def _verify(data, layout, rows, level, axis, hole):
         row["through_void"] = row["level"]==level
         if row["through_void"]:
             row["volume_mm3"] = str(expected_volume)
-    return slab_report, wall_report
+    return slab_report, wall_report, section
 
 
 def build_verified_hosted_void_ifc(pdf, manifest, wall_heights, opening_heights):
@@ -149,12 +205,13 @@ def build_verified_hosted_void_ifc(pdf, manifest, wall_heights, opening_heights)
     base = stack._augment(layout,rows,source,_digest(manifest["wall_review"]),wd)
     data = _add_wall_opening(base,rows,level,axis,hole,od)
     _need(0<len(data)<=ifc_base.MAX_IFC_BYTES,"Generated IFC4 exceeds the supported size.")
-    slabs,walls = _verify(data,layout,rows,level,axis,hole)
+    slabs,walls,section = _verify(data,layout,rows,level,axis,hole)
     return data, {"kind":PROFILE,"units":"mm","pdf_sha256":source,"opening_manifest_sha256":md,
                   "wall_height_authority_sha256":wd,"opening_height_authority_sha256":od,
                   "ifc_sha256":sha256(data).hexdigest(),"bytes":len(data),"slabs":slabs,"walls":walls,
                   "opening":{"host":level+"-WALL","axis":axis,"bounds_mm":list(map(str,hole)),
-                             "vertical_source":"separate_reviewed_sill_and_header_offsets"},
+                             "vertical_source":"separate_reviewed_sill_and_header_offsets",
+                             "section_readback":section},
                   "scope":"Five slabs and walls, one slab void and one wall void; no fillers, type inference or construction verification."}
 
 

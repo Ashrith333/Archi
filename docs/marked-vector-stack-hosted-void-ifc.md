@@ -26,3 +26,10 @@ volumes, and rejects wrong hosts, stale evidence or out-of-range dimensions.
 An existing destination, including a symlink, is not overwritten. The output
 is private and local. This is not a general drawing importer, installation
 detail, native RVT file or construction/compliance check.
+
+The JSON report also records a read-only section through the wall centre from
+the reopened IFC. It lists the fixed plane coordinate, the horizontal and
+vertical axes, the outer and enclosed opening bounds in that order
+(horizontal minimum, Z minimum, horizontal maximum, Z maximum), and the net
+cut area. It is one checked section of the documented wall, not a drawing,
+a slab cut, a general viewer, or independent dimension authority.
