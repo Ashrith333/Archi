@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-21T01:28:15.611Z",
+  "updatedAt": "2026-12-21T02:31:36.566Z",
   "lanes": [
     {
       "title": "Measured L hosted doorway",
@@ -48,12 +48,12 @@
     },
     {
       "title": "Model views and sheets",
-      "status": "shipped",
-      "updatedAt": "2026-12-21T01:28:15.611Z",
-      "task": "Released the centre section for measured two-level shells",
-      "scope": "Local measured rectangular two-level shells only; not a sheet, an arbitrary cutaway, or a public editor.",
-      "evidence": "Desktop and touch sections matched independently reopened STEP geometry for two rectangular shells. The view toggle works before saving and on reopened revision 1; it does not change the model or create a drawing sheet. All 582 native and 61 JavaScript checks passed.",
-      "next": "Check revision-linked plans and views on a model with openings and additional levels before broadening the scope."
+      "status": "testing",
+      "updatedAt": "2026-12-21T02:31:36.566Z",
+      "task": "Checked a wall opening in two IFC4 section directions",
+      "scope": "Unpublished read-only benchmark for explicitly verified synthetic wall openings on two axes. The released rectangular shell section is unchanged.",
+      "evidence": "A local benchmark cut reopened IFC4 walls through the modeled opening on both axes. It recovered the expected cut edges and detected a shifted opening whose area stayed the same. This checks synthetic fixtures only; no viewer, product release, or parity change.",
+      "next": "Check a cut outside the host and confirm other openings stay unresolved before considering a limited preview."
     },
     {
       "title": "Five-level vector intake pilot",
