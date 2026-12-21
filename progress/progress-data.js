@@ -1,9 +1,10 @@
 /* Edit this public-only snapshot when a milestone is independently verified. */
 window.archiProgress = {
-  main: "301e68d627f21c2b4bf2e9d05b4ab119ab606ccd",
+  main: "a48172bc35808370aeeab0df3f992ddb95c1e09a",
   auditedCommit: "81b5f6d6fbc27b02260dfedd1872dcbc148a1ef3",
   auditDate: "16 Dec 2026",
   checkIns: [
+    {"at":"2026-12-21T01:28:15.611Z","title":"Released the centre section for measured two-level shells","detail":"Desktop and touch sections matched independently reopened STEP geometry for two rectangular shells. The view toggle works before saving and on reopened revision 1; it does not change the model or create a drawing sheet. All 582 native and 61 JavaScript checks passed."},
     {"at":"2026-12-21T00:36:06.201Z","title":"Rebuilt and retested the two-level section candidate","detail":"The previous native test receipts were unavailable after the workspace reset. Rebuilt the candidate, matched both browser sections to reopened STEP geometry again, and passed all 61 JavaScript tests. Restarted native regression rather than carrying forward the old count. No release or parity change."},
     {"at":"2026-12-20T23:35:39.736Z","title":"Resumed two-level section regression","detail":"Verified 354 saved native passes across 146 groups and resumed the remaining checks on the same candidate. The independently reopened STEP comparisons and 61 JavaScript passes are unchanged. No product release or parity change."},
     {"at":"2026-12-20T22:35:58.487Z","title":"Matched the two-level centre section to reopened CAD","detail":"On two different measured shells, desktop and touch previews matched six planar cuts through the exported STEP solids. Reopening the saved revision and switching views did not change storage. All 61 JavaScript tests passed; full native regression remains the release gate."},
@@ -163,6 +164,7 @@ window.archiProgress = {
     ["Production accounts, admin, billing and SSO","missing","Not validated or shipped as production functionality.","README.md"]
   ],
   releases: [
+    {"at":"2026-12-21T01:28:15.611Z","title":"Released the centre section for measured two-level shells","detail":"Desktop and touch sections matched independently reopened STEP geometry for two rectangular shells. The view toggle works before saving and on reopened revision 1; it does not change the model or create a drawing sheet. All 582 native and 61 JavaScript checks passed.","sha":"a48172bc35808370aeeab0df3f992ddb95c1e09a"},
     {"at":"2026-12-20T19:27:24.155Z","title":"Local IFC4 lift-door review released","detail":"The local editor checks a recorded source digest and lists explicit lift-door relationships without editing the model. Desktop and touch checks passed, along with 582 native and 61 JavaScript tests. No installation, floor coverage or safety inference. Parity unchanged.","sha":"301e68d627f21c2b4bf2e9d05b4ab119ab606ccd"},
     {"at":"2026-12-20T14:27:38.533Z","title":"Released IFC4 door-boundary review","detail":"The local tool lists direct door boundary records for reviewer-selected IFC4 spaces without inferring access. All 576 native and 61 JavaScript checks passed.","sha":"89646852b717afd85626637c247f50de4393cd88"},
     {"at":"2026-12-20T10:32:33.414Z","title":"Released explicit IFC4 lift type evidence","detail":"The opt-in local review lists explicitly typed lifts and their linked door evidence. Ambiguities remain unresolved; no floor coverage is inferred. All 570 native and 61 JavaScript tests passed.","sha":"8c5b6292b7d6ebec3eb90cc2d841f7559fdae484"},
